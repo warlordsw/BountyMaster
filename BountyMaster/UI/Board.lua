@@ -672,7 +672,7 @@ local function PopulateCard(card, data)
     local hopHosts = (data.state == "o" and not isMine and not isFriendly and BM.Sync and BM.Sync.FindScoutsForContract) and BM.Sync.FindScoutsForContract(data) or {}
 
     if data.state == "o" and not isMine and not isFriendly and #hopHosts > 0 then
-        if sameZone or BM.demoMode then
+        if sameZone then
             local firstRole = hopHosts[1].role
             local btnLbl = (firstRole == "poster" or firstRole == "spotter")
                 and BM.L("BTN_HOP_HOST")

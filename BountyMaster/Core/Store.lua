@@ -1765,8 +1765,10 @@ function BM.ToggleDemoMode(force)
             {
                 key = "Mira#2", id = 2, poster = "Mira Storm", target = "Grommashor", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 0,
-                note = "FULL (10/10 bounty hunters active) — visible on board, locked until a slot frees up!",
-                zone = zone, mapID = mapID, layerID = 14838, layerNum = 38, created = now - 1600, expires = 0,
+                note = "FULL (10/10 bounty hunters active) — located in another zone to demo 'Go to Zone to Hop'!",
+                zone = (zone == "Stranglethorn Vale") and "Tanaris" or "Stranglethorn Vale",
+                mapID = (zone == "Stranglethorn Vale") and 1446 or 1434,
+                layerID = 14838, layerNum = 38, created = now - 1600, expires = 0,
                 state = "o", pot = {},
                 hunters = {
                     ["hunter 1"]  = { name = "Aeloria",     class = "HUNTER",  level = 60, takenAt = now - 1500, expiresAt = now + 2100, state = "active" },

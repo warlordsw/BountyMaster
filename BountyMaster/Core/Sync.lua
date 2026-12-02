@@ -491,8 +491,18 @@ end
 function Sync.RequestLayerHop(contract)
     if not contract then return false end
     if BM.demoMode then
-        BM.Print("|cFF38B27A(Demo)|r Previewing what the Poster sees on their screen when a bounty hunter clicks 'Hop to Target Layer'!")
-        BM.Fire("LAYER_HOP_REQUEST", nil, "Lyra Dawn", 0, 0, contract.target or "Vexblade", contract.zone or BM.CurrentZone(), "ROGUE", 60, true)
+        local targetZone = (contract.seen and contract.seen.zone and contract.seen.zone ~= "") and contract.seen.zone or (contract.zone or "")
+        local curZone, curMap = BM.CurrentZone()
+        local inTargetZone = BM.IsSameZone and BM.IsSameZone(contract, curZone, curMap)
+        if not inTargetZone and targetZone ~= "" then
+            BM.Fire("LAYER_HOP_WRONG_ZONE", targetZone, contract)
+            return false
+        end
+        BM.Fire("LAYER_HOP_SENT", BM.ShortDisplay(contract.poster or "Kaelen Voss"), targetZone ~= "" and targetZone or curZone, contract)
+        BM.Print("|cFF38B27A(Demo)|r Showing Hunter's 'Waiting for Invite' toast — followed by what the Poster sees on their screen!")
+        C_Timer.After(2.0, function()
+            BM.Fire("LAYER_HOP_REQUEST", nil, "Lyra Dawn", 0, 0, contract.target or "Vexblade", targetZone ~= "" and targetZone or curZone, "ROGUE", 60, true)
+        end)
         return true
     end
     local now = GetTime()
