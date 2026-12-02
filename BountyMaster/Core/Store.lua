@@ -127,6 +127,17 @@ function BM.InitStore()
         level = (UnitLevel and UnitLevel("player")) or 0,
         updated = time(),
     }
+    -- Evaluate Companion handshake once at login /reload time so long play sessions
+    -- stay Connected while the app runs in background, while Quit or stale (>90s)
+    -- immediately reads Offline on /reload!
+    BM.companionSessionActive = false
+    local ext = _G.BM_COMPANION_DATA
+    if type(ext) == "table" and ext.connected then
+        local last = tonumber(ext.lastSync) or 0
+        if (time() - last) <= 90 then
+            BM.companionSessionActive = true
+        end
+    end
     -- Unlock Cross-Faction Same-Faction Betrayal Bounties automatically when Live Sync Companion is active
     if BM.IsCompanionConnected() then
         BM.ALLOW_SAME_FACTION = true
@@ -143,18 +154,7 @@ end
 local companionOutSeq = 0
 
 function BM.IsCompanionConnected()
-    local ext = _G.BM_COMPANION_DATA
-    if type(ext) == "table" and ext.connected then
-        local last = tonumber(ext.lastSync) or 0
-        if (time() - last) <= 90 then
-            return true
-        end
-    end
-    if not (BM.db and type(BM.db.companion) == "table") then return false end
-    local c = BM.db.companion
-    if not c.connected then return false end
-    local last = tonumber(c.lastSync) or 0
-    return (time() - last) <= 90
+    return BM.companionSessionActive and true or false
 end
 
 function BM.QueueCompanionOut(evType, payload)
