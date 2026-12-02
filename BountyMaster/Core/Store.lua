@@ -649,10 +649,16 @@ function BM.UpsertRemote(data, fromSync)
             if data.zone and data.zone ~= "" then existing.zone = data.zone end
             if data.mapID and data.mapID > 0 then existing.mapID = data.mapID end
             if newRank > curRank then
+                local wasWaitingMe = (existing.state == "d") and (data.state == "p")
+                    and existing.doneBy and BM.IsMe(existing.doneBy) and (existing.reward or 0) > 0
                 existing.state = data.state
                 if data.doneBy then existing.doneBy = data.doneBy end
                 if data.doneAt then existing.doneAt = data.doneAt end
+                if data.paidAt then existing.paidAt = data.paidAt elseif data.state == "p" then existing.paidAt = existing.paidAt or now end
                 existing.closedAt = data.closedAt or now
+                if wasWaitingMe then
+                    C_Timer.After(0.5, function() BM.Fire("PAYOUT_SENT", existing) end)
+                end
             end
         end
         if type(data.hunters) == "table" then
@@ -1583,6 +1589,20 @@ function BM.ToggleDemoMode(force)
                 killVerified = true, pot = {},
                 hunters = {
                     ["lyra dawn"] = { name = "Lyra Dawn", class = "ROGUE", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "won" },
+                },
+            },
+            {
+                key = "Tharok#7", id = 7, poster = "Tharok Iron", target = "Shadowfang", side = "enemy",
+                class = "ROGUE", race = "Undead", level = 60, reward = 15 * 10000,
+                note = "YOU completed this bounty! Watch the 3-day payout countdown & click 'Sim Pay!' to see 1h Mail alert.",
+                zone = zone, mapID = mapID, created = now - 3600 * 8, expires = now + 4 * BM.DAY,
+                state = "d", doneBy = me, doneAt = now - 3600 * 6, closedAt = now - 3600 * 6,
+                killVerified = true, pot = {},
+                hunters = {
+                    [HunterKey(me) or "you"] = {
+                        name = me, class = select(2, UnitClass("player")) or "WARRIOR", level = UnitLevel and UnitLevel("player") or 60,
+                        takenAt = now - 3600 * 7, expiresAt = now - 3600 * 6, state = "won",
+                    },
                 },
             },
         }

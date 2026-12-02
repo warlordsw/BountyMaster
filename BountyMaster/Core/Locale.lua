@@ -209,6 +209,16 @@ local LOCALES = {
         OPT_AUTOOPEN_D       = "Pre-fills killer's Name, Class, Level & GUID automatically — just set gold and post!",
         TIP_HUNTERS_HDR      = "Hunters on This Job (%d/10):",
         TIP_HUNTERS_NONE     = "No hunters have taken this job yet.",
+
+        -- Hunter Payout Status Tracking (3-day deadline + 1-hour WoW Mail delivery)
+        PILL_WAIT_PAY        = "AWAITING PAYOUT • %s left",
+        PILL_PAY_OVERDUE     = "OVERDUE! Poster Strike Issued",
+        PILL_MAIL_TRANSIT    = "MAIL IN TRANSIT • ~%dm left",
+        PILL_IN_MAILBOX      = "IN MAILBOX! Collect Gold",
+        PILL_PAID_VERIFIED   = "PAID & VERIFIED",
+        BTN_SIM_PAY          = "Sim Pay!",
+        ALERT_PAY_SENT_K     = "GOLD SENT! ARRIVES AT MAILBOX IN ~1 HOUR",
+        ALERT_PAY_SENT_S     = "%s mailed %s for %s — check your Mailbox within 1 hour!",
     },
 
     tr = {
@@ -418,6 +428,16 @@ local LOCALES = {
         OPT_AUTOOPEN_D       = "Katilinin adı, sınıfı, seviyesi ve GUID'i hazır gelir — sadece fiyatı yazıp onayla!",
         TIP_HUNTERS_HDR      = "Bu Görevi Alan Avcılar (%d/10):",
         TIP_HUNTERS_NONE     = "Henüz bu görevi üzerine alan avcı yok.",
+
+        -- Hunter Payout Status Tracking (3-day deadline + 1-hour WoW Mail delivery)
+        PILL_WAIT_PAY        = "ÖDEME BEKLENİYOR • %s kaldı",
+        PILL_PAY_OVERDUE     = "GECİKTİ! İlan Sahibine Ceza",
+        PILL_MAIL_TRANSIT    = "POSTA YOLDA • ~%ddk kaldı",
+        PILL_IN_MAILBOX      = "POSTA KUTUNDA! Altını Al",
+        PILL_PAID_VERIFIED   = "ÖDENDİ & DOĞRULANDI",
+        BTN_SIM_PAY          = "Ödeme Dene!",
+        ALERT_PAY_SENT_K     = "ÖDEME YOLLANDI! ~1 SAAT İÇİNDE POSTA KUTUNDA",
+        ALERT_PAY_SENT_S     = "%s, %s için %s yolladı — 1 saat içinde Mailbox'ını kontrol et!",
     },
 }
 

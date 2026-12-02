@@ -104,6 +104,7 @@ function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
     state: r.state,
     doneBy: r.done_by || undefined,
     doneAt: r.done_at || undefined,
+    paidAt: r.paid_at || undefined,
     hunters: parseHunters(r.hunters_json, now),
     updated: r.updated,
   };

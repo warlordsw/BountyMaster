@@ -291,6 +291,21 @@ function Alerts.Start()
             duration = 9.5,
         })
     end)
+
+    BM.Listen("PAYOUT_SENT", function(c)
+        if not c then return end
+        local amt = BM.MoneyPlain(c.reward or BM.TotalPot(c))
+        Alerts.Push({
+            kind = "claim",
+            kicker = BM.L("ALERT_PAY_SENT_K"),
+            title = BM.ColorName(c.poster, nil) .. " -> |cFFF2CE74" .. amt .. "|r",
+            sub = BM.L("ALERT_PAY_SENT_S", BM.ShortDisplay(c.poster), amt, BM.ShortDisplay(c.target)),
+            gold = "~1h MAIL",
+            class = c.class,
+            level = c.level,
+            duration = 11,
+        })
+    end)
 end
 
 function Alerts.TestBountyOnYou()

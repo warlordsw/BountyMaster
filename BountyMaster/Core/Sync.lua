@@ -617,10 +617,14 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
             NotePeer(sender)
             local c = BM.db.contracts[poster .. "#" .. id]
             if c and (c.state == "d" or c.state == "o") then
+                local wasWaiting = (c.state == "d")
                 c.state = "p"
                 c.paidAt = time()
                 c.closedAt = c.closedAt or c.paidAt
                 BM.Fire("CONTRACTS_CHANGED")
+                if wasWaiting and c.doneBy and BM.IsMe(c.doneBy) and (c.reward or 0) > 0 then
+                    BM.Fire("PAYOUT_SENT", c)
+                end
             end
         end
 

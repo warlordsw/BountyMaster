@@ -229,10 +229,32 @@ local function PopulateCard(card, data)
         card.seenPill:SetPill(BM.L("PILL_FAILED_TIMEOUT"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
         card.seenPill:Show()
     elseif data.state == "d" then
-        card.seenPill:SetPill("CLAIMED • " .. BM.ShortDisplay(data.doneBy), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        if isHunter and pot > 0 then
+            local rem = (data.doneAt or now) + BM.OWED_LOCK - now
+            if rem > 0 then
+                card.seenPill:SetPill(BM.L("PILL_WAIT_PAY", BM.TimeLeft((data.doneAt or now) + BM.OWED_LOCK)), T.C.inset, T.C.goldBright, T.C.gold)
+            else
+                card.seenPill:SetPill(BM.L("PILL_PAY_OVERDUE"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+            end
+        else
+            card.seenPill:SetPill("CLAIMED • " .. BM.ShortDisplay(data.doneBy), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        end
         card.seenPill:Show()
     elseif data.state == "p" then
-        card.seenPill:SetPill("RESOLVED • " .. BM.ShortDisplay(data.doneBy or data.poster), T.C.emeraldSoft, T.C.goldBright, T.C.goldDim)
+        if isHunter and pot > 0 then
+            if data.verified == "r" then
+                card.seenPill:SetPill(BM.L("PILL_PAID_VERIFIED"), T.C.emeraldSoft, T.C.goldBright, T.C.gold)
+            else
+                local mailRem = ((data.paidAt or data.closedAt or now) + 3600) - now
+                if mailRem > 0 then
+                    card.seenPill:SetPill(BM.L("PILL_MAIL_TRANSIT", math.max(1, math.ceil(mailRem / 60))), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+                else
+                    card.seenPill:SetPill(BM.L("PILL_IN_MAILBOX"), T.C.emeraldSoft, T.C.goldBright, T.C.emerald)
+                end
+            end
+        else
+            card.seenPill:SetPill("RESOLVED • " .. BM.ShortDisplay(data.doneBy or data.poster), T.C.emeraldSoft, T.C.goldBright, T.C.goldDim)
+        end
         card.seenPill:Show()
     elseif data.state == "x" then
         card.seenPill:SetPill("WITHDRAWN", T.C.inset, T.C.dim, T.C.border)
@@ -424,15 +446,29 @@ local function PopulateCard(card, data)
                 OpenWhisper(data.doneBy)
             end)
         elseif isHunter then
-            card.btnPrimary:SetLabel("Announce")
-            card.btnPrimary:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                if BM.Sync then
-                    local ok, info = BM.Sync.SendToBountyChannel(BM.Sync.FormatChannelClaim(data))
-                    if ok then BM.Print("Claim announced in " .. tostring(info or "#BountyMaster") .. ".")
-                    elseif info then BM.Print(info) end
-                end
-            end)
+            if BM.demoMode and pot > 0 then
+                card.btnPrimary:SetLabel(BM.L("BTN_SIM_PAY"))
+                card.btnPrimary._bg:SetColorTexture(0.11, 0.39, 0.26, 1)
+                T.SetBorderColor(card.btnPrimary, T.C.emerald)
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("claim")
+                    data.state = "p"
+                    data.paidAt = time()
+                    data.closedAt = data.closedAt or data.paidAt
+                    BM.Fire("PAYOUT_SENT", data)
+                    BM.RefreshBoard()
+                end)
+            else
+                card.btnPrimary:SetLabel("Announce")
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    if BM.Sync then
+                        local ok, info = BM.Sync.SendToBountyChannel(BM.Sync.FormatChannelClaim(data))
+                        if ok then BM.Print("Claim announced in " .. tostring(info or "#BountyMaster") .. ".")
+                        elseif info then BM.Print(info) end
+                    end
+                end)
+            end
             card.btnSecondary:SetLabel("Whisper")
             card.btnSecondary:SetScript("OnClick", function()
                 BM.PlaySFX("click")
