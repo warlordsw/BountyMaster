@@ -489,6 +489,136 @@ def encode_proof_jpeg_b64(img_path: str, crop_x=None, crop_y=None, has_plate: bo
 
 
 _active_trophy_win = None
+_active_toast_win = None
+
+
+def show_proof_ready_toast(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", duration: float = 8.5, parent_root=None):
+    """
+    Non-intrusive 8.5s clickable toast banner on screen when a kill proof photo arrives:
+      - Click banner -> opens the zoomed Kill Proof photo immediately (no /reload wait!)
+      - Ignore banner -> fades away gently; photo is already written to WoW's in-game proof_slot_N.tga for next /reload!
+    """
+    try:
+        import tkinter as tk
+    except Exception:
+        return
+
+    def _build(win):
+        global _active_toast_win
+        try:
+            if _active_toast_win is not None and _active_toast_win.winfo_exists():
+                _active_toast_win.destroy()
+        except Exception:
+            pass
+        _active_toast_win = win
+
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        try:
+            win.attributes("-alpha", 0.96)
+        except Exception:
+            pass
+        w, h = 492, 86
+        sw = win.winfo_screenwidth()
+        x = (sw - w) // 2
+        y = 96
+        win.geometry(f"{w}x{h}+{x}+{y}")
+        win.configure(bg="#f4d37e")
+
+        border = tk.Frame(win, bg="#38b27a", bd=0)
+        border.place(x=1, y=1, width=w - 2, height=h - 2)
+
+        inner = tk.Frame(border, bg="#141118", bd=0, cursor="hand2")
+        inner.place(x=1, y=1, width=w - 4, height=h - 4)
+
+        tk.Frame(inner, bg="#38b27a", width=4).pack(side="left", fill="y")
+
+        emblem_holder = tk.Frame(inner, bg="#141118", width=52)
+        emblem_holder.pack(side="left", fill="y", padx=(8, 4))
+        emblem_holder.pack_propagate(False)
+        try:
+            from PIL import Image, ImageTk
+            png = resource_path("bountymaster.png")
+            if os.path.isfile(png):
+                im = Image.open(png).convert("RGBA").resize((42, 42), Image.Resampling.LANCZOS)
+                photo = ImageTk.PhotoImage(im)
+                lbl_img = tk.Label(emblem_holder, image=photo, bg="#141118", bd=0, cursor="hand2")
+                lbl_img.image = photo
+                lbl_img.place(relx=0.5, rely=0.5, anchor="center")
+        except Exception:
+            pass
+
+        body = tk.Frame(inner, bg="#141118", padx=6, pady=9, cursor="hand2")
+        body.pack(side="left", fill="both", expand=True)
+
+        l1 = tk.Label(
+            body,
+            text="CONTRACT FULFILLED  •  KILL PROOF PHOTO READY!",
+            fg="#38b27a",
+            bg="#141118",
+            font=("Segoe UI", 8, "bold"),
+            anchor="w",
+            cursor="hand2",
+        )
+        l1.pack(fill="x")
+
+        l2 = tk.Label(
+            body,
+            text=f"{target} slain by {hunter}  ({zone} • {reward_text})",
+            fg="#f4d37e",
+            bg="#141118",
+            font=("Segoe UI", 10, "bold"),
+            anchor="w",
+            cursor="hand2",
+        )
+        l2.pack(fill="x", pady=(1, 1))
+
+        l3 = tk.Label(
+            body,
+            text="Click to view photo now  •  or /reload in WoW to view inside the AddOn",
+            fg="#b8aec4",
+            bg="#141118",
+            font=("Segoe UI", 8),
+            anchor="w",
+            cursor="hand2",
+        )
+        l3.pack(fill="x")
+
+        def _open_now(_e=None):
+            try:
+                win.destroy()
+            except Exception:
+                pass
+            show_trophy_proof_window(
+                target=target,
+                hunter=hunter,
+                zone=zone,
+                reward_text=reward_text,
+                img_b64=img_b64,
+                img_path=img_path,
+                parent_root=parent_root,
+            )
+
+        for widget in (inner, body, l1, l2, l3):
+            widget.bind("<Button-1>", _open_now)
+
+        close_lbl = tk.Label(
+            inner, text="×", fg="#a69bb0", bg="#141118",
+            font=("Segoe UI", 11, "bold"), cursor="hand2", padx=8,
+        )
+        close_lbl.pack(side="right", anchor="n", pady=3)
+        close_lbl.bind("<Button-1>", lambda _e: win.destroy())
+
+        win.after(int(duration * 1000), lambda: win.destroy() if win.winfo_exists() else None)
+
+    if parent_root is not None:
+        parent_root.after(0, lambda: _build(tk.Toplevel(parent_root)))
+    else:
+        def _run():
+            r = tk.Tk()
+            _build(r)
+            r.mainloop()
+        threading.Thread(target=_run, daemon=True).start()
 
 
 def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", parent_root=None):
@@ -1003,7 +1133,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 if abs(time.time() - p_at) <= 600:
                     ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
                     if ss_path:
-                        allocate_and_write_ingame_tga(
+                        slot = allocate_and_write_ingame_tga(
                             slot_state,
                             contract_key=str(ev_data.get("key") or ("demo#" + aid)),
                             target=str(ev_data.get("target") or "Target"),
@@ -1017,6 +1147,24 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             has_plate=bool(ev_data.get("hasPlate")),
                             is_plate=bool(ev_data.get("isPlate")),
                         )
+                        if show_overlay and slot:
+                            copper = int(ev_data.get("reward") or 0)
+                            rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                            b64 = encode_proof_jpeg_b64(
+                                ss_path,
+                                crop_x=ev_data.get("cropX"),
+                                crop_y=ev_data.get("cropY"),
+                                has_plate=bool(ev_data.get("hasPlate")),
+                                is_plate=bool(ev_data.get("isPlate")),
+                            )
+                            show_proof_ready_toast(
+                                target=str(ev_data.get("target") or "Target"),
+                                hunter=str(ev_data.get("doneBy") or "Hunter"),
+                                zone=str(ev_data.get("zone") or "Azeroth"),
+                                reward_text=rtxt,
+                                img_b64=b64,
+                                parent_root=parent_root,
+                            )
             continue
         if ev_type == "FULFILL" and not ev_data.get("proofImage"):
             p_at = int(ev_data.get("proofAt") or ev_data.get("doneAt") or time.time())
@@ -1074,7 +1222,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             parent_root=parent_root,
                         )
 
-            # Write fulfilled proof photos straight into WoW's pre-allocated in-game TGA slots (1..20)!
+            # Write fulfilled proof photos into WoW's in-game TGA slots (1..20) AND show a 1-click toast!
             for pr in fulfilled_proofs:
                 pkey = "proof:" + str(pr.get("key") or "")
                 if pkey != "proof:" and pkey not in seen_alerts and pr.get("proofImage"):
@@ -1090,6 +1238,17 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                         custom_dir=custom_dir,
                         img_b64=str(pr.get("proofImage")),
                     )
+                    if show_overlay:
+                        copper = int(pr.get("reward") or 0)
+                        rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                        show_proof_ready_toast(
+                            target=str(pr.get("target") or "Target"),
+                            hunter=str(pr.get("doneBy") or "Hunter"),
+                            zone=str(pr.get("zone") or "Azeroth"),
+                            reward_text=rtxt,
+                            img_b64=str(pr.get("proofImage")),
+                            parent_root=parent_root,
+                        )
 
     now = int(time.time())
     # Primary Raider.IO-style bridge: write Interface\AddOns\BountyMaster\Core\CompanionData.lua
