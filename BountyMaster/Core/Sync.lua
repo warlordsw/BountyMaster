@@ -201,6 +201,9 @@ end
 local function SendAddon(text, dist, target)
     if BM.demoMode or type(text) ~= "string" or #text == 0 or #text > MAX_MSG then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return false end
+    if dist ~= "PARTY" and dist ~= "RAID" and dist ~= "INSTANCE_CHAT" and dist ~= "GUILD" and dist ~= "OFFICER" and dist ~= "WHISPER" then
+        return false
+    end
     if dist == "WHISPER" then
         if not target or target == "" or BM.IsMe(target) then return false end
         target = BM.WhisperTarget(target)
@@ -238,12 +241,10 @@ function Sync.PeerCount()
 end
 
 local function BroadcastMesh(payload)
-    -- Note: "YELL" was removed from C_ChatInfo.SendAddonMessage in modern WoW (falls back to PARTY -> "You aren't in a party." spam!).
-    -- Use #BountyMaster custom channel + strictly-guarded group/guild distributions instead.
-    local chID = Sync.GetBountyChannelID()
-    if chID and chID > 0 then
-        SendAddon(payload, "CHANNEL", chID)
-    end
+    -- Note: Both "YELL" and "CHANNEL" are unsupported by C_ChatInfo.SendAddonMessage in WoW: Forever 16001
+    -- (the client falls back to enum 0 = PARTY and prints "You aren't in a party." in system chat!).
+    -- Global sync uses Live Sync Companion + #BountyMaster chat announcements + whisper peer discovery,
+    -- while silent addon broadcasts use strictly-guarded group/guild distributions only.
     if IsInGroup and IsInGroup() then
         if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
             SendAddon(payload, "INSTANCE_CHAT")
