@@ -1,16 +1,17 @@
--- Bounty Master - Hybrid Zero-Reload Companion Proof Bridge (1-Click WoWChatLog + Ctrl+C Fallback)
--- Opens Kill Proof Screenshots directly in the Desktop Companion App (Always-On-Top)
--- with ZERO /reload required and ZERO memory reading (100% Blizzard ToS compliant).
+-- Bounty Master - True 1-Click Zero-Reload Companion Proof Bridge
+-- Left-clicking "VIEW KILL SCREENSHOT" flashes a tiny 24-cell calibration signal for 0.06s
+-- and triggers WoW's native Screenshot() — Companion reads the signal in ~0.25s, deletes the
+-- temporary trigger image automatically, and immediately pops open the zoomed Kill Proof
+-- Screenshot ALWAYS ON TOP over WoW! (Zero /reload, zero Ctrl+C, zero memory reading.)
 local ADDON, BM = ...
 local T = BM.Theme
 
 local Bridge = {}
 BM.ProofBridge = Bridge
 
+local openBarcodeFrame
 local fallbackModal
-local filterInstalled = false
-local suppressLogSysUntil = 0
-local pendingFlush = nil -- { wasLogging = bool, timer = timerObj }
+local openingLock = false
 
 local function CleanField(v, maxLen)
     local s = BM.Sanitize(tostring(v or ""), maxLen or 42)
@@ -18,105 +19,87 @@ local function CleanField(v, maxLen)
     return s
 end
 
-local function FlushChatLogNow()
-    if not pendingFlush then return end
-    local st = pendingFlush
-    pendingFlush = nil
-    if st.timer then
-        st.timer:Cancel()
-        st.timer = nil
+local function ByteXor(a, b)
+    local res, p = 0, 1
+    while a > 0 or b > 0 do
+        local ra, rb = a % 2, b % 2
+        if ra ~= rb then res = res + p end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+        p = p * 2
     end
-    if LoggingChat then
-        suppressLogSysUntil = GetTime() + 1.5
-        pcall(LoggingChat, false)
-        if st.wasLogging then
-            C_Timer.After(0.08, function()
-                suppressLogSysUntil = GetTime() + 1.5
-                pcall(LoggingChat, true)
-            end)
-        end
-    end
+    return res
 end
 
-local function InstallChatFilters()
-    if filterInstalled then return end
-    filterInstalled = true
+local function KeyHash16(s)
+    s = tostring(s or "")
+    local h = 5381
+    for i = 1, #s do
+        h = (h * 33 + s:byte(i)) % 65536
+    end
+    return h
+end
 
-    if ChatFrame_AddMessageEventFilter then
-        local function FilterProtocol(_, _, msg)
-            if type(msg) == "string" and not BM.IsSecret(msg) then
-                if msg:find("^%[BMPROOF|") or msg:find("^%[BMFULFILL|") then
-                    return true
-                end
-            end
-            return false
-        end
-        pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_WHISPER", FilterProtocol)
-        pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_WHISPER_INFORM", FilterProtocol)
+local function EnsureOpenBarcodeFrame()
+    if openBarcodeFrame then return openBarcodeFrame end
+    local cellW, cellH, count = 12, 12, 24
+    local f = CreateFrame("Frame", "BountyMasterOpenProofBarcode", UIParent)
+    f:SetSize(cellW * count, cellH)
+    -- Positioned at y = -24 so top-edge addons (y = 0..16) can NEVER overlap!
+    f:SetPoint("TOP", UIParent, "TOP", 0, -24)
+    f:SetFrameStrata("TOOLTIP")
+    f:SetFrameLevel(999)
+    f.cells = {}
+    for i = 1, count do
+        local t = f:CreateTexture(nil, "OVERLAY")
+        t:SetSize(cellW, cellH)
+        t:SetPoint("TOPLEFT", (i - 1) * cellW, 0)
+        t:SetColorTexture(0, 0, 0, 1)
+        f.cells[i] = t
+    end
+    f:Hide()
+    openBarcodeFrame = f
+    return f
+end
 
-        -- Suppress yellow "Chat being logged to Logs\WoWChatLog.txt" system lines ONLY during our brief flush
-        pcall(ChatFrame_AddMessageEventFilter, "CHAT_MSG_SYSTEM", function(_, _, msg)
-            if GetTime() > suppressLogSysUntil then return false end
-            if type(msg) ~= "string" or BM.IsSecret(msg) then return false end
-            if (CHATLOGENABLED and msg == CHATLOGENABLED) or (CHATLOGDISABLED and msg == CHATLOGDISABLED) then
-                return true
-            end
-            local low = msg:lower()
-            if low:find("wowchatlog", 1, true) or low:find("chat being logged", 1, true) or low:find("chat is not being logged", 1, true) then
-                return true
-            end
-            return false
+local function SendOneClickOpenSignal(info)
+    if openingLock then return true, "oneclick" end
+    if not Screenshot then return false, "no_screenshot_api" end
+    openingLock = true
+
+    local bf = EnsureOpenBarcodeFrame()
+    local h16 = KeyHash16(info.key or "latest")
+    local hi = math.floor(h16 / 256) % 256
+    local lo = h16 % 256
+    local isDemo = BM.demoMode and 1 or 0
+    local chk = ByteXor(ByteXor(hi, lo), isDemo * 5) % 8
+
+    -- Finder prefix: Cyan + Magenta (distinct from ProofCapture's Magenta + Cyan!)
+    bf.cells[1]:SetColorTexture(0, 1, 1, 1)
+    bf.cells[2]:SetColorTexture(1, 0, 1, 1)
+
+    local bits = {}
+    for b = 15, 0, -1 do bits[#bits + 1] = math.floor(h16 / (2 ^ b)) % 2 end
+    bits[#bits + 1] = isDemo
+    bits[#bits + 1] = 0
+    for b = 2, 0, -1 do bits[#bits + 1] = math.floor(chk / (2 ^ b)) % 2 end
+
+    for idx = 1, 21 do
+        local v = bits[idx] == 1 and 1 or 0
+        bf.cells[idx + 2]:SetColorTexture(v, v, v, 1)
+    end
+    -- Finder suffix: Cyan
+    bf.cells[24]:SetColorTexture(0, 1, 1, 1)
+    bf:Show()
+
+    C_Timer.After(0.06, function()
+        pcall(Screenshot)
+        C_Timer.After(0.18, function()
+            if openBarcodeFrame then openBarcodeFrame:Hide() end
+            openingLock = false
         end)
-    end
-
-    BM.On("CHAT_MSG_WHISPER_INFORM", function(msg)
-        if type(msg) == "string" and not BM.IsSecret(msg) then
-            if msg:find("^%[BMPROOF|") or msg:find("^%[BMFULFILL|") then
-                if pendingFlush then
-                    C_Timer.After(0.18, FlushChatLogNow)
-                end
-            end
-        end
     end)
-end
-
--- Sends a 100% silent self-whisper + flushes Logs\WoWChatLog.txt so the Companion opens/uploads instantly!
-local function SendSilentChatLogSignal(tokenLine)
-    InstallChatFilters()
-    local me = BM.Me()
-    if not me or me == "" then return false, "no_player" end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
-        return false, "lockdown"
-    end
-    local sendFn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not sendFn or not LoggingChat then
-        return false, "no_api"
-    end
-
-    local wasLogging = false
-    local okGet, curLog = pcall(LoggingChat)
-    if okGet and curLog then wasLogging = true end
-
-    suppressLogSysUntil = GetTime() + 2.5
-    pcall(LoggingChat, true)
-
-    local target = BM.WhisperTarget(me)
-    local okSend = pcall(sendFn, tokenLine, "WHISPER", nil, target)
-    if not okSend then
-        if not wasLogging then
-            pcall(LoggingChat, false)
-        end
-        return false, "send_failed"
-    end
-
-    if pendingFlush and pendingFlush.timer then
-        pendingFlush.timer:Cancel()
-    end
-    pendingFlush = {
-        wasLogging = wasLogging,
-        timer = C_Timer.NewTimer(0.95, FlushChatLogNow),
-    }
-    return true, "chatlog"
+    return true, "oneclick"
 end
 
 local function BuildProofToken(info)
@@ -130,12 +113,12 @@ local function BuildProofToken(info)
 end
 
 -- ---------------------------------------------------------------------------
--- Compact Ctrl+C Fallback Modal (used on Right-Click / [Ctrl+C] or if chat is locked)
+-- Emergency Ctrl+C Backup Modal (only shown on Right-Click if ever needed)
 -- ---------------------------------------------------------------------------
 local function EnsureFallbackModal()
     if fallbackModal then return fallbackModal end
     local f = CreateFrame("Frame", "BountyMasterProofFallback", UIParent)
-    f:SetSize(468, 198)
+    f:SetSize(480, 206)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -150,7 +133,7 @@ local function EnsureFallbackModal()
     T.AddCornerFiligree(f, 14, T.C.goldBright)
 
     local hdr = CreateFrame("Frame", nil, f)
-    hdr:SetHeight(42)
+    hdr:SetHeight(44)
     hdr:SetPoint("TOPLEFT", 1, -1)
     hdr:SetPoint("TOPRIGHT", -1, -1)
     T.SkinTexture(hdr, "header_plate", T.C.goldDim, T.C.goldBright)
@@ -167,21 +150,21 @@ local function EnsureFallbackModal()
     f.sub = hdr:CreateFontString(nil, "OVERLAY")
     T.Font(f.sub, 9, T.C.emerald)
     f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
-    f.sub:SetWidth(360)
+    f.sub:SetWidth(372)
     f.sub:SetJustifyH("LEFT")
     f.sub:SetWordWrap(false)
 
-    local closeBtn = T.Button(hdr, "×", 22, 22, "ghost", function() f:Hide() end)
+    local closeBtn = T.Button(hdr, "×", 24, 24, "ghost", function() f:Hide() end)
     closeBtn:SetPoint("RIGHT", -10, 0)
 
     f.hint = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.hint, 10, T.C.ivory)
-    f.hint:SetPoint("TOPLEFT", 18, -54)
-    f.hint:SetPoint("TOPRIGHT", -18, -54)
+    f.hint:SetPoint("TOPLEFT", 18, -56)
+    f.hint:SetPoint("TOPRIGHT", -18, -56)
     f.hint:SetJustifyH("LEFT")
 
-    f.box = T.Input(f, 432, 30, 220, nil)
-    f.box:SetPoint("TOPLEFT", 18, -96)
+    f.box = T.Input(f, 444, 30, 220, nil)
+    f.box:SetPoint("TOPLEFT", 18, -100)
     f.box:SetScript("OnEditFocusGained", function(eb)
         T.SetBorderColor(eb, T.C.goldBright)
         eb:HighlightText()
@@ -209,13 +192,13 @@ local function EnsureFallbackModal()
     f.status:SetPoint("RIGHT", -18, 0)
     f.status:SetJustifyH("LEFT")
 
-    f.compBtn = T.Button(f, BM.L("PROOF_BTN_SETUP"), 176, 26, "dark", function()
+    f.compBtn = T.Button(f, BM.L("PROOF_BTN_SETUP"), 186, 28, "dark", function()
         f:Hide()
         if BM.OpenCompanionModal then BM.OpenCompanionModal() end
     end)
     f.compBtn:SetPoint("BOTTOMLEFT", 18, 12)
 
-    f.closeBottom = T.Button(f, BM.L("COMP_BTN_CLOSE"), 96, 26, "gold", function()
+    f.closeBottom = T.Button(f, BM.L("COMP_BTN_CLOSE"), 96, 28, "gold", function()
         f:Hide()
     end)
     f.closeBottom:SetPoint("BOTTOMRIGHT", -18, 12)
@@ -250,9 +233,9 @@ function BM.OpenProofClipboardFallback(info)
     f.box:HighlightText()
 end
 
--- Primary Hybrid Entry Point:
---   Left-Click (default): 1-Click silent WoWChatLog signal -> Companion pops open Always-On-Top window!
---   Right-Click / forceClipboard / chat locked: instant Ctrl+C Clipboard fallback!
+-- Primary Entry Point:
+--   Left-Click: TRUE 1-CLICK (no Ctrl+C, no /reload!) -> Companion pops open Always-On-Top!
+--   Right-Click: Ctrl+C emergency fallback.
 function BM.OpenProofInCompanion(info, forceClipboard)
     if type(info) ~= "table" then return false end
     if forceClipboard then
@@ -260,20 +243,16 @@ function BM.OpenProofInCompanion(info, forceClipboard)
         return true, "clipboard"
     end
 
-    local token = BuildProofToken(info)
-    local ok = SendSilentChatLogSignal("[" .. token .. "]")
+    local ok, mode = SendOneClickOpenSignal(info)
     if ok then
         BM.PlaySFX("claim")
-        BM.Print(BM.L("PROOF_OPENING_MSG", BM.ShortDisplay(info.target or "?")))
-        return true, "chatlog"
+        return true, mode
     end
 
-    -- Seamless fallback if WoW chat is locked down or unavailable
     BM.OpenProofClipboardFallback(info)
     return true, "clipboard"
 end
 
--- Backwards-compatible alias for /bm viewproof
 function BM.OpenProofViewer(info)
     if type(info) ~= "table" or not info.key then
         BM.Print(BM.L("PROOF_VIEW_NONE"))
@@ -282,29 +261,10 @@ function BM.OpenProofViewer(info)
     BM.OpenProofInCompanion(info, false)
 end
 
--- Real-time Hunter upload signal right on SNAP PROOF PHOTO click (zero /reload on hunter side too!)
-function Bridge.SignalProofCaptured(data)
-    if type(data) ~= "table" then return false end
-    local line = ("[BMFULFILL|%s|%s|%s|%s|%d|%s|%d|%s|%d|%.3f|%.3f|%d|%d|%d]"):format(
-        CleanField(data.key or "", 48),
-        CleanField(data.target or "Target", 28),
-        CleanField(data.doneBy or BM.Me() or "Hunter", 28),
-        CleanField(data.zone or "Azeroth", 28),
-        math.max(0, math.floor(tonumber(data.reward) or 0)),
-        CleanField(data.victimGUID or "", 36),
-        math.max(0, math.floor(tonumber(data.killerLevel) or 0)),
-        CleanField(data.killerClass or "", 14),
-        math.floor(tonumber(data.proofAt) or time()),
-        tonumber(data.cropX) or 0.5,
-        tonumber(data.cropY) or 0.46,
-        data.hasPlate and 1 or 0,
-        data.isPlate and 1 or 0,
-        data.isDemo and 1 or 0
-    )
-    local ok = SendSilentChatLogSignal(line)
-    return ok
+-- Kept as a no-op hook for backwards compatibility (ProofCapture now embeds coordinates directly inside Screenshot!)
+function Bridge.SignalProofCaptured()
+    return true
 end
 
 function Bridge.Start()
-    InstallChatFilters()
 end

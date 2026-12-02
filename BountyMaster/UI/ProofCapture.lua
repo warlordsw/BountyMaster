@@ -75,7 +75,7 @@ local function EnsureSealFrame()
     if sealFrame then return sealFrame end
     local f = CreateFrame("Frame", "BountyMasterProofSealFrame", UIParent)
     f:SetSize(490, 56)
-    f:SetPoint("TOP", UIParent, "TOP", 0, -24)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -40)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     T.SkinTexture(f, "header_plate", T.C.goldBright, T.C.goldBright)
 
@@ -104,8 +104,10 @@ local function EnsureBarcodeFrame()
     local cellW, cellH, count = 12, 12, 24
     local f = CreateFrame("Frame", "BountyMasterProofBarcode", UIParent)
     f:SetSize(cellW * count, cellH)
-    f:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    -- Positioned at y = -24 so top-edge addons (y = 0..16) can NEVER overlap Cell 1..2!
+    f:SetPoint("TOP", UIParent, "TOP", 0, -24)
     f:SetFrameStrata("TOOLTIP")
+    f:SetFrameLevel(999)
     f.cells = {}
     for i = 1, count do
         local t = f:CreateTexture(nil, "OVERLAY")

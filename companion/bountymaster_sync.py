@@ -606,11 +606,20 @@ def save_seen_state(seen: set):
         pass
 
 
-def decode_seal_barcode(img_path: str):
+def key_hash16(s: str) -> int:
+    """Deterministic 16-bit DJB2 hash matching ProofViewer.lua KeyHash16()."""
+    h = 5381
+    for b in str(s or "").encode("utf-8"):
+        h = (h * 33 + b) & 0xFFFF
+    return h
+
+
+def decode_any_barcode(img_path: str):
     """
-    Decode the resolution-independent 24-cell Magenta/Cyan/Binary calibration strip embedded
-    at the top center of Bounty Master Proof Screenshots (zero /reload, zero memory reading!).
-    Returns (crop_x, crop_y, has_plate, is_plate) or None if not a Bounty Master proof screenshot.
+    Decode either:
+      1) CAPTURE barcode (Magenta + Cyan ... Magenta) -> ("CAPTURE", (crop_x, crop_y, has_plate, is_plate))
+      2) OPEN barcode    (Cyan + Magenta ... Cyan)    -> ("OPEN", (key_hash16, is_demo))
+    Scans top 0..120 pixels (below top-edge addons!) and is resolution & UI-scale independent.
     """
     try:
         from PIL import Image
@@ -619,101 +628,116 @@ def decode_seal_barcode(img_path: str):
         if w < 320 or h < 200:
             return None
 
-        scan_h = min(36, h)
+        scan_h = min(120, h)
         x_start = int(w * 0.25)
         x_end = int(w * 0.75)
         px = im.load()
 
-        # Find rows that contain magenta pixels near the top-center edge
-        best_row = None
-        best_span = None
-        for y in range(scan_h):
-            left_x = None
-            right_x = None
-            for x in range(x_start, x_end):
-                r, g, b = px[x, y]
-                if r > 180 and g < 85 and b > 180:
-                    if left_x is None:
-                        left_x = x
-                    right_x = x
-            if left_x is not None and right_x is not None and (right_x - left_x) >= 96:
-                if best_span is None or (right_x - left_x) > (best_span[1] - best_span[0]):
-                    best_span = (left_x, right_x)
-                    best_row = y
+        def _is_mag(r, g, b):
+            return r > 170 and g < 95 and b > 170
 
-        if best_row is None or best_span is None:
-            return None
+        def _is_cyan(r, g, b):
+            return r < 95 and g > 170 and b > 170
 
-        x_left, x_right = best_span
-        # Find vertical middle of the magenta strip around x_left + 3
-        sample_x = min(w - 1, x_left + max(2, int((x_right - x_left) / 48)))
-        y_top, y_bot = best_row, best_row
-        while y_top > 0:
-            r, g, b = px[sample_x, y_top - 1]
-            if r > 170 and g < 95 and b > 170:
+        def _try_mode(guard_fn, second_fn):
+            best_row = None
+            best_span = None
+            for y in range(scan_h):
+                left_x = None
+                right_x = None
+                for x in range(x_start, x_end):
+                    r, g, b = px[x, y]
+                    if guard_fn(r, g, b):
+                        if left_x is None:
+                            left_x = x
+                        right_x = x
+                if left_x is not None and right_x is not None and (right_x - left_x) >= 96:
+                    if best_span is None or (right_x - left_x) > (best_span[1] - best_span[0]):
+                        best_span = (left_x, right_x)
+                        best_row = y
+            if best_row is None or best_span is None:
+                return None
+
+            x_left, x_right = best_span
+            sample_x = min(w - 1, x_left + max(2, int((x_right - x_left) / 48)))
+            y_top, y_bot = best_row, best_row
+            while y_top > 0 and guard_fn(*px[sample_x, y_top - 1]):
                 y_top -= 1
-            else:
-                break
-        while y_bot + 1 < scan_h:
-            r, g, b = px[sample_x, y_bot + 1]
-            if r > 170 and g < 95 and b > 170:
+            while y_bot + 1 < scan_h and guard_fn(*px[sample_x, y_bot + 1]):
                 y_bot += 1
-            else:
-                break
-        y_mid = (y_top + y_bot) // 2
+            y_mid = (y_top + y_bot) // 2
 
-        total_w = float(x_right - x_left + 1)
-        cell_w = total_w / 24.0
-        if cell_w < 4.0:
-            return None
+            total_w = float(x_right - x_left + 1)
+            cell_w = total_w / 24.0
+            if cell_w < 4.0:
+                return None
 
-        def _cell_rgb(idx: int):
-            cx = int(round(x_left + (idx + 0.5) * cell_w))
-            rs, gs, bs, cnt = 0, 0, 0, 0
-            for dy in (-1, 0, 1):
-                yy = max(0, min(h - 1, y_mid + dy))
-                for dx in (-1, 0, 1):
-                    xx = max(0, min(w - 1, cx + dx))
-                    r, g, b = px[xx, yy]
-                    rs += r
-                    gs += g
-                    bs += b
-                    cnt += 1
-            return rs / cnt, gs / cnt, bs / cnt
+            def _cell_rgb(idx: int):
+                cx = int(round(x_left + (idx + 0.5) * cell_w))
+                rs, gs, bs, cnt = 0, 0, 0, 0
+                for dy in (-1, 0, 1):
+                    yy = max(0, min(h - 1, y_mid + dy))
+                    for dx in (-1, 0, 1):
+                        xx = max(0, min(w - 1, cx + dx))
+                        r, g, b = px[xx, yy]
+                        rs += r
+                        gs += g
+                        bs += b
+                        cnt += 1
+                return rs / cnt, gs / cnt, bs / cnt
 
-        # Verify Finder Guards: Cell 0 = Magenta, Cell 1 = Cyan, Cell 23 = Magenta
-        r0, g0, b0 = _cell_rgb(0)
-        r1, g1, b1 = _cell_rgb(1)
-        r23, g23, b23 = _cell_rgb(23)
-        if not (r0 > 170 and g0 < 95 and b0 > 170):
-            return None
-        if not (r1 < 95 and g1 > 170 and b1 > 170):
-            return None
-        if not (r23 > 170 and g23 < 95 and b23 > 170):
-            return None
+            if not guard_fn(*_cell_rgb(0)):
+                return None
+            if not second_fn(*_cell_rgb(1)):
+                return None
+            if not guard_fn(*_cell_rgb(23)):
+                return None
 
-        bits = []
-        for idx in range(2, 23):
-            r, g, b = _cell_rgb(idx)
-            luma = 0.299 * r + 0.587 * g + 0.114 * b
-            bits.append(1 if luma >= 128.0 else 0)
+            bits = []
+            for idx in range(2, 23):
+                r, g, b = _cell_rgb(idx)
+                luma = 0.299 * r + 0.587 * g + 0.114 * b
+                bits.append(1 if luma >= 128.0 else 0)
+            return bits
 
-        qx = 0
-        for b in bits[0:8]:
-            qx = (qx << 1) | b
-        qy = 0
-        for b in bits[8:16]:
-            qy = (qy << 1) | b
-        hp = bits[16]
-        ip = bits[17]
-        chk = (bits[18] << 2) | (bits[19] << 1) | bits[20]
-        expected_chk = (qx ^ qy ^ (hp * 5) ^ (ip * 3)) & 7
-        if chk != expected_chk:
-            return None
+        # 1) Try CAPTURE barcode (Magenta + Cyan ... Magenta)
+        bits = _try_mode(_is_mag, _is_cyan)
+        if bits is not None:
+            qx = 0
+            for b in bits[0:8]:
+                qx = (qx << 1) | b
+            qy = 0
+            for b in bits[8:16]:
+                qy = (qy << 1) | b
+            hp = bits[16]
+            ip = bits[17]
+            chk = (bits[18] << 2) | (bits[19] << 1) | bits[20]
+            if chk == ((qx ^ qy ^ (hp * 5) ^ (ip * 3)) & 7):
+                return ("CAPTURE", (qx / 255.0, qy / 255.0, bool(hp), bool(ip)))
 
-        return (qx / 255.0, qy / 255.0, bool(hp), bool(ip))
+        # 2) Try 1-CLICK OPEN barcode (Cyan + Magenta ... Cyan)
+        bits = _try_mode(_is_cyan, _is_mag)
+        if bits is not None:
+            h16 = 0
+            for b in bits[0:16]:
+                h16 = (h16 << 1) | b
+            hi = (h16 >> 8) & 0xFF
+            lo = h16 & 0xFF
+            is_demo = bits[16]
+            chk = (bits[18] << 2) | (bits[19] << 1) | bits[20]
+            if chk == ((hi ^ lo ^ (is_demo * 5)) & 7):
+                return ("OPEN", (h16, bool(is_demo)))
+
+        return None
     except Exception:
         return None
+
+
+def decode_seal_barcode(img_path: str):
+    res = decode_any_barcode(img_path)
+    if res and res[0] == "CAPTURE":
+        return res[1]
+    return None
 
 
 def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False, is_plate: bool = False):
@@ -736,12 +760,12 @@ def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: 
         # Nameplate sits slightly above character's head -> shift down; direct click -> center cleanly
         y_shift = 0.045 if is_plate else -0.015
         cy = max(0.05, min(0.95, float(crop_y) + y_shift)) * h
-        box_w = max(320, int(w * 0.25))
+        box_w = max(320, int(w * 0.21))
         box_h = max(180, int(round(box_w * 9.0 / 16.0)))
     else:
         cx = w * 0.50
         cy = h * 0.48
-        box_w = max(400, int(w * 0.36))
+        box_w = max(400, int(w * 0.34))
         box_h = max(225, int(round(box_w * 9.0 / 16.0)))
 
     box_w = min(w, box_w)
@@ -860,20 +884,20 @@ def show_trophy_proof_window(
             text="CONTRACT FULFILLED  •  VERIFIED KILL PROOF  •  ALWAYS ON TOP",
             fg="#38b27a",
             bg="#1b1420",
-            font=("Segoe UI", 8, "bold"),
+            font=("Segoe UI", 10, "bold"),
             cursor="fleur",
         )
-        lbl_kicker.place(x=text_x, y=10)
+        lbl_kicker.place(x=text_x, y=8)
 
         lbl_title = tk.Label(
             hdr,
             text=f"{target}  slain by  {hunter}   ({zone}  •  {reward_text})",
             fg="#f4d37e",
             bg="#1b1420",
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 13, "bold"),
             cursor="fleur",
         )
-        lbl_title.place(x=text_x, y=28)
+        lbl_title.place(x=text_x, y=29)
 
         for drag_w in (hdr, lbl_kicker, lbl_title) + ((emblem_lbl,) if emblem_lbl is not None else ()):
             drag_w.bind("<ButtonPress-1>", _start_drag)
@@ -1854,10 +1878,10 @@ class CompanionApp:
 
     def screenshot_watch_loop(self):
         """
-        Zero-reload Screenshot watcher: monitors _forever_\\Screenshots\\ every 0.5s.
-        Whenever WoW saves a fresh Bounty Master Proof Screenshot (verified by its embedded
-        24-cell calibration strip), immediately crops & zooms tightly onto the exact targeted
-        character and caches it in %LocalAppData%\\BountyMaster\\proofs\\!
+        Zero-reload Screenshot watcher (polls every 0.20s):
+          - CAPTURE barcode -> crops & zooms tightly onto the exact targeted character and caches JPEG.
+          - OPEN barcode    -> deletes the temporary trigger file immediately and pops open the
+                               Always-On-Top Kill Proof Screenshot window in TRUE 1-CLICK (no Ctrl+C)!
         """
         exts = (".jpg", ".jpeg", ".png", ".tga")
         initialized = False
@@ -1882,17 +1906,20 @@ class CompanionApp:
                             st = os.stat(fp)
                             if st.st_size < 4096:
                                 continue
-                            # Wait briefly if file is still being written by WoW
-                            if (time.time() - st.st_mtime) < 0.25:
+                            # Wait briefly so WoW finishes flushing JPEG bytes
+                            if (time.time() - st.st_mtime) < 0.18:
                                 continue
                         except OSError:
                             continue
                         self._seen_screenshots.add(norm)
                         if not initialized and (time.time() - st.st_mtime) > 120:
                             continue
-                        decoded = decode_seal_barcode(fp)
-                        if decoded is not None:
-                            cx, cy, hp, ip = decoded
+                        res = decode_any_barcode(fp)
+                        if res is None:
+                            continue
+                        kind, payload = res
+                        if kind == "CAPTURE":
+                            cx, cy, hp, ip = payload
                             cache = load_proof_cache()
                             cache_proof_image(
                                 cache,
@@ -1907,10 +1934,43 @@ class CompanionApp:
                                 has_plate=hp,
                                 is_plate=ip,
                             )
+                        elif kind == "OPEN":
+                            h16, _is_demo = payload
+                            # Delete temporary 1-click trigger file immediately so Screenshots folder stays clean!
+                            try:
+                                os.remove(fp)
+                            except OSError:
+                                pass
+                            cache = load_proof_cache()
+                            matched_meta = None
+                            for ckey, meta in (cache.get("proofs") or {}).items():
+                                if key_hash16(ckey) == h16 and isinstance(meta, dict):
+                                    matched_meta = meta
+                                    break
+                            if matched_meta is None and isinstance(cache.get("latestProof"), dict):
+                                matched_meta = cache["latestProof"]
+                            if matched_meta:
+                                self.open_proof_request({
+                                    "key": matched_meta.get("key") or "latest",
+                                    "target": matched_meta.get("target") or "Slain Target",
+                                    "hunter": matched_meta.get("hunter") or "Bounty Hunter",
+                                    "zone": matched_meta.get("zone") or "Azeroth",
+                                    "reward": int(matched_meta.get("reward") or 0),
+                                    "ts": int(time.time()),
+                                }, force=True)
+                            else:
+                                self.open_proof_request({
+                                    "key": "latest",
+                                    "target": "Slain Target",
+                                    "hunter": "Bounty Hunter",
+                                    "zone": "Azeroth",
+                                    "reward": 0,
+                                    "ts": int(time.time()),
+                                }, force=True)
                 initialized = True
             except Exception:
                 pass
-            self.stop_event.wait(0.50)
+            self.stop_event.wait(0.20)
 
     def poll_clipboard(self):
         """Hybrid Ctrl+C fallback listener: detects BMPROOF|... tokens on Windows clipboard and pops open Always-On-Top viewer."""

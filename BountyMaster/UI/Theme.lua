@@ -26,22 +26,38 @@ Theme.C = {
     violetSoft  = { 0.240, 0.125, 0.340, 0.82 },
     emerald     = { 0.220, 0.698, 0.478, 1.00 }, -- Synced / Claimed (#38B27A)
     emeraldSoft = { 0.090, 0.270, 0.190, 0.78 },
-    ivory       = { 0.937, 0.910, 0.855, 1.00 }, -- Primary text (#EFE8DA)
-    muted       = { 0.604, 0.573, 0.651, 1.00 }, -- Secondary text (#9A92A6)
-    dim         = { 0.420, 0.396, 0.467, 1.00 },
+    ivory       = { 0.960, 0.935, 0.885, 1.00 }, -- Crisp Primary text
+    muted       = { 0.775, 0.750, 0.825, 1.00 }, -- Readable Secondary text
+    dim         = { 0.650, 0.625, 0.705, 1.00 }, -- Readable Tertiary text
 }
 
 local function Unpack(col, aOverride)
     return col[1], col[2], col[3], aOverride or col[4] or 1
 end
 
+-- Scale small UI font sizes upward so everything reads effortlessly at 1080p/1440p/4K
+local function ReadableSize(sz)
+    sz = tonumber(sz) or 12
+    if sz <= 9 then return 11.5 end
+    if sz == 10 then return 12 end
+    if sz == 11 then return 13 end
+    if sz == 12 then return 13.5 end
+    if sz <= 15 then return sz + 1.5 end
+    return sz + 1
+end
+
 function Theme.Font(fs, size, color, flags)
-    local ok = fs:SetFont(Theme.FONT, size or 12, flags or "")
+    local finalSize = ReadableSize(size)
+    local ok = fs:SetFont(Theme.FONT, finalSize, flags or "")
     if not ok then
-        fs:SetFont(Theme.FONT_FALLBACK, size or 12, flags or "")
+        fs:SetFont(Theme.FONT_FALLBACK, finalSize, flags or "")
     end
     local c = color or Theme.C.ivory
     fs:SetTextColor(Unpack(c))
+    if not flags or flags == "" then
+        fs:SetShadowColor(0, 0, 0, 0.88)
+        fs:SetShadowOffset(1, -1)
+    end
     return fs
 end
 
@@ -147,6 +163,9 @@ function Theme.Button(parent, label, w, h, style, onClick)
     Theme.Box(b, bg, border)
     b.label = b:CreateFontString(nil, "OVERLAY")
     Theme.Font(b.label, (h and h <= 22) and 10 or 11, textCol)
+    if style == "gold" then
+        b.label:SetShadowColor(0, 0, 0, 0)
+    end
     b.label:SetPoint("CENTER", 0, 0)
     b.label:SetText(label or "")
 
@@ -178,7 +197,7 @@ end
 
 function Theme.Pill(parent, text, bgCol, textCol, borderCol)
     local p = CreateFrame("Frame", nil, parent)
-    p:SetHeight(18)
+    p:SetHeight(20)
     Theme.Box(p, bgCol or Theme.C.inset, borderCol or Theme.C.border)
     p.text = p:CreateFontString(nil, "OVERLAY")
     Theme.Font(p.text, 10, textCol or Theme.C.ivory)
@@ -188,7 +207,7 @@ function Theme.Pill(parent, text, bgCol, textCol, borderCol)
         if bg then self._bg:SetColorTexture(Unpack(bg)) end
         if tc then self.text:SetTextColor(Unpack(tc)) end
         if bc then Theme.SetBorderColor(self, bc) end
-        self:SetWidth(math.max(32, (self.text:GetStringWidth() or 20) + 14))
+        self:SetWidth(math.max(36, (self.text:GetStringWidth() or 20) + 16))
     end
     p:SetPill(text)
     return p
@@ -196,12 +215,12 @@ end
 
 function Theme.Input(parent, w, h, maxLetters, placeholder, numeric)
     local e = CreateFrame("EditBox", nil, parent)
-    e:SetSize(w or 200, h or 28)
+    e:SetSize(w or 200, h or 30)
     e:SetAutoFocus(false)
     e:SetMaxLetters(maxLetters or 64)
     e:SetTextInsets(8, 8, 0, 0)
-    if not e:SetFont(Theme.FONT, 12, "") then
-        e:SetFont(Theme.FONT_FALLBACK, 12, "")
+    if not e:SetFont(Theme.FONT, 13.5, "") then
+        e:SetFont(Theme.FONT_FALLBACK, 13.5, "")
     end
     e:SetTextColor(Unpack(Theme.C.ivory))
     if numeric then

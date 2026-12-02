@@ -11,12 +11,12 @@ local expandedKey = nil      -- Accordion-expanded contract key
 local cardPool = {}
 local lbPool = {}
 
-local W, H = 824, 588
-local HEADER_H = 56
-local RAIL_W = 186
-local CARD_H = 112
+local W, H = 890, 636
+local HEADER_H = 60
+local RAIL_W = 208
+local CARD_H = 122
 local CARD_GAP = 10
-local LB_ROW_H = 66
+local LB_ROW_H = 72
 local LB_GAP = 8
 
 local function OpenWhisper(playerName)
@@ -99,13 +99,13 @@ local function AcquireCard(parent, idx)
     c.seenPill:SetPoint("LEFT", c.zonePill, "RIGHT", 6, 0)
 
     c.quoteBox = CreateFrame("Frame", nil, c)
-    c.quoteBox:SetHeight(24)
+    c.quoteBox:SetHeight(26)
     c.quoteBox:SetPoint("TOPLEFT", c.sidePill, "BOTTOMLEFT", 0, -6)
-    c.quoteBox:SetPoint("RIGHT", c, "RIGHT", -168, 0)
+    c.quoteBox:SetPoint("RIGHT", c, "RIGHT", -178, 0)
     T.Box(c.quoteBox, T.C.inset, { 0.16, 0.14, 0.20, 0.85 })
 
     c.quote = c.quoteBox:CreateFontString(nil, "OVERLAY")
-    T.Font(c.quote, 10, { 0.88, 0.84, 0.74, 1 })
+    T.Font(c.quote, 10, { 0.92, 0.88, 0.78, 1 })
     c.quote:SetPoint("LEFT", 8, 0)
     c.quote:SetPoint("RIGHT", -8, 0)
     c.quote:SetJustifyH("LEFT")
@@ -114,13 +114,13 @@ local function AcquireCard(parent, idx)
     -- Anchor footer relative to TOP so expanding the accordion drawer never shifts it!
     c.footer = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.footer, 10, T.C.dim)
-    c.footer:SetPoint("TOPLEFT", 20, -90)
-    c.footer:SetPoint("RIGHT", c, "RIGHT", -168, 0)
+    c.footer:SetPoint("TOPLEFT", 20, -96)
+    c.footer:SetPoint("RIGHT", c, "RIGHT", -178, 0)
     c.footer:SetJustifyH("LEFT")
     c.footer:SetWordWrap(false)
 
     c.goldPlate = CreateFrame("Frame", nil, c)
-    c.goldPlate:SetSize(144, 46)
+    c.goldPlate:SetSize(154, 50)
     c.goldPlate:SetPoint("TOPRIGHT", -14, -12)
     T.Box(c.goldPlate, T.C.rail, T.C.goldDim, T.C.gold)
 
@@ -133,11 +133,11 @@ local function AcquireCard(parent, idx)
     T.Font(c.goldVal, 15, T.C.goldBright)
     c.goldVal:SetPoint("BOTTOM", 0, 6)
 
-    c.btnPrimary = T.Button(c, "+ Pot", 70, 24, "dark")
-    c.btnPrimary:SetPoint("TOPRIGHT", -88, -66)
+    c.btnPrimary = T.Button(c, "+ Pot", 74, 26, "dark")
+    c.btnPrimary:SetPoint("TOPRIGHT", -94, -70)
 
-    c.btnSecondary = T.Button(c, "Whisper", 70, 24, "ghost")
-    c.btnSecondary:SetPoint("TOPRIGHT", -14, -66)
+    c.btnSecondary = T.Button(c, "Whisper", 74, 26, "ghost")
+    c.btnSecondary:SetPoint("TOPRIGHT", -14, -70)
 
     -- ==================== ACCORDION DETAILS DRAWER (CLICK CARD TO EXPAND) ====================
     c.drawer = CreateFrame("Frame", nil, c)
@@ -202,7 +202,7 @@ local function AcquireCard(parent, idx)
 
     -- ==================== COMPLETED CARD: UNPAID PAYOUT WARNING BANNER ====================
     c.payWarnBar = CreateFrame("Frame", nil, c)
-    c.payWarnBar:SetHeight(48)
+    c.payWarnBar:SetHeight(52)
     c.payWarnBar:SetPoint("TOPLEFT", 12, -CARD_H + 2)
     c.payWarnBar:SetPoint("TOPRIGHT", -12, -CARD_H + 2)
     T.Box(c.payWarnBar, { 0.34, 0.08, 0.09, 0.96 }, T.C.crimson, T.C.goldBright)
@@ -214,7 +214,7 @@ local function AcquireCard(parent, idx)
     c.payWarnAccent:SetColorTexture(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
 
     c.payWarnBadge = CreateFrame("Frame", nil, c.payWarnBar)
-    c.payWarnBadge:SetSize(28, 28)
+    c.payWarnBadge:SetSize(30, 30)
     c.payWarnBadge:SetPoint("LEFT", 10, 0)
     T.Box(c.payWarnBadge, { 0.56, 0.14, 0.14, 1 }, T.C.goldBright)
     c.payWarnBang = c.payWarnBadge:CreateFontString(nil, "OVERLAY")
@@ -224,19 +224,19 @@ local function AcquireCard(parent, idx)
 
     c.payWarnHdr = c.payWarnBar:CreateFontString(nil, "OVERLAY")
     T.Font(c.payWarnHdr, 10, T.C.goldBright, "OUTLINE")
-    c.payWarnHdr:SetPoint("TOPLEFT", c.payWarnBadge, "TOPRIGHT", 10, -2)
-    c.payWarnHdr:SetWidth(388)
+    c.payWarnHdr:SetPoint("TOPLEFT", c.payWarnBadge, "TOPRIGHT", 10, -1)
+    c.payWarnHdr:SetWidth(420)
     c.payWarnHdr:SetJustifyH("LEFT")
     c.payWarnHdr:SetWordWrap(false)
 
     c.payWarnBody = c.payWarnBar:CreateFontString(nil, "OVERLAY")
     T.Font(c.payWarnBody, 10, T.C.ivory)
-    c.payWarnBody:SetPoint("TOPLEFT", c.payWarnHdr, "BOTTOMLEFT", 0, -3)
-    c.payWarnBody:SetWidth(388)
+    c.payWarnBody:SetPoint("TOPLEFT", c.payWarnHdr, "BOTTOMLEFT", 0, -4)
+    c.payWarnBody:SetWidth(420)
     c.payWarnBody:SetJustifyH("LEFT")
     c.payWarnBody:SetWordWrap(false)
 
-    c.payWarnBtn = T.Button(c.payWarnBar, "Pay Now", 112, 28, "gold")
+    c.payWarnBtn = T.Button(c.payWarnBar, "Pay Now", 118, 30, "gold")
     c.payWarnBtn:SetPoint("RIGHT", -10, 0)
 
     -- Subtle animated border pulse so unpaid gold bounties are impossible to miss!
@@ -253,7 +253,7 @@ local function AcquireCard(parent, idx)
 
     -- ==================== COMPLETED CARD: EYE-CATCHING KILL SCREENSHOT CTA BAR ====================
     c.proofCtaBar = CreateFrame("Frame", nil, c)
-    c.proofCtaBar:SetHeight(48)
+    c.proofCtaBar:SetHeight(52)
     c.proofCtaBar:SetPoint("TOPLEFT", 12, -CARD_H + 2)
     c.proofCtaBar:SetPoint("TOPRIGHT", -12, -CARD_H + 2)
     T.Box(c.proofCtaBar, { 0.06, 0.14, 0.12, 0.96 }, T.C.emerald, T.C.goldBright)
@@ -265,29 +265,26 @@ local function AcquireCard(parent, idx)
     c.proofCtaAccent:SetColorTexture(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
 
     c.proofCtaIcon = c.proofCtaBar:CreateTexture(nil, "ARTWORK")
-    c.proofCtaIcon:SetSize(28, 28)
+    c.proofCtaIcon:SetSize(30, 30)
     c.proofCtaIcon:SetPoint("LEFT", 10, 0)
     c.proofCtaIcon:SetTexture(BM.MEDIA .. "emblem")
 
     c.proofCtaTitle = c.proofCtaBar:CreateFontString(nil, "OVERLAY")
     T.Font(c.proofCtaTitle, 10, T.C.goldBright, "OUTLINE")
-    c.proofCtaTitle:SetPoint("TOPLEFT", c.proofCtaIcon, "TOPRIGHT", 10, -2)
-    c.proofCtaTitle:SetWidth(274)
+    c.proofCtaTitle:SetPoint("TOPLEFT", c.proofCtaIcon, "TOPRIGHT", 10, -1)
+    c.proofCtaTitle:SetWidth(356)
     c.proofCtaTitle:SetJustifyH("LEFT")
     c.proofCtaTitle:SetWordWrap(false)
 
     c.proofCtaSub = c.proofCtaBar:CreateFontString(nil, "OVERLAY")
     T.Font(c.proofCtaSub, 9, T.C.ivory)
-    c.proofCtaSub:SetPoint("TOPLEFT", c.proofCtaTitle, "BOTTOMLEFT", 0, -3)
-    c.proofCtaSub:SetWidth(274)
+    c.proofCtaSub:SetPoint("TOPLEFT", c.proofCtaTitle, "BOTTOMLEFT", 0, -4)
+    c.proofCtaSub:SetWidth(356)
     c.proofCtaSub:SetJustifyH("LEFT")
     c.proofCtaSub:SetWordWrap(false)
 
-    c.proofCopyBtn = T.Button(c.proofCtaBar, "Ctrl+C", 54, 30, "dark")
-    c.proofCopyBtn:SetPoint("RIGHT", -8, 0)
-
-    c.proofCtaBtn = T.Button(c.proofCtaBar, "VIEW KILL SCREENSHOT", 184, 30, "gold")
-    c.proofCtaBtn:SetPoint("RIGHT", c.proofCopyBtn, "LEFT", -6, 0)
+    c.proofCtaBtn = T.Button(c.proofCtaBar, "VIEW KILL SCREENSHOT", 214, 34, "gold")
+    c.proofCtaBtn:SetPoint("RIGHT", -10, 0)
     c.proofCtaBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     c.proofCtaBtn._pulseT = 0
     c.proofCtaBtn:SetScript("OnUpdate", function(self, elapsed)
@@ -688,7 +685,7 @@ local function PopulateCard(card, data)
             BM.Print("Open any Mailbox in-game to send gold in 1 click (marked PAID automatically on send!).")
         end)
         card.payWarnBar:Show()
-        baseH = baseH + 54
+        baseH = baseH + 58
     else
         card.payWarnBar:Hide()
     end
@@ -724,12 +721,12 @@ local function PopulateCard(card, data)
                 local useFallback = (mouseBtn == "RightButton")
                 if BM.OpenProofInCompanion then
                     local ok, mode = BM.OpenProofInCompanion(proofPayload, useFallback)
-                    if ok and mode == "chatlog" then
+                    if ok and mode == "oneclick" then
                         self._opening = true
                         self:SetLabel(BM.L("BTN_VIEW_PROOF_OPEN"))
                         self._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 1)
                         T.SetBorderColor(self, T.C.emerald)
-                        C_Timer.After(2.2, function()
+                        C_Timer.After(1.8, function()
                             if self then
                                 self._opening = false
                                 self:SetLabel(BM.L("BTN_VIEW_PROOF"))
@@ -741,15 +738,6 @@ local function PopulateCard(card, data)
                 end
             end)
             card.proofCtaBtn:Show()
-
-            card.proofCopyBtn:SetLabel("Ctrl+C")
-            card.proofCopyBtn:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                if BM.OpenProofInCompanion then
-                    BM.OpenProofInCompanion(proofPayload, true)
-                end
-            end)
-            card.proofCopyBtn:Show()
         else
             T.Box(card.proofCtaBar, T.C.inset, T.C.border)
             card.proofCtaAccent:SetColorTexture(T.C.dim[1], T.C.dim[2], T.C.dim[3], 1)
@@ -758,10 +746,9 @@ local function PopulateCard(card, data)
             card.proofCtaSub:SetText(BM.L("PROOF_NO_PHOTO_BAR"))
             card.proofCtaSub:SetTextColor(T.C.dim[1], T.C.dim[2], T.C.dim[3], 1)
             card.proofCtaBtn:Hide()
-            card.proofCopyBtn:Hide()
         end
         card.proofCtaBar:Show()
-        baseH = baseH + 54
+        baseH = baseH + 58
     else
         card.proofCtaBar:Hide()
     end
@@ -970,12 +957,12 @@ local function BuildProfilePane(parent)
 
     -- Top Hero Profile Card
     p.hero = CreateFrame("Frame", nil, p)
-    p.hero:SetHeight(148)
+    p.hero:SetHeight(160)
     p.hero:SetPoint("TOPLEFT", 16, -14)
     p.hero:SetPoint("TOPRIGHT", -16, -14)
     T.SkinTexture(p.hero, "card_parchment", T.C.gold, T.C.goldBright)
 
-    -- Ornate 84x84 live 3D portrait
+    -- Ornate 86x86 live 3D portrait
     p.portBox = CreateFrame("Frame", nil, p.hero)
     p.portBox:SetSize(86, 86)
     p.portBox:SetPoint("TOPLEFT", 16, -16)
@@ -993,23 +980,23 @@ local function BuildProfilePane(parent)
     p.portRing:SetTexture(BM.MEDIA .. "wanted_frame")
 
     p.name = p.hero:CreateFontString(nil, "OVERLAY")
-    T.Font(p.name, 18, T.C.ivory, "OUTLINE")
+    T.Font(p.name, 19, T.C.ivory, "OUTLINE")
     p.name:SetPoint("TOPLEFT", p.portBox, "TOPRIGHT", 14, -4)
 
     p.sub = p.hero:CreateFontString(nil, "OVERLAY")
     T.Font(p.sub, 11, T.C.muted)
-    p.sub:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -4)
+    p.sub:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -5)
 
     p.tierPill = T.Pill(p.hero, "Initiate", T.C.inset, T.C.goldBright, T.C.gold)
-    p.tierPill:SetPoint("TOPLEFT", p.sub, "BOTTOMLEFT", 0, -8)
+    p.tierPill:SetPoint("TOPLEFT", p.sub, "BOTTOMLEFT", 0, -9)
 
     p.standPill = T.Pill(p.hero, "Clean Standing", T.C.emeraldSoft, T.C.emerald, T.C.emerald)
     p.standPill:SetPoint("LEFT", p.tierPill, "RIGHT", 8, 0)
 
     -- Right side: Big Reputation Score Plate
     p.repBox = CreateFrame("Frame", nil, p.hero)
-    p.repBox:SetSize(134, 72)
-    p.repBox:SetPoint("TOPRIGHT", -16, -16)
+    p.repBox:SetSize(156, 82)
+    p.repBox:SetPoint("TOPRIGHT", -16, -14)
     T.Box(p.repBox, T.C.rail, T.C.gold, T.C.goldBright)
 
     local rl = p.repBox:CreateFontString(nil, "OVERLAY")
@@ -1018,16 +1005,16 @@ local function BuildProfilePane(parent)
     rl:SetText("GLOBAL REPUTATION")
 
     p.repVal = p.repBox:CreateFontString(nil, "OVERLAY")
-    T.Font(p.repVal, 22, T.C.goldBright, "OUTLINE")
-    p.repVal:SetPoint("CENTER", 0, -2)
+    T.Font(p.repVal, 24, T.C.goldBright, "OUTLINE")
+    p.repVal:SetPoint("CENTER", 0, -1)
 
     p.rankVal = p.repBox:CreateFontString(nil, "OVERLAY")
     T.Font(p.rankVal, 9, T.C.emerald)
-    p.rankVal:SetPoint("BOTTOM", 0, 6)
+    p.rankVal:SetPoint("BOTTOM", 0, 7)
 
     -- Progress bar toward next reputation rank
     p.barBg = CreateFrame("Frame", nil, p.hero)
-    p.barBg:SetHeight(16)
+    p.barBg:SetHeight(22)
     p.barBg:SetPoint("BOTTOMLEFT", 16, 14)
     p.barBg:SetPoint("BOTTOMRIGHT", -16, 14)
     T.Box(p.barBg, T.C.rail, T.C.goldDim)
@@ -1039,70 +1026,70 @@ local function BuildProfilePane(parent)
     p.barFill:SetColorTexture(0.85, 0.67, 0.28, 0.92)
 
     p.barText = p.barBg:CreateFontString(nil, "OVERLAY")
-    T.Font(p.barText, 9, T.C.ivory, "OUTLINE")
+    T.Font(p.barText, 10, T.C.ivory)
     p.barText:SetPoint("CENTER", 0, 0)
 
     -- 4 Forged Stat Tiles (2x2 grid)
     local function StatTile(xOff, yOff, titleTxt)
         local tile = CreateFrame("Frame", nil, p)
-        tile:SetSize(294, 84)
+        tile:SetSize(316, 92)
         tile:SetPoint("TOPLEFT", xOff, yOff)
         T.SkinTexture(tile, "card_parchment", T.C.goldDim, T.C.gold)
 
         tile.kicker = tile:CreateFontString(nil, "OVERLAY")
-        T.Font(tile.kicker, 9, T.C.gold)
-        tile.kicker:SetPoint("TOPLEFT", 14, -12)
-        tile.kicker:SetWidth(266)
+        T.Font(tile.kicker, 10, T.C.goldBright)
+        tile.kicker:SetPoint("TOPLEFT", 14, -11)
+        tile.kicker:SetWidth(288)
         tile.kicker:SetJustifyH("LEFT")
         tile.kicker:SetWordWrap(false)
         tile.kicker:SetText(titleTxt)
 
         tile.big = tile:CreateFontString(nil, "OVERLAY")
-        T.Font(tile.big, 20, T.C.ivory, "OUTLINE")
-        tile.big:SetPoint("TOPLEFT", 14, -30)
+        T.Font(tile.big, 22, T.C.ivory, "OUTLINE")
+        tile.big:SetPoint("TOPLEFT", 14, -33)
 
         tile.note = tile:CreateFontString(nil, "OVERLAY")
         T.Font(tile.note, 10, T.C.muted)
         tile.note:SetPoint("BOTTOMLEFT", 14, 12)
-        tile.note:SetWidth(266)
+        tile.note:SetWidth(288)
         tile.note:SetJustifyH("LEFT")
         tile.note:SetWordWrap(false)
         return tile
     end
 
-    p.tileKills   = StatTile(16,  -176, "BOUNTIES COMPLETED")
-    p.tileGold    = StatTile(322, -176, "GOLD EARNED")
-    p.tilePayouts = StatTile(16,  -272, "VERIFIED PAYOUTS (TRUST)")
-    p.tileIssued  = StatTile(322, -272, "CONTRACTS ISSUED & OWED")
+    p.tileKills   = StatTile(16,  -188, "BOUNTIES COMPLETED")
+    p.tileGold    = StatTile(344, -188, "GOLD EARNED")
+    p.tilePayouts = StatTile(16,  -292, "VERIFIED PAYOUTS (TRUST)")
+    p.tileIssued  = StatTile(344, -292, "CONTRACTS ISSUED & OWED")
 
     -- Reputation Rules Reference Box
     p.rulesBox = CreateFrame("Frame", nil, p)
-    p.rulesBox:SetHeight(86)
-    p.rulesBox:SetPoint("TOPLEFT", 16, -370)
-    p.rulesBox:SetPoint("TOPRIGHT", -16, -370)
+    p.rulesBox:SetHeight(104)
+    p.rulesBox:SetPoint("TOPLEFT", 16, -398)
+    p.rulesBox:SetPoint("TOPRIGHT", -16, -398)
     T.Box(p.rulesBox, T.C.inset, T.C.goldDim, T.C.gold)
 
     p.rHead = p.rulesBox:CreateFontString(nil, "OVERLAY")
     T.Font(p.rHead, 10, T.C.goldBright)
-    p.rHead:SetPoint("TOPLEFT", 14, -10)
+    p.rHead:SetPoint("TOPLEFT", 14, -12)
     p.rHead:SetText(BM.L("RULES_HEAD"))
 
     p.rBody = p.rulesBox:CreateFontString(nil, "OVERLAY")
     T.Font(p.rBody, 10, T.C.ivory)
-    p.rBody:SetPoint("TOPLEFT", p.rHead, "BOTTOMLEFT", 0, -6)
+    p.rBody:SetPoint("TOPLEFT", p.rHead, "BOTTOMLEFT", 0, -8)
     p.rBody:SetPoint("RIGHT", -14, 0)
     p.rBody:SetJustifyH("LEFT")
-    p.rBody:SetSpacing(3)
+    p.rBody:SetSpacing(5)
     p.rBody:SetText(BM.L("RULES_BODY"))
 
     -- Bottom quick action buttons
-    p.goLB = T.Button(p, BM.L("BTN_OPEN_LB"), 174, 30, "gold", function()
+    p.goLB = T.Button(p, BM.L("BTN_OPEN_LB"), 204, 34, "gold", function()
         activeTab = "leaderboard"
         BM.RefreshBoard()
     end)
-    p.goLB:SetPoint("BOTTOMLEFT", 16, 16)
+    p.goLB:SetPoint("BOTTOMLEFT", 16, 18)
 
-    p.syncBtn = T.Button(p, BM.L("BTN_BROADCAST_REP"), 186, 30, "dark", function()
+    p.syncBtn = T.Button(p, BM.L("BTN_BROADCAST_REP"), 216, 34, "dark", function()
         if BM.Sync and BM.Sync.BroadcastReputation then
             BM.Sync.BroadcastReputation()
             BM.Print("Broadcasted your Reputation profile to the Bounty Master network.")
@@ -1266,14 +1253,14 @@ local function BuildSettingsPane(parent)
                 if BM.RefreshMapPins then BM.RefreshMapPins() end
             end
         end)
-        row:SetHeight(32)
+        row:SetHeight(36)
         row:SetPoint("TOPLEFT", 16, y)
         row:SetPoint("RIGHT", -16, 0)
         row._key = opt.key
         row._lk = opt.lk
         row._dk = opt.dk
         p.rows[i] = row
-        y = y - 35
+        y = y - 39
     end
 
     p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 142, 26, "dark", function()
@@ -1382,14 +1369,14 @@ local function BuildBoard()
     f.brandSub = f.header:CreateFontString(nil, "OVERLAY")
     T.Font(f.brandSub, 9, T.C.muted)
     f.brandSub:SetPoint("TOPLEFT", f.brand, "BOTTOMLEFT", 0, -2)
-    f.brandSub:SetWidth(174)
+    f.brandSub:SetWidth(210)
     f.brandSub:SetJustifyH("LEFT")
     f.brandSub:SetWordWrap(false)
     f.brandSub:SetText("GLOBAL NETWORK  •  GUILDLESS")
 
     f.chanBtn = CreateFrame("Button", nil, f.header)
-    f.chanBtn:SetHeight(20)
-    f.chanBtn:SetPoint("LEFT", 236, 0)
+    f.chanBtn:SetHeight(24)
+    f.chanBtn:SetPoint("LEFT", 262, 0)
     T.Box(f.chanBtn, T.C.emeraldSoft, T.C.emerald)
     f.chanBtn.text = f.chanBtn:CreateFontString(nil, "OVERLAY")
     T.Font(f.chanBtn.text, 10, T.C.emerald)
@@ -1402,15 +1389,15 @@ local function BuildBoard()
     f.peerPill = T.Pill(f.header, "Mesh Ready", T.C.inset, T.C.muted, T.C.border)
     f.peerPill:SetPoint("LEFT", f.chanBtn, "RIGHT", 6, 0)
 
-    f.closeBtn = T.Button(f.header, "×", 28, 28, "ghost", function() f:Hide() end)
+    f.closeBtn = T.Button(f.header, "×", 30, 30, "ghost", function() f:Hide() end)
     f.closeBtn:SetPoint("RIGHT", -10, 0)
 
-    f.postBtn = T.Button(f.header, "+ Post Bounty", 112, 30, "gold", function()
+    f.postBtn = T.Button(f.header, "+ Post Bounty", 124, 32, "gold", function()
         BM.OpenPostModal()
     end)
     f.postBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
 
-    f.syncBtn = T.Button(f.header, "Sync Now", 74, 30, "dark", function()
+    f.syncBtn = T.Button(f.header, "Sync Now", 84, 32, "dark", function()
         if BM.Sync then
             BM.Sync.RequestGlobalSync(true)
             f.peerPill:SetPill(BM.L("BTN_SYNCING"), T.C.inset, T.C.goldBright, T.C.gold)
@@ -1419,7 +1406,7 @@ local function BuildBoard()
     end)
     f.syncBtn:SetPoint("RIGHT", f.postBtn, "LEFT", -6, 0)
 
-    f.langBtn = T.Button(f.header, "EN | TR", 58, 30, "ghost", function()
+    f.langBtn = T.Button(f.header, "EN | TR", 64, 32, "ghost", function()
         BM.ToggleLang()
     end)
     f.langBtn:SetPoint("RIGHT", f.syncBtn, "LEFT", -6, 0)
@@ -1433,15 +1420,15 @@ local function BuildBoard()
 
     -- ==================== CLICKABLE HERO MINI-PROFILE CARD (TOP OF RAIL) ====================
     f.miniProfile = CreateFrame("Button", nil, f.rail)
-    f.miniProfile:SetSize(RAIL_W - 18, 86)
+    f.miniProfile:SetSize(RAIL_W - 18, 94)
     f.miniProfile:SetPoint("TOPLEFT", 9, -10)
     T.SkinTexture(f.miniProfile, "card_parchment", T.C.gold, T.C.goldBright)
 
     f.mpPortBox = CreateFrame("Frame", nil, f.miniProfile)
-    f.mpPortBox:SetSize(44, 44)
+    f.mpPortBox:SetSize(46, 46)
     f.mpPortBox:SetPoint("TOPLEFT", 8, -10)
     f.mpPortTex = f.mpPortBox:CreateTexture(nil, "ARTWORK", nil, 1)
-    f.mpPortTex:SetSize(35, 35)
+    f.mpPortTex:SetSize(37, 37)
     f.mpPortTex:SetPoint("CENTER")
     local mpMask = f.mpPortBox:CreateMaskTexture()
     mpMask:SetTexture(T.PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -1453,8 +1440,8 @@ local function BuildBoard()
 
     f.mpName = f.miniProfile:CreateFontString(nil, "OVERLAY")
     T.Font(f.mpName, 11, T.C.ivory, "OUTLINE")
-    f.mpName:SetPoint("TOPLEFT", f.mpPortBox, "TOPRIGHT", 7, -3)
-    f.mpName:SetWidth(104)
+    f.mpName:SetPoint("TOPLEFT", f.mpPortBox, "TOPRIGHT", 7, -1)
+    f.mpName:SetWidth(124)
     f.mpName:SetJustifyH("LEFT")
     f.mpName:SetWordWrap(false)
 
@@ -1465,14 +1452,14 @@ local function BuildBoard()
     f.mpRank = f.miniProfile:CreateFontString(nil, "OVERLAY")
     T.Font(f.mpRank, 9, T.C.emerald)
     f.mpRank:SetPoint("TOPLEFT", f.mpRep, "BOTTOMLEFT", 0, -2)
-    f.mpRank:SetWidth(104)
+    f.mpRank:SetWidth(124)
     f.mpRank:SetJustifyH("LEFT")
     f.mpRank:SetWordWrap(false)
 
     f.mpHint = f.miniProfile:CreateFontString(nil, "OVERLAY")
-    T.Font(f.mpHint, 9, T.C.gold)
+    T.Font(f.mpHint, 9, T.C.goldBright)
     f.mpHint:SetPoint("BOTTOM", 0, 7)
-    f.mpHint:SetWidth(RAIL_W - 28)
+    f.mpHint:SetWidth(RAIL_W - 26)
     f.mpHint:SetJustifyH("CENTER")
     f.mpHint:SetWordWrap(false)
     f.mpHint:SetText("My Profile & Reputation >")
@@ -1500,15 +1487,15 @@ local function BuildBoard()
         { id = "settings",    label = "Settings",       sub = "Sync & alerts" },
     }
     f.navBtns = {}
-    local ny = -106
+    local ny = -114
     for _, item in ipairs(navItems) do
         local nb = CreateFrame("Button", nil, f.rail)
-        nb:SetSize(RAIL_W - 18, 42)
+        nb:SetSize(RAIL_W - 18, 46)
         nb:SetPoint("TOPLEFT", 9, ny)
         T.Box(nb, T.C.rail, { 0, 0, 0, 0 })
 
         nb.bar = nb:CreateTexture(nil, "ARTWORK")
-        nb.bar:SetSize(3, 28)
+        nb.bar:SetSize(3, 30)
         nb.bar:SetPoint("LEFT", 1, 0)
         nb.bar:SetColorTexture(T.C.gold[1], T.C.gold[2], T.C.gold[3], 1)
         nb.bar:Hide()
@@ -1516,7 +1503,7 @@ local function BuildBoard()
         nb.title = nb:CreateFontString(nil, "OVERLAY")
         T.Font(nb.title, 12, item.id == "leaderboard" and T.C.goldBright or T.C.ivory)
         nb.title:SetPoint("TOPLEFT", 12, -7)
-        nb.title:SetWidth(114)
+        nb.title:SetWidth(132)
         nb.title:SetJustifyH("LEFT")
         nb.title:SetWordWrap(false)
         nb.title:SetText(item.label)
@@ -1524,7 +1511,7 @@ local function BuildBoard()
         nb.sub = nb:CreateFontString(nil, "OVERLAY")
         T.Font(nb.sub, 9, T.C.dim)
         nb.sub:SetPoint("TOPLEFT", nb.title, "BOTTOMLEFT", 0, -2)
-        nb.sub:SetWidth(114)
+        nb.sub:SetWidth(132)
         nb.sub:SetJustifyH("LEFT")
         nb.sub:SetWordWrap(false)
         nb.sub:SetText(item.sub)
@@ -1551,13 +1538,13 @@ local function BuildBoard()
         end)
 
         f.navBtns[item.id] = nb
-        ny = ny - 45
+        ny = ny - 49
     end
 
     -- ==================== LIVE SYNC COMPANION CARD (LEFT RAIL) ====================
     f.compCard = CreateFrame("Button", nil, f.rail)
-    f.compCard:SetSize(RAIL_W - 18, 48)
-    f.compCard:SetPoint("BOTTOMLEFT", 9, 48)
+    f.compCard:SetSize(RAIL_W - 18, 52)
+    f.compCard:SetPoint("BOTTOMLEFT", 9, 52)
     T.Box(f.compCard, T.C.crimsonSoft, T.C.crimson)
 
     f.compTitle = f.compCard:CreateFontString(nil, "OVERLAY")
@@ -1570,7 +1557,7 @@ local function BuildBoard()
 
     f.compSub = f.compCard:CreateFontString(nil, "OVERLAY")
     T.Font(f.compSub, 9, T.C.ivory)
-    f.compSub:SetPoint("TOPLEFT", f.compTitle, "BOTTOMLEFT", 0, -3)
+    f.compSub:SetPoint("TOPLEFT", f.compTitle, "BOTTOMLEFT", 0, -4)
     f.compSub:SetWidth(RAIL_W - 34)
     f.compSub:SetJustifyH("LEFT")
     f.compSub:SetWordWrap(false)
@@ -1606,7 +1593,7 @@ local function BuildBoard()
     f.toolbar:SetPoint("TOPLEFT", 12, -10)
     f.toolbar:SetPoint("TOPRIGHT", -12, -10)
 
-    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 188 or 330, 28, 40, "Search target, poster, zone, note...")
+    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 200 or 360, 30, 40, "Search target, poster, zone, note...")
     f.searchBox:SetPoint("LEFT", 0, 0)
     f.searchBox._onChange = function(_, text)
         searchQuery = text or ""
@@ -1615,14 +1602,14 @@ local function BuildBoard()
 
     -- Side filter chips (All / Enemy / Same Faction)
     local sideDefs = {
-        { id = "all",      label = "All",          w = 38 },
-        { id = "enemy",    label = "Enemy",        w = 54 },
-        { id = "friendly", label = "Same Faction", w = 86 },
+        { id = "all",      label = "All",          w = 46 },
+        { id = "enemy",    label = "Enemy",        w = 64 },
+        { id = "friendly", label = "Same Faction", w = 102 },
     }
     f.sideBtns = {}
-    local fx = 196
+    local fx = 208
     for _, sd in ipairs(sideDefs) do
-        local fb = T.Button(f.toolbar, sd.label, sd.w, 26, "ghost", function()
+        local fb = T.Button(f.toolbar, sd.label, sd.w, 28, "ghost", function()
             sideFilter = sd.id
             BM.RefreshBoard()
         end)
@@ -1633,15 +1620,15 @@ local function BuildBoard()
     end
 
     local sortDefs = {
-        { id = "gold",    label = "Gold",    w = 54 },
-        { id = "newest",  label = "Newest",  w = 66 },
-        { id = "spotted", label = "Spotted", w = 68 },
+        { id = "gold",    label = "Gold",    w = 60 },
+        { id = "newest",  label = "Newest",  w = 74 },
+        { id = "spotted", label = "Spotted", w = 78 },
     }
     f.sortBtns = {}
     local sx = 0
     for i = #sortDefs, 1, -1 do
         local sd = sortDefs[i]
-        local sb = T.Button(f.toolbar, sd.label, sd.w, 26, "ghost", function()
+        local sb = T.Button(f.toolbar, sd.label, sd.w, 28, "ghost", function()
             sortBy = sd.id
             BM.RefreshBoard()
         end)
