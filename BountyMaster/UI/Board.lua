@@ -7,13 +7,14 @@ local activeTab = "global"   -- "profile" | "global" | "leaderboard" | "zone" | 
 local sideFilter = "all"     -- "all" | "enemy" | "friendly"
 local sortBy = "gold"        -- "gold" | "newest" | "spotted"
 local searchQuery = ""
+local expandedKey = nil      -- Accordion-expanded contract key
 local cardPool = {}
 local lbPool = {}
 
 local W, H = 824, 588
 local HEADER_H = 56
 local RAIL_W = 186
-local CARD_H = 104
+local CARD_H = 112
 local CARD_GAP = 10
 local LB_ROW_H = 66
 local LB_GAP = 8
@@ -49,56 +50,41 @@ local function AcquireCard(parent, idx)
     c.strip:SetPoint("BOTTOMLEFT", 1, 1)
 
     c:EnableMouse(true)
+    c:SetScript("OnMouseUp", function(self, btn)
+        if btn == "LeftButton" and self._data and self._data.key then
+            BM.PlaySFX("click")
+            if expandedKey == self._data.key then
+                expandedKey = nil
+            else
+                expandedKey = self._data.key
+            end
+            BM.RefreshBoard()
+        end
+    end)
     c:SetScript("OnEnter", function(self)
         self._bg:SetVertexColor(1.18, 1.13, 1.06, 1)
         T.SetBorderColor(self, T.C.gold, T.C.goldBright)
-        local d = self._data
-        if d and GameTooltip then
-            local hunters, hCount = BM.ActiveHunters(d)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(BM.ColorName(d.target, d.class) .. "  |cFF9A92A6(" .. (d.zone or "World") .. ")|r")
-            GameTooltip:AddLine(BM.L("TIP_HUNTERS_HDR", hCount), 0.95, 0.81, 0.45)
-            if hCount == 0 then
-                GameTooltip:AddLine(BM.L("TIP_HUNTERS_NONE"), 0.65, 0.62, 0.70)
-            else
-                local now = time()
-                for idx, h in ipairs(hunters) do
-                    local mins = math.max(1, math.ceil(((h.expiresAt or now) - now) / 60))
-                    GameTooltip:AddDoubleLine(
-                        ("%d. %s"):format(idx, BM.ColorName(h.name, h.class)),
-                        ("|cFF38B27A%dm left|r"):format(mins),
-                        1, 1, 1
-                    )
-                end
-            end
-            local myJob = BM.GetMyJob(d)
-            if myJob and myJob.state == "failed_claimed" then
-                GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("|cFFE5484D" .. BM.L("PILL_FAILED_CLAIMED", BM.ShortDisplay(myJob.failBy or d.doneBy or "?")) .. "|r")
-            elseif myJob and myJob.state == "failed_timeout" then
-                GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("|cFFE5484D" .. BM.L("PILL_FAILED_TIMEOUT") .. "|r")
-            end
-            GameTooltip:Show()
-        end
     end)
     c:SetScript("OnLeave", function(self)
         self._bg:SetVertexColor(1, 1, 1, 1)
         T.SetBorderColor(self, T.C.goldDim, T.C.gold)
-        if GameTooltip then GameTooltip:Hide() end
     end)
 
     c.avatar = T.ClassAvatar(c, 46)
-    c.avatar:SetPoint("TOPLEFT", 14, -14)
+    c.avatar:SetPoint("TOPLEFT", 16, -15)
 
     c.name = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.name, 14, T.C.ivory)
-    c.name:SetPoint("TOPLEFT", c.avatar, "TOPRIGHT", 12, 1)
+    c.name:SetPoint("TOPLEFT", c.avatar, "TOPRIGHT", 12, 2)
     c.name:SetJustifyH("LEFT")
 
     c.meta = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.meta, 10, T.C.muted)
     c.meta:SetPoint("LEFT", c.name, "RIGHT", 8, -1)
+
+    c.expandLbl = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.expandLbl, 9, T.C.goldBright)
+    c.expandLbl:SetPoint("TOPRIGHT", -168, -16)
 
     c.sidePill = T.Pill(c, "ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
     c.sidePill:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
@@ -125,16 +111,17 @@ local function AcquireCard(parent, idx)
     c.quote:SetJustifyH("LEFT")
     c.quote:SetWordWrap(false)
 
+    -- Anchor footer relative to TOP so expanding the accordion drawer never shifts it!
     c.footer = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.footer, 10, T.C.dim)
-    c.footer:SetPoint("BOTTOMLEFT", 16, 7)
+    c.footer:SetPoint("TOPLEFT", 20, -90)
     c.footer:SetPoint("RIGHT", c, "RIGHT", -168, 0)
     c.footer:SetJustifyH("LEFT")
     c.footer:SetWordWrap(false)
 
     c.goldPlate = CreateFrame("Frame", nil, c)
     c.goldPlate:SetSize(144, 46)
-    c.goldPlate:SetPoint("TOPRIGHT", -12, -10)
+    c.goldPlate:SetPoint("TOPRIGHT", -14, -12)
     T.Box(c.goldPlate, T.C.rail, T.C.goldDim, T.C.gold)
 
     c.goldLbl = c.goldPlate:CreateFontString(nil, "OVERLAY")
@@ -147,11 +134,73 @@ local function AcquireCard(parent, idx)
     c.goldVal:SetPoint("BOTTOM", 0, 6)
 
     c.btnPrimary = T.Button(c, "+ Pot", 70, 24, "dark")
-    c.btnPrimary:SetPoint("BOTTOMRIGHT", -86, 10)
+    c.btnPrimary:SetPoint("TOPRIGHT", -88, -66)
 
     c.btnSecondary = T.Button(c, "Whisper", 70, 24, "ghost")
-    c.btnSecondary:SetPoint("BOTTOMRIGHT", -12, 10)
+    c.btnSecondary:SetPoint("TOPRIGHT", -14, -66)
 
+    -- ==================== ACCORDION DETAILS DRAWER (CLICK CARD TO EXPAND) ====================
+    c.drawer = CreateFrame("Frame", nil, c)
+    c.drawer:SetPoint("TOPLEFT", 12, -CARD_H + 2)
+    c.drawer:SetPoint("TOPRIGHT", -12, -CARD_H + 2)
+    T.Box(c.drawer, T.C.rail, T.C.goldDim, T.C.gold)
+
+    c.dIntelHdr = c.drawer:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dIntelHdr, 9, T.C.gold)
+    c.dIntelHdr:SetPoint("TOPLEFT", 12, -10)
+
+    c.dIntelBody = c.drawer:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dIntelBody, 10, T.C.ivory)
+    c.dIntelBody:SetPoint("TOPLEFT", c.dIntelHdr, "BOTTOMLEFT", 0, -4)
+    c.dIntelBody:SetPoint("RIGHT", -12, 0)
+    c.dIntelBody:SetJustifyH("LEFT")
+
+    c.dMetaLine = c.drawer:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dMetaLine, 9, T.C.muted)
+    c.dMetaLine:SetPoint("TOPLEFT", c.dIntelBody, "BOTTOMLEFT", 0, -5)
+    c.dMetaLine:SetPoint("RIGHT", -12, 0)
+    c.dMetaLine:SetJustifyH("LEFT")
+
+    c.dDiv = c.drawer:CreateTexture(nil, "ARTWORK")
+    c.dDiv:SetHeight(1)
+    c.dDiv:SetPoint("TOPLEFT", 12, -62)
+    c.dDiv:SetPoint("TOPRIGHT", -12, -62)
+    c.dDiv:SetColorTexture(0.32, 0.27, 0.16, 0.75)
+
+    c.dHuntersHdr = c.drawer:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dHuntersHdr, 9, T.C.goldBright)
+    c.dHuntersHdr:SetPoint("TOPLEFT", 12, -70)
+
+    c.dNoHunters = c.drawer:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dNoHunters, 10, T.C.muted)
+    c.dNoHunters:SetPoint("TOPLEFT", 12, -88)
+    c.dNoHunters:SetPoint("RIGHT", -12, 0)
+    c.dNoHunters:SetJustifyH("LEFT")
+
+    -- 2-column grid of up to 10 hunter slots inside the drawer
+    c.dHunterRows = {}
+    for idx = 1, 10 do
+        local row = CreateFrame("Frame", nil, c.drawer)
+        row:SetSize(268, 18)
+        local col = (idx - 1) % 2
+        local rIdx = math.floor((idx - 1) / 2)
+        row:SetPoint("TOPLEFT", 12 + col * 276, -88 - rIdx * 20)
+        row.left = row:CreateFontString(nil, "OVERLAY")
+        T.Font(row.left, 10, T.C.ivory)
+        row.left:SetPoint("LEFT", 0, 0)
+        row.left:SetWidth(182)
+        row.left:SetJustifyH("LEFT")
+        row.left:SetWordWrap(false)
+
+        row.right = row:CreateFontString(nil, "OVERLAY")
+        T.Font(row.right, 9, T.C.emerald)
+        row.right:SetPoint("RIGHT", 0, 0)
+        row.right:SetJustifyH("RIGHT")
+        row:Hide()
+        c.dHunterRows[idx] = row
+    end
+
+    c.drawer:Hide()
     cardPool[idx] = c
     return c
 end
@@ -212,16 +261,34 @@ local function PopulateCard(card, data)
         card.hunterPill:Hide()
     end
 
-    -- Zone pill
-    local zLabel = (data.seen and data.seen.zone and data.seen.zone ~= "") and data.seen.zone
-        or ((data.zone and data.zone ~= "") and data.zone or "Global")
-    if sameZone and data.state == "o" then
-        card.zonePill:SetPill("• " .. zLabel, T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+    -- Re-anchor zonePill & seenPill dynamically so Row 2 NEVER collides with goldPlate!
+    local isSpecialStatus = (myJob and (myJob.state == "failed_claimed" or myJob.state == "failed_timeout")) or (data.state ~= "o")
+    card.zonePill:ClearAllPoints()
+    if card.hunterPill:IsShown() then
+        card.zonePill:SetPoint("LEFT", card.hunterPill, "RIGHT", 6, 0)
     else
-        card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
+        card.zonePill:SetPoint("LEFT", card.sidePill, "RIGHT", 6, 0)
     end
 
-    -- State, Failure Reason, or Sighting pill
+    local zLabel = (data.seen and data.seen.zone and data.seen.zone ~= "") and data.seen.zone
+        or ((data.zone and data.zone ~= "") and data.zone or "Global")
+    if isSpecialStatus then
+        -- Give full Row-2 space to important Failure / Payout / Mail Transit pill (zone is shown in expanded drawer)
+        card.zonePill:Hide()
+        card.seenPill:ClearAllPoints()
+        card.seenPill:SetPoint("LEFT", card.hunterPill:IsShown() and card.hunterPill or card.sidePill, "RIGHT", 6, 0)
+    else
+        if sameZone and data.state == "o" then
+            card.zonePill:SetPill("• " .. zLabel, T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        else
+            card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
+        end
+        card.zonePill:Show()
+        -- Sighting coordinates move cleanly into Accordion Details drawer so Row 2 NEVER overlaps goldPlate!
+        card.seenPill:Hide()
+    end
+
+    -- State, Failure Reason, or Payout pill (only shown when isSpecialStatus)
     if myJob and myJob.state == "failed_claimed" then
         card.seenPill:SetPill(BM.L("PILL_FAILED_CLAIMED", BM.ShortDisplay(myJob.failBy or data.doneBy or "?")), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
         card.seenPill:Show()
@@ -262,13 +329,6 @@ local function PopulateCard(card, data)
     elseif data.state == "e" then
         card.seenPill:SetPill("EXPIRED", T.C.inset, T.C.dim, T.C.border)
         card.seenPill:Show()
-    elseif data.seen and (time() - (data.seen.t or 0)) <= 20 * 60 then
-        local where = (data.seen.sub and data.seen.sub ~= "") and data.seen.sub or "Spotted"
-        local coords = (data.seen.x and data.seen.y) and (" (%d,%d)"):format(math.floor(data.seen.x / 10), math.floor(data.seen.y / 10)) or ""
-        card.seenPill:SetPill(where .. coords .. " • " .. BM.TimeAgo(data.seen.t), T.C.inset, T.C.goldBright, T.C.goldDim)
-        card.seenPill:Show()
-    else
-        card.seenPill:Hide()
     end
 
     if data.note and data.note ~= "" then
@@ -485,6 +545,99 @@ local function PopulateCard(card, data)
     else
         card.btnPrimary:Hide()
         card.btnSecondary:Hide()
+    end
+
+    -- ==================== POPULATE ACCORDION DETAILS DRAWER ====================
+    local isExpanded = (expandedKey ~= nil and expandedKey == data.key)
+    card.expandLbl:SetText(isExpanded and BM.L("CARD_DETAILS_CLOSE") or BM.L("CARD_DETAILS_OPEN"))
+    if isExpanded then
+        card.dIntelHdr:SetText(BM.L("DRAWER_INTEL_HDR"))
+        local fullNote = (data.note and data.note ~= "") and ('"' .. data.note .. '"') or "No additional intel note."
+        card.dIntelBody:SetText(fullNote)
+
+        local spotTxt
+        if data.seen and data.seen.t then
+            local where = (data.seen.sub and data.seen.sub ~= "") and data.seen.sub or (data.seen.zone or zLabel)
+            local coords = (data.seen.x and data.seen.y) and (" (%d,%d)"):format(math.floor(data.seen.x / 10), math.floor(data.seen.y / 10)) or ""
+            spotTxt = BM.L("DRAWER_SPOTTED", where .. coords, BM.TimeAgo(data.seen.t), BM.ShortDisplay(data.seen.by or "Hunter"))
+        else
+            spotTxt = BM.L("DRAWER_NOT_SPOTTED", zLabel)
+        end
+        local metaParts = { spotTxt }
+        if data.guid and data.guid:find("^Player%-") then
+            metaParts[#metaParts + 1] = BM.L("DRAWER_GUID_OK")
+        end
+        if backers > 0 and type(data.pot) == "table" then
+            local bList = {}
+            for bn, bamt in pairs(data.pot) do
+                if (tonumber(bamt) or 0) > 0 then
+                    bList[#bList + 1] = BM.ShortDisplay(bn) .. " (" .. BM.MoneyPlain(bamt) .. ")"
+                end
+            end
+            if #bList > 0 then
+                metaParts[#metaParts + 1] = BM.L("DRAWER_BACKERS", table.concat(bList, ", "))
+            end
+        end
+        card.dMetaLine:SetText(table.concat(metaParts, "  •  "))
+
+        local allH = {}
+        if type(data.hunters) == "table" then
+            for _, h in pairs(data.hunters) do
+                if type(h) == "table" and h.name then
+                    allH[#allH + 1] = h
+                end
+            end
+        end
+        table.sort(allH, function(a, b)
+            local ra = (a.state == "won" and 0) or (a.state == "active" and 1) or 2
+            local rb = (b.state == "won" and 0) or (b.state == "active" and 1) or 2
+            if ra ~= rb then return ra < rb end
+            return (a.takenAt or 0) < (b.takenAt or 0)
+        end)
+
+        card.dHuntersHdr:SetText(BM.L("DRAWER_HUNTERS_HDR", hunterCount))
+        for idx = 1, 10 do card.dHunterRows[idx]:Hide() end
+
+        local shownRows = math.min(#allH, 10)
+        if shownRows == 0 then
+            card.dNoHunters:SetText(BM.L("DRAWER_NO_HUNTERS"))
+            card.dNoHunters:Show()
+        else
+            card.dNoHunters:Hide()
+            for idx = 1, shownRows do
+                local h = allH[idx]
+                local row = card.dHunterRows[idx]
+                local clsTxt = (h.class and BM.CLASSES[h.class]) and (" " .. BM.CLASSES[h.class]) or ""
+                local lvlTxt = (h.level and h.level > 0) and (" L" .. h.level) or ""
+                row.left:SetText(("%d. %s|cFF9A92A6%s%s|r"):format(idx, BM.ColorName(h.name, h.class), lvlTxt, clsTxt))
+                if h.state == "active" and (h.expiresAt or 0) > now then
+                    local mins = math.max(1, math.ceil((h.expiresAt - now) / 60))
+                    row.right:SetText(BM.L("DRAWER_HUNTER_LEFT", mins))
+                    row.right:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+                elseif h.state == "won" then
+                    row.right:SetText(BM.L("DRAWER_HUNTER_WON"))
+                    row.right:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+                elseif h.state == "failed_timeout" then
+                    row.right:SetText(BM.L("DRAWER_HUNTER_TIME"))
+                    row.right:SetTextColor(T.C.crimson[1], T.C.crimson[2], T.C.crimson[3], 1)
+                else
+                    row.right:SetText(BM.L("DRAWER_HUNTER_CLAIM"))
+                    row.right:SetTextColor(T.C.crimson[1], T.C.crimson[2], T.C.crimson[3], 1)
+                end
+                row:Show()
+            end
+        end
+
+        local gridRows = math.max(1, math.ceil(shownRows / 2))
+        local drawerH = 98 + gridRows * 20
+        card.drawer:SetHeight(drawerH)
+        card.drawer:Show()
+        card:SetHeight(CARD_H + drawerH + 10)
+        return CARD_H + drawerH + 10
+    else
+        card.drawer:Hide()
+        card:SetHeight(CARD_H)
+        return CARD_H
     end
 end
 
@@ -1552,15 +1705,17 @@ function BM.RefreshBoard()
     win.empty:Hide()
     local cardW = (W - RAIL_W - 44)
     win.content:SetWidth(cardW)
+    local curY = 0
     for i, item in ipairs(list) do
         local card = AcquireCard(win.content, i)
         card:ClearAllPoints()
         card:SetWidth(cardW)
-        card:SetPoint("TOPLEFT", 0, -((i - 1) * (CARD_H + CARD_GAP)))
-        PopulateCard(card, item)
+        card:SetPoint("TOPLEFT", 0, -curY)
+        local h = PopulateCard(card, item) or CARD_H
         card:Show()
+        curY = curY + h + CARD_GAP
     end
-    win.content:SetHeight(math.max(360, #list * (CARD_H + CARD_GAP) + 12))
+    win.content:SetHeight(math.max(360, curY + 12))
 end
 
 function BM.OpenBoard(tab)

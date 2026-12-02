@@ -219,6 +219,21 @@ local LOCALES = {
         BTN_SIM_PAY          = "Sim Pay!",
         ALERT_PAY_SENT_K     = "GOLD SENT! ARRIVES AT MAILBOX IN ~1 HOUR",
         ALERT_PAY_SENT_S     = "%s mailed %s for %s — check your Mailbox within 1 hour!",
+
+        -- Accordion Card Details Drawer
+        CARD_DETAILS_OPEN    = "v Details",
+        CARD_DETAILS_CLOSE   = "^ Hide",
+        DRAWER_INTEL_HDR     = "CONTRACT INTEL & LAST SIGHTING",
+        DRAWER_HUNTERS_HDR   = "HUNTERS ON THIS JOB (%d/10)",
+        DRAWER_NO_HUNTERS    = "No hunters have taken this job yet — click 'Take Job' to claim the first slot!",
+        DRAWER_SPOTTED       = "Last Spotted: %s • %s (by %s)",
+        DRAWER_NOT_SPOTTED   = "Last Spotted: Zone %s (no recent coordinates yet)",
+        DRAWER_BACKERS       = "Pot Backers: %s",
+        DRAWER_GUID_OK       = "|cFF38B27A[GUID Verified]|r",
+        DRAWER_HUNTER_LEFT   = "%dm left",
+        DRAWER_HUNTER_WON    = "COMPLETED",
+        DRAWER_HUNTER_TIME   = "FAILED (1h)",
+        DRAWER_HUNTER_CLAIM  = "FAILED",
     },
 
     tr = {
@@ -438,6 +453,21 @@ local LOCALES = {
         BTN_SIM_PAY          = "Ödeme Dene!",
         ALERT_PAY_SENT_K     = "ÖDEME YOLLANDI! ~1 SAAT İÇİNDE POSTA KUTUNDA",
         ALERT_PAY_SENT_S     = "%s, %s için %s yolladı — 1 saat içinde Mailbox'ını kontrol et!",
+
+        -- Accordion Card Details Drawer
+        CARD_DETAILS_OPEN    = "v Detay",
+        CARD_DETAILS_CLOSE   = "^ Gizle",
+        DRAWER_INTEL_HDR     = "KONTRAT BİLGİSİ & SON KONUM",
+        DRAWER_HUNTERS_HDR   = "GÖREVİ ÜZERİNE ALAN AVCILAR (%d/10)",
+        DRAWER_NO_HUNTERS    = "Henüz bu görevi alan avcı yok — ilk sırayı kapmak için 'Görevi Al'a bas!",
+        DRAWER_SPOTTED       = "Son Görülme: %s • %s (bildiren: %s)",
+        DRAWER_NOT_SPOTTED   = "Son Görülme: %s bölgesi (henüz güncel koordinat yok)",
+        DRAWER_BACKERS       = "Ödüle Destek Olanlar: %s",
+        DRAWER_GUID_OK       = "|cFF38B27A[GUID Doğrulamalı]|r",
+        DRAWER_HUNTER_LEFT   = "%ddk kaldı",
+        DRAWER_HUNTER_WON    = "TAMAMLADI",
+        DRAWER_HUNTER_TIME   = "BAŞARISIZ (1s)",
+        DRAWER_HUNTER_CLAIM  = "BAŞARISIZ",
     },
 }
 
