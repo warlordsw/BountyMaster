@@ -122,8 +122,10 @@ local function ExecuteProofSnap()
         pcall(SetCVar, "UnitNameEnemyPlayerName", "1")
     end
 
-    -- Hide prompt card momentarily so the screenshot stays super clean
+    -- Hide prompt card (and main board if open) momentarily so corpse + nameplate are 100% unobstructed!
     if promptFrame then promptFrame:Hide() end
+    local reopenBoard = (BountyMasterBoardFrame and BountyMasterBoardFrame:IsShown()) and true or false
+    if reopenBoard then BountyMasterBoardFrame:Hide() end
 
     -- Show verified Bounty Master Proof Watermark Seal at top of screen
     local seal = EnsureSealFrame()
@@ -146,6 +148,7 @@ local function ExecuteProofSnap()
         end
         C_Timer.After(0.40, function()
             if sealFrame then sealFrame:Hide() end
+            if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
             snapping = false
             pending = nil
             if ticker then ticker:Cancel(); ticker = nil end
