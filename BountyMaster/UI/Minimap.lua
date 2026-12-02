@@ -5,9 +5,11 @@ local T = BM.Theme
 local miniBtn
 
 local function UpdateMinimapPos()
-    if not miniBtn then return end
-    local angle = math.rad((BM.db and BM.db.minimapAngle) or 215)
-    local radius = 82
+    if not miniBtn or not Minimap then return end
+    local angle = math.rad((BM.db and BM.db.minimapAngle) or 150)
+    -- Compute outer rim radius dynamically from the live Minimap frame (WoW: Forever uses larger ~200px minimap)
+    local mw = Minimap:GetWidth() or 198
+    local radius = (mw * 0.5) + 5
     local x = math.cos(angle) * radius
     local y = math.sin(angle) * radius
     miniBtn:ClearAllPoints()
@@ -171,12 +173,14 @@ BM.On("PLAYER_LOGIN", function()
 
     BM.Print(("v%s loaded (Silent Global Network). Type |cFFF2CE74/bm|r or |cFFF2CE74/bm companion|r for Live Sync info."):format(BM.VERSION))
 
-    -- Show Live Sync onboarding modal right after login/reload (main board opens once user proceeds)
-    if BM.db and not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
-        C_Timer.After(0.6, function()
-            if BM.OpenCompanionModal and BM.db and not BM.db.hideCompanionPrompt and not BM.IsCompanionConnected() then
+    -- On login/reload: show Companion onboarding if needed (opens Board after), otherwise open main Board directly
+    C_Timer.After(0.6, function()
+        if BM.db and not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
+            if BM.OpenCompanionModal then
                 BM.OpenCompanionModal({ openBoardAfter = true })
             end
-        end)
-    end
+        elseif BM.OpenBoard then
+            BM.OpenBoard("global")
+        end
+    end)
 end)
