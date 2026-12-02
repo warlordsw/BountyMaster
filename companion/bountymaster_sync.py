@@ -528,9 +528,12 @@ def resolve_proof_image_for_request(
         if os.path.isfile(fp):
             return fp, ""
 
-    # 4. Final fallback: newest raw screenshot in _forever_\Screenshots\
+    # 4. Final fallback: newest screenshot in _forever_\Screenshots\ — ALWAYS crop & zoom (reads embedded seal barcode!)
     ss = find_newest_wow_screenshot(custom_dir)
     if ss and os.path.isfile(ss):
+        b64 = encode_proof_jpeg_b64(ss)
+        if b64:
+            return "", b64
         return ss, ""
 
     return "", ""
@@ -603,28 +606,146 @@ def save_seen_state(seen: set):
         pass
 
 
+def decode_seal_barcode(img_path: str):
+    """
+    Decode the resolution-independent 24-cell Magenta/Cyan/Binary calibration strip embedded
+    at the top center of Bounty Master Proof Screenshots (zero /reload, zero memory reading!).
+    Returns (crop_x, crop_y, has_plate, is_plate) or None if not a Bounty Master proof screenshot.
+    """
+    try:
+        from PIL import Image
+        im = Image.open(img_path).convert("RGB")
+        w, h = im.size
+        if w < 320 or h < 200:
+            return None
+
+        scan_h = min(36, h)
+        x_start = int(w * 0.25)
+        x_end = int(w * 0.75)
+        px = im.load()
+
+        # Find rows that contain magenta pixels near the top-center edge
+        best_row = None
+        best_span = None
+        for y in range(scan_h):
+            left_x = None
+            right_x = None
+            for x in range(x_start, x_end):
+                r, g, b = px[x, y]
+                if r > 180 and g < 85 and b > 180:
+                    if left_x is None:
+                        left_x = x
+                    right_x = x
+            if left_x is not None and right_x is not None and (right_x - left_x) >= 96:
+                if best_span is None or (right_x - left_x) > (best_span[1] - best_span[0]):
+                    best_span = (left_x, right_x)
+                    best_row = y
+
+        if best_row is None or best_span is None:
+            return None
+
+        x_left, x_right = best_span
+        # Find vertical middle of the magenta strip around x_left + 3
+        sample_x = min(w - 1, x_left + max(2, int((x_right - x_left) / 48)))
+        y_top, y_bot = best_row, best_row
+        while y_top > 0:
+            r, g, b = px[sample_x, y_top - 1]
+            if r > 170 and g < 95 and b > 170:
+                y_top -= 1
+            else:
+                break
+        while y_bot + 1 < scan_h:
+            r, g, b = px[sample_x, y_bot + 1]
+            if r > 170 and g < 95 and b > 170:
+                y_bot += 1
+            else:
+                break
+        y_mid = (y_top + y_bot) // 2
+
+        total_w = float(x_right - x_left + 1)
+        cell_w = total_w / 24.0
+        if cell_w < 4.0:
+            return None
+
+        def _cell_rgb(idx: int):
+            cx = int(round(x_left + (idx + 0.5) * cell_w))
+            rs, gs, bs, cnt = 0, 0, 0, 0
+            for dy in (-1, 0, 1):
+                yy = max(0, min(h - 1, y_mid + dy))
+                for dx in (-1, 0, 1):
+                    xx = max(0, min(w - 1, cx + dx))
+                    r, g, b = px[xx, yy]
+                    rs += r
+                    gs += g
+                    bs += b
+                    cnt += 1
+            return rs / cnt, gs / cnt, bs / cnt
+
+        # Verify Finder Guards: Cell 0 = Magenta, Cell 1 = Cyan, Cell 23 = Magenta
+        r0, g0, b0 = _cell_rgb(0)
+        r1, g1, b1 = _cell_rgb(1)
+        r23, g23, b23 = _cell_rgb(23)
+        if not (r0 > 170 and g0 < 95 and b0 > 170):
+            return None
+        if not (r1 < 95 and g1 > 170 and b1 > 170):
+            return None
+        if not (r23 > 170 and g23 < 95 and b23 > 170):
+            return None
+
+        bits = []
+        for idx in range(2, 23):
+            r, g, b = _cell_rgb(idx)
+            luma = 0.299 * r + 0.587 * g + 0.114 * b
+            bits.append(1 if luma >= 128.0 else 0)
+
+        qx = 0
+        for b in bits[0:8]:
+            qx = (qx << 1) | b
+        qy = 0
+        for b in bits[8:16]:
+            qy = (qy << 1) | b
+        hp = bits[16]
+        ip = bits[17]
+        chk = (bits[18] << 2) | (bits[19] << 1) | bits[20]
+        expected_chk = (qx ^ qy ^ (hp * 5) ^ (ip * 3)) & 7
+        if chk != expected_chk:
+            return None
+
+        return (qx / 255.0, qy / 255.0, bool(hp), bool(ip))
+    except Exception:
+        return None
+
+
 def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False, is_plate: bool = False):
     """
-    Crop & zoom tightly onto ONLY the targeted character + their floating Nameplate/Name,
-    stripping away WoW chat, action bars, minimap, and quest tracker!
+    Crop & zoom tightly (exact 16:9, zero distortion!) onto ONLY the targeted character
+    + their floating Nameplate/Name, stripping away WoW chat, action bars, minimap, and quest tracker!
+    Automatically reads embedded Bounty Master seal coordinates when not passed explicitly.
     """
     from PIL import Image
     im = Image.open(img_path).convert("RGB")
     w, h = im.size
 
+    if crop_x is None or crop_y is None or not has_plate:
+        decoded = decode_seal_barcode(img_path)
+        if decoded is not None:
+            crop_x, crop_y, has_plate, is_plate = decoded
+
     if has_plate and crop_x is not None and crop_y is not None:
         cx = max(0.05, min(0.95, float(crop_x))) * w
-        # If coordinate came from Nameplate (above head), shift slightly down; if from direct corpse click, center on character + name above
-        y_shift = 0.055 if is_plate else -0.025
+        # Nameplate sits slightly above character's head -> shift down; direct click -> center cleanly
+        y_shift = 0.045 if is_plate else -0.015
         cy = max(0.05, min(0.95, float(crop_y) + y_shift)) * h
-        box_w = int(w * 0.24)
-        box_h = int(h * 0.30)
+        box_w = max(320, int(w * 0.25))
+        box_h = max(180, int(round(box_w * 9.0 / 16.0)))
     else:
         cx = w * 0.50
         cy = h * 0.48
-        box_w = int(w * 0.34)
-        box_h = int(h * 0.40)
+        box_w = max(400, int(w * 0.36))
+        box_h = max(225, int(round(box_w * 9.0 / 16.0)))
 
+    box_w = min(w, box_w)
+    box_h = min(h, box_h)
     x1 = int(max(0, min(w - box_w, cx - box_w / 2)))
     y1 = int(max(0, min(h - box_h, cy - box_h / 2)))
     x2 = min(w, x1 + box_w)
@@ -1525,6 +1646,7 @@ class CompanionApp:
         self._recent_proof_opens = {}
         self._recent_fulfills = {}
         self._chatlog_offsets = {}
+        self._seen_screenshots = set()
         self._last_clip = ""
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_window)
@@ -1534,6 +1656,7 @@ class CompanionApp:
 
         threading.Thread(target=self.sync_loop, daemon=True).start()
         threading.Thread(target=self.chatlog_watch_loop, daemon=True).start()
+        threading.Thread(target=self.screenshot_watch_loop, daemon=True).start()
         self.root.after(400, self.poll_clipboard)
 
     def setup_tray(self):
@@ -1728,6 +1851,66 @@ class CompanionApp:
             except Exception:
                 pass
             self.stop_event.wait(0.30)
+
+    def screenshot_watch_loop(self):
+        """
+        Zero-reload Screenshot watcher: monitors _forever_\\Screenshots\\ every 0.5s.
+        Whenever WoW saves a fresh Bounty Master Proof Screenshot (verified by its embedded
+        24-cell calibration strip), immediately crops & zooms tightly onto the exact targeted
+        character and caches it in %LocalAppData%\\BountyMaster\\proofs\\!
+        """
+        exts = (".jpg", ".jpeg", ".png", ".tga")
+        initialized = False
+        while not self.stop_event.is_set():
+            try:
+                for root in discover_wow_forever_roots(self.custom_dir):
+                    ss_dir = os.path.join(root, "Screenshots")
+                    if not os.path.isdir(ss_dir):
+                        continue
+                    try:
+                        entries = os.listdir(ss_dir)
+                    except OSError:
+                        continue
+                    for fn in entries:
+                        if not fn.lower().endswith(exts):
+                            continue
+                        fp = os.path.join(ss_dir, fn)
+                        norm = os.path.normcase(os.path.abspath(fp))
+                        if norm in self._seen_screenshots:
+                            continue
+                        try:
+                            st = os.stat(fp)
+                            if st.st_size < 4096:
+                                continue
+                            # Wait briefly if file is still being written by WoW
+                            if (time.time() - st.st_mtime) < 0.25:
+                                continue
+                        except OSError:
+                            continue
+                        self._seen_screenshots.add(norm)
+                        if not initialized and (time.time() - st.st_mtime) > 120:
+                            continue
+                        decoded = decode_seal_barcode(fp)
+                        if decoded is not None:
+                            cx, cy, hp, ip = decoded
+                            cache = load_proof_cache()
+                            cache_proof_image(
+                                cache,
+                                contract_key="latest#" + str(int(st.st_mtime)),
+                                target="Targeted Character",
+                                hunter="Bounty Hunter",
+                                zone="Azeroth",
+                                reward=0,
+                                img_path=fp,
+                                crop_x=cx,
+                                crop_y=cy,
+                                has_plate=hp,
+                                is_plate=ip,
+                            )
+                initialized = True
+            except Exception:
+                pass
+            self.stop_event.wait(0.50)
 
     def poll_clipboard(self):
         """Hybrid Ctrl+C fallback listener: detects BMPROOF|... tokens on Windows clipboard and pops open Always-On-Top viewer."""

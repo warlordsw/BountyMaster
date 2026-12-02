@@ -11,6 +11,8 @@ BM.ProofCapture = Proof
 
 local promptFrame
 local sealFrame
+local barcodeFrame
+local IsTargetValidCorpse
 local pending = nil   -- { contracts, victimName, victimGUID, zone, hunter, killerLevel, startedAt, expiresAt, isDemo, clickX, clickY }
 local ticker
 local snapping = false
@@ -45,7 +47,7 @@ local function RecordTargetClickPos()
     end
 end
 
-local function IsTargetValidCorpse()
+IsTargetValidCorpse = function()
     if not pending then return false end
     if not UnitExists("target") then return false end
 
@@ -93,6 +95,68 @@ local function EnsureSealFrame()
     f:Hide()
     sealFrame = f
     return f
+end
+
+-- Resolution-independent, JPEG-proof 24-cell calibration strip embedded ONLY during the 0.4s Screenshot()
+-- so Companion auto-crops & zooms tightly onto the exact targeted character with ZERO /reload!
+local function EnsureBarcodeFrame()
+    if barcodeFrame then return barcodeFrame end
+    local cellW, cellH, count = 12, 12, 24
+    local f = CreateFrame("Frame", "BountyMasterProofBarcode", UIParent)
+    f:SetSize(cellW * count, cellH)
+    f:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    f:SetFrameStrata("TOOLTIP")
+    f.cells = {}
+    for i = 1, count do
+        local t = f:CreateTexture(nil, "OVERLAY")
+        t:SetSize(cellW, cellH)
+        t:SetPoint("TOPLEFT", (i - 1) * cellW, 0)
+        t:SetColorTexture(0, 0, 0, 1)
+        f.cells[i] = t
+    end
+    f:Hide()
+    barcodeFrame = f
+    return f
+end
+
+local function ByteXor(a, b)
+    local res, p = 0, 1
+    while a > 0 or b > 0 do
+        local ra, rb = a % 2, b % 2
+        if ra ~= rb then res = res + p end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+        p = p * 2
+    end
+    return res
+end
+
+local function UpdateSealBarcode(cropX, cropY, hasPlate, isPlate)
+    local bf = EnsureBarcodeFrame()
+    local qx = math.max(0, math.min(255, math.floor((tonumber(cropX) or 0.5) * 255 + 0.5)))
+    local qy = math.max(0, math.min(255, math.floor((tonumber(cropY) or 0.46) * 255 + 0.5)))
+    local hp = hasPlate and 1 or 0
+    local ip = isPlate and 1 or 0
+    local chk = ByteXor(ByteXor(qx, qy), ByteXor(hp * 5, ip * 3)) % 8
+
+    -- Finder prefix: Magenta + Cyan
+    bf.cells[1]:SetColorTexture(1, 0, 1, 1)
+    bf.cells[2]:SetColorTexture(0, 1, 1, 1)
+
+    local bits = {}
+    for b = 7, 0, -1 do bits[#bits + 1] = math.floor(qx / (2 ^ b)) % 2 end
+    for b = 7, 0, -1 do bits[#bits + 1] = math.floor(qy / (2 ^ b)) % 2 end
+    bits[#bits + 1] = hp
+    bits[#bits + 1] = ip
+    for b = 2, 0, -1 do bits[#bits + 1] = math.floor(chk / (2 ^ b)) % 2 end
+
+    for idx = 1, 21 do
+        local v = bits[idx] == 1 and 1 or 0
+        bf.cells[idx + 2]:SetColorTexture(v, v, v, 1)
+    end
+    -- Finder suffix: Magenta
+    bf.cells[24]:SetColorTexture(1, 0, 1, 1)
+    bf:Show()
 end
 
 local function RefreshPrompt()
@@ -292,66 +356,72 @@ local function ExecuteProofSnap()
             isPlate = false
         end
 
-        if Screenshot then
-            pcall(Screenshot)
-        end
-        C_Timer.After(0.40, function()
-            if sealFrame then sealFrame:Hide() end
-            if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
-                pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
-            end
-            if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
-            snapping = false
-            pending = nil
-            if ticker then ticker:Cancel(); ticker = nil end
+        -- Embed live target coordinates in top calibration strip, wait 2 frames to render, then Screenshot()!
+        UpdateSealBarcode(cropX, cropY, hasPlate, isPlate)
 
-            if job.isDemo then
-                BM.Print(BM.L("PROOF_DEMO_DONE"))
-                local demoMeta = {
-                    key = "demo#proof_" .. tostring(snapEpoch),
-                    target = job.victimName,
-                    poster = job.hunter,
-                    doneBy = job.hunter,
-                    zone = job.zone or "Azeroth",
-                    reward = 25 * 10000,
-                    proofAt = snapEpoch,
-                    cropX = math.floor(cropX * 1000) / 1000,
-                    cropY = math.floor(cropY * 1000) / 1000,
-                    hasPlate = hasPlate,
-                    isPlate = isPlate,
-                }
-                if BM.db then BM.db.latestProof = demoMeta end
-                -- Queue a DEMO_PROOF event with exact target coordinates as SavedVariables backup!
-                if BM.QueueCompanionOut then
-                    BM.QueueCompanionOut("DEMO_PROOF", demoMeta)
+        C_Timer.After(0.06, function()
+            if Screenshot then
+                pcall(Screenshot)
+            end
+            C_Timer.After(0.40, function()
+                if sealFrame then sealFrame:Hide() end
+                if barcodeFrame then barcodeFrame:Hide() end
+                if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                    pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
                 end
-                if BM.KillFX then BM.KillFX.PlayDemo() end
-                return
-            end
+                if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
+                snapping = false
+                pending = nil
+                if ticker then ticker:Cancel(); ticker = nil end
 
-            for i = 1, #job.contracts do
-                BM.FulfilContract(job.contracts[i], job.hunter, job.zone, true, {
-                    victimGUID = job.victimGUID,
-                    killerLevel = job.killerLevel,
-                    proofPhoto = true,
-                    proofAt = snapEpoch,
-                    cropX = math.floor(cropX * 1000) / 1000,
-                    cropY = math.floor(cropY * 1000) / 1000,
-                    hasPlate = hasPlate,
-                    isPlate = isPlate,
-                })
-            end
-            if BM.db and job.contracts[1] then
-                BM.db.latestProof = {
-                    key = job.contracts[1].key,
-                    target = job.victimName,
-                    doneBy = job.hunter,
-                    zone = job.zone or "Azeroth",
-                    reward = BM.TotalPot(job.contracts[1]),
-                    at = snapEpoch,
-                }
-            end
-            BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))
+                if job.isDemo then
+                    BM.Print(BM.L("PROOF_DEMO_DONE"))
+                    local demoMeta = {
+                        key = "demo#proof_" .. tostring(snapEpoch),
+                        target = job.victimName,
+                        poster = job.hunter,
+                        doneBy = job.hunter,
+                        zone = job.zone or "Azeroth",
+                        reward = 25 * 10000,
+                        proofAt = snapEpoch,
+                        cropX = math.floor(cropX * 1000) / 1000,
+                        cropY = math.floor(cropY * 1000) / 1000,
+                        hasPlate = hasPlate,
+                        isPlate = isPlate,
+                    }
+                    if BM.db then BM.db.latestProof = demoMeta end
+                    -- Queue a DEMO_PROOF event with exact target coordinates as SavedVariables backup!
+                    if BM.QueueCompanionOut then
+                        BM.QueueCompanionOut("DEMO_PROOF", demoMeta)
+                    end
+                    if BM.KillFX then BM.KillFX.PlayDemo() end
+                    return
+                end
+
+                for i = 1, #job.contracts do
+                    BM.FulfilContract(job.contracts[i], job.hunter, job.zone, true, {
+                        victimGUID = job.victimGUID,
+                        killerLevel = job.killerLevel,
+                        proofPhoto = true,
+                        proofAt = snapEpoch,
+                        cropX = math.floor(cropX * 1000) / 1000,
+                        cropY = math.floor(cropY * 1000) / 1000,
+                        hasPlate = hasPlate,
+                        isPlate = isPlate,
+                    })
+                end
+                if BM.db and job.contracts[1] then
+                    BM.db.latestProof = {
+                        key = job.contracts[1].key,
+                        target = job.victimName,
+                        doneBy = job.hunter,
+                        zone = job.zone or "Azeroth",
+                        reward = BM.TotalPot(job.contracts[1]),
+                        at = snapEpoch,
+                    }
+                end
+                BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))
+            end)
         end)
     end)
 end
@@ -424,6 +494,7 @@ function Proof.Cancel()
     if ticker then ticker:Cancel(); ticker = nil end
     if promptFrame then promptFrame:Hide() end
     if sealFrame then sealFrame:Hide() end
+    if barcodeFrame then barcodeFrame:Hide() end
 end
 
 function Proof.RequireProof(contracts, victimName, victimGUID, zone, hunter, killerLevel)
