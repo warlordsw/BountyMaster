@@ -424,69 +424,74 @@ end
 
 local lastLayerHopReq = 0
 
-local function FindLayerChatChannelID()
-    if not GetChannelList then return nil, nil end
-    local list = { GetChannelList() }
-    local preferred = { layer = 1, layers = 2, autolayer = 3, world = 4, lfg = 5, lookingforgroup = 6 }
-    local bestID, bestName, bestRank = nil, nil, 99
-    for i = 1, #list, 3 do
-        local id, name, disabled = list[i], list[i + 1], list[i + 2]
-        if id and not disabled and type(name) == "string" then
-            local rank = preferred[name:lower()]
-            if rank and rank < bestRank then
-                bestID, bestName, bestRank = id, name, rank
-            end
-        end
-    end
-    return bestID, bestName
-end
-
-function Sync.FindScoutsOnLayer(targetLayerID, targetLayerNum)
+-- Find reachable same-faction hosts standing on the target's exact layer:
+--   1) Latest same-faction Spotter (contract.seen.by, seen within 20m)
+--   2) The Poster (for enemy bounties, Poster is same-faction as the hunter & literally got ganked on that layer!)
+--   3) Any other BountyMaster volunteer scout matching layerID/layerNum
+function Sync.FindScoutsForContract(contract)
     local matches = {}
     local seenNames = {}
+    if type(contract) ~= "table" then return matches end
     local nowGt = GetTime()
     local nowEp = time()
-    targetLayerID = tonumber(targetLayerID) or 0
-    targetLayerNum = tonumber(targetLayerNum) or 0
-    if targetLayerID <= 0 and targetLayerNum <= 0 then return matches end
+    local myFac = (UnitFactionGroup and UnitFactionGroup("player")) or "Unknown"
 
-    local function consider(name, lid, lnum)
+    local function addHost(name, role)
         if not name or name == "" or BM.IsMe(name) then return end
         local plain = BM.PlainName(name)
         if not plain or seenNames[plain:lower()] then return end
-        lid = tonumber(lid) or 0
-        lnum = tonumber(lnum) or 0
-        local hit = (targetLayerID > 0 and lid == targetLayerID) or (targetLayerNum > 0 and lnum == targetLayerNum)
-        if hit then
-            seenNames[plain:lower()] = true
-            matches[#matches + 1] = plain
+        seenNames[plain:lower()] = true
+        matches[#matches + 1] = { name = plain, role = role or "scout" }
+    end
+
+    -- 1) Latest Spotter (fresh within 25 min; same-faction on enemy bounties)
+    if contract.seen and contract.seen.by and (nowEp - (tonumber(contract.seen.t) or 0)) <= 1500 then
+        if contract.side ~= "friendly" then
+            addHost(contract.seen.by, "spotter")
         end
     end
 
-    for pName, info in pairs(peers) do
-        if info and (nowGt - (info.t or 0)) <= PEER_TTL then
-            consider(pName, info.layerID, info.layerNum)
+    -- 2) The Poster (enemy bounties: Poster is ALWAYS same faction as hunters and posted from the target's exact layer!)
+    if contract.side ~= "friendly" and contract.poster then
+        local pf = contract.posterFaction
+        if not pf or pf == "Unknown" or pf == myFac then
+            addHost(contract.poster, "poster")
         end
     end
-    if type(BM.globalLayerScouts) == "table" then
-        for _, sc in ipairs(BM.globalLayerScouts) do
-            if type(sc) == "table" and (nowEp - (tonumber(sc.updated) or 0)) <= 1800 then
-                consider(sc.name, sc.layerId or sc.layerID, sc.layerNum)
+
+    -- 3) Other known same-faction BountyMaster scouts on matching layerID/layerNum (if available)
+    local tLid, tLnum = 0, 0
+    if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(contract) end
+    if tLid > 0 or tLnum > 0 then
+        for pName, info in pairs(peers) do
+            if info and (nowGt - (info.t or 0)) <= PEER_TTL then
+                local hit = (tLid > 0 and info.layerID == tLid) or (tLnum > 0 and info.layerNum == tLnum)
+                if hit then addHost(pName, "scout") end
+            end
+        end
+        if type(BM.globalLayerScouts) == "table" then
+            for _, sc in ipairs(BM.globalLayerScouts) do
+                if type(sc) == "table" and (nowEp - (tonumber(sc.updated) or 0)) <= 1800 then
+                    local sf = sc.faction
+                    if not sf or sf == "Unknown" or sf == myFac then
+                        local hit = (tLid > 0 and (tonumber(sc.layerId or sc.layerID) or 0) == tLid)
+                            or (tLnum > 0 and (tonumber(sc.layerNum) or 0) == tLnum)
+                        if hit then addHost(sc.name, "scout") end
+                    end
+                end
             end
         end
     end
     return matches
 end
 
--- 1-Click Layer Hop: pings BountyMaster volunteers (+2 Rep) AND falls back to #layer / AutoLayer channel!
+-- 1-Click Layer Hop (Live WoW: Forever verified):
+-- Sends a hidden addon whisper directly to the Poster / Spotter / Scouts on that layer.
+-- They receive a 1-click [+2 Rep Invite] popup; joining their party in the SAME ZONE triggers Blizzard's SHARD_TRANSFER!
 function Sync.RequestLayerHop(contract)
     if not contract then return false end
     if BM.demoMode then
-        BM.Print("|cFF38B27A(Demo)|r Layer Hop invite request sent! In live play, volunteers on that layer get a 1-click [+2 Rep Invite] popup, or AutoLayer (#layer) invites you automatically.")
-        return true
-    end
-    if BM.IsOnSameLayer(contract) then
-        BM.Print("|cFF38B27AYou are already on this target's layer!|r Head to " .. tostring(contract.zone or "their zone") .. " to hunt them.")
+        BM.Print("|cFF38B27A(Demo)|r Layer Hop request sent to Poster/Spotter! When they click [Invite (+2 Rep)] and you accept in the same zone, WoW transfers you straight to their layer.")
         return true
     end
     local now = GetTime()
@@ -496,57 +501,45 @@ function Sync.RequestLayerHop(contract)
     end
     lastLayerHopReq = now
 
-    local tLid, tLnum = BM.ContractLayer(contract)
-    local label = BM.FormatLayerLabel(tLid, tLnum) or "target's layer"
-    if tLid <= 0 and tLnum <= 0 then
-        BM.Print("Target's layer is unknown yet — once any BountyMaster player sees them, their layer will appear here automatically.")
+    local hosts = Sync.FindScoutsForContract(contract)
+    if #hosts == 0 then
+        BM.Print("No same-faction Poster or Spotter is available on that layer yet. Use LayerSwap in " .. tostring(contract.zone or "the target's zone") .. " — if you spot them, the alert lets you Take Job in 1 click!")
         return false
     end
 
-    -- 1) Ping up to 3 same-faction BountyMaster volunteers currently on that layer (+2 Rep assist!)
-    local scouts = Sync.FindScoutsOnLayer(tLid, tLnum)
-    local pingedCount = 0
-    if #scouts > 0 then
+    local targetZone = (contract.seen and contract.seen.zone and contract.seen.zone ~= "") and contract.seen.zone or (contract.zone or "")
+    local curZone, curMap = BM.CurrentZone()
+    local inTargetZone = BM.IsSameZone and BM.IsSameZone(contract, curZone, curMap)
+    if not inTargetZone and targetZone ~= "" then
+        BM.Print(("|cFFE5A93BZone Tip:|r Travel to |cFFF2CE74%s|r first! On WoW: Forever, joining a host's party only transfers your layer when you are in the same zone."):format(targetZone))
+    end
+
+    local tLid, tLnum = 0, 0
+    if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(contract) end
+
+    local pingedNames = {}
+    for i = 1, math.min(3, #hosts) do
+        local h = hosts[i]
+        local isDirect = (h.role == "poster" or h.role == "spotter") and "1" or "0"
         local payload = table.concat({
             "LH", PROTO, tostring(tLid), tostring(tLnum),
             BM.Sanitize(contract.target or "Target", 26),
-            BM.Sanitize(contract.zone or "", 26),
+            BM.Sanitize(targetZone, 26),
+            isDirect,
         }, ";")
-        for i = 1, math.min(3, #scouts) do
-            if SendAddon(payload, "WHISPER", scouts[i]) then
-                pingedCount = pingedCount + 1
-            end
+        if SendAddon(payload, "WHISPER", h.name) then
+            pingedNames[#pingedNames + 1] = BM.ShortDisplay(h.name)
         end
     end
 
-    -- 2) If no BountyMaster volunteer is on that layer (or if canonical layer # is known), also use #layer / AutoLayer!
-    local sentAutoLayer = false
-    if pingedCount == 0 then
-        local chID, chName = FindLayerChatChannelID()
-        if not chID and JoinPermanentChannel then
-            pcall(JoinPermanentChannel, "layer")
-            BM.Print(("Joining |cFFF2CE74#layer|r channel for AutoLayer hop to |cFF38B27A%s|r — click |cFFF2CE74Hop Layer|r again in 2 seconds!"):format(label))
-            return true
-        end
-        if chID then
-            local sendFn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-            if sendFn then
-                local msg = (tLnum > 0) and ("inv layer " .. tostring(tLnum)) or "layer"
-                local ok = pcall(sendFn, msg, "CHANNEL", nil, chID)
-                if ok then
-                    sentAutoLayer = true
-                    BM.Print(("|cFF38B27ALayer Hop sent to #%s:|r |cFFF2CE74\"%s\"|r (AutoLayer / community inviter will invite you to %s!)"):format(chName or "layer", msg, label))
-                end
-            end
-        end
+    if #pingedNames > 0 then
+        BM.Print(("|cFF38B27ALayer Hop request sent to %s!|r Accept their party invite in %s to hop straight to the target's layer (then leave party after ~4s)."):format(
+            table.concat(pingedNames, ", "), targetZone ~= "" and targetZone or "the target's zone"
+        ))
+        return true
     end
-
-    if pingedCount > 0 then
-        BM.Print(("|cFF38B27ALayer Hop request sent to %d BountyMaster scout(s) on %s!|r Accept their party invite to hop instantly."):format(pingedCount, label))
-    elseif not sentAutoLayer then
-        BM.Print(("No online volunteer found on %s yet. Type |cFFF2CE74/join layer|r and ask for %s to hop!"):format(label, label))
-    end
-    return true
+    BM.Print("Could not send Layer Hop whisper right now — try again in a moment.")
+    return false
 end
 
 function Sync.RequestGlobalSync(manual)
@@ -850,9 +843,11 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
             local reqLnum = tonumber(f[4]) or 0
             local reqTarget = BM.Sanitize(f[5] or "Target", 32)
             local reqZone = BM.Sanitize(f[6] or "", 32)
+            local isDirect = (f[7] == "1")
             local myLid, myLnum = BM.GetMyLayer()
             local onReqLayer = (reqLid > 0 and myLid == reqLid) or (reqLnum > 0 and myLnum == reqLnum)
-            if onReqLayer and not BM.IsMe(sender) then
+            -- Accept direct Poster/Spotter requests unconditionally (WoW Forever build 71037+ randomizes creature GUIDs!)
+            if (isDirect or onReqLayer) and not BM.IsMe(sender) then
                 NotePeer(sender)
                 BM.Fire("LAYER_HOP_REQUEST", rawSender, sender, reqLid, reqLnum, reqTarget, reqZone)
             end

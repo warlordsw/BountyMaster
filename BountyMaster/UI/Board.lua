@@ -656,33 +656,38 @@ local function PopulateCard(card, data)
         card.btnSecondary:Hide()
     end
 
-    -- ==================== LAYER BADGE / 1-CLICK HOP LAYER BUTTON ====================
+    -- ==================== LAYER BADGE / 1-CLICK HOP TO POSTER/SPOTTER LAYER ====================
     local tLid, tLnum = 0, 0
     if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(data) end
     local tLayerLabel = BM.FormatLayerLabel and BM.FormatLayerLabel(tLid, tLnum) or nil
     local onSameLayer = BM.IsOnSameLayer and BM.IsOnSameLayer(data) or false
-    if data.state == "o" and tLayerLabel then
-        if onSameLayer then
-            card.hopBtn:SetLabel(BM.L("PILL_SAME_LAYER") .. " (" .. tLayerLabel .. ")")
-            card.hopBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
-            T.SetBorderColor(card.hopBtn, T.C.emerald)
-            card.hopBtn.label:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
-            card.hopBtn:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                BM.Print("|cFF38B27ATarget is on YOUR current layer (" .. tLayerLabel .. ")!|r")
-            end)
-        else
-            card.hopBtn:SetLabel(BM.L("BTN_HOP_LAYER", tLayerLabel))
-            card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
-            T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
-            card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
-            card.hopBtn:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                if BM.Sync and BM.Sync.RequestLayerHop then
-                    BM.Sync.RequestLayerHop(data)
-                end
-            end)
-        end
+    local hopHosts = (data.state == "o" and not isMine and BM.Sync and BM.Sync.FindScoutsForContract) and BM.Sync.FindScoutsForContract(data) or {}
+
+    if data.state == "o" and not isMine and #hopHosts > 0 then
+        local firstRole = hopHosts[1].role
+        local btnLbl = (firstRole == "poster" or firstRole == "spotter")
+            and BM.L("BTN_HOP_HOST")
+            or BM.L("BTN_HOP_LAYER", tLayerLabel or "Layer")
+        card.hopBtn:SetLabel(btnLbl)
+        card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
+        T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
+        card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
+        card.hopBtn:SetScript("OnClick", function()
+            BM.PlaySFX("click")
+            if BM.Sync and BM.Sync.RequestLayerHop then
+                BM.Sync.RequestLayerHop(data)
+            end
+        end)
+        card.hopBtn:Show()
+    elseif data.state == "o" and onSameLayer and tLayerLabel then
+        card.hopBtn:SetLabel(BM.L("PILL_SAME_LAYER"))
+        card.hopBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
+        T.SetBorderColor(card.hopBtn, T.C.emerald)
+        card.hopBtn.label:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+        card.hopBtn:SetScript("OnClick", function()
+            BM.PlaySFX("click")
+            BM.Print("|cFF38B27ATarget is on your current layer!|r")
+        end)
         card.hopBtn:Show()
     else
         card.hopBtn:Hide()
