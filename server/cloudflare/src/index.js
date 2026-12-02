@@ -82,7 +82,28 @@ function parseHunters(raw, now) {
   return obj;
 }
 
+function safeProofR2Key(contractKey) {
+  const clean = String(contractKey ?? "proof")
+    .replace(/[^A-Za-z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80);
+  return `proofs/${clean || "proof"}.jpg`;
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
 function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
+  const proofPath =
+    typeof r.proof_image === "string" && r.proof_image.startsWith("r2:")
+      ? r.proof_image.slice(3)
+      : undefined;
   return {
     key: r.key,
     id: r.id,
@@ -105,9 +126,85 @@ function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
     doneBy: r.done_by || undefined,
     doneAt: r.done_at || undefined,
     paidAt: r.paid_at || undefined,
+    proofPhoto: Boolean(r.proof_image),
+    proofPath,
     hunters: parseHunters(r.hunters_json, now),
     updated: r.updated,
   };
+}
+
+async function publishBoardSnapshot(db, bucket, now) {
+  if (!bucket) return false;
+  const cutoff14d = now - 14 * DAY_SEC;
+
+  const [openRows, compRows, lbRows] = await Promise.all([
+    db
+      .prepare(
+        `SELECT * FROM contracts
+         WHERE state = 'o' AND (expires = 0 OR expires > ?)
+         ORDER BY reward DESC, created DESC LIMIT 300`
+      )
+      .bind(now)
+      .all(),
+    db
+      .prepare(
+        `SELECT * FROM contracts
+         WHERE state IN ('d', 'p') AND updated >= ?
+         ORDER BY updated DESC LIMIT 250`
+      )
+      .bind(cutoff14d)
+      .all(),
+    db
+      .prepare(
+        `SELECT name, faction, class, level, rep, kills, double_kills, paid, strikes, banned, updated
+         FROM leaderboard ORDER BY rep DESC, kills DESC LIMIT 100`
+      )
+      .all(),
+  ]);
+
+  const snapshot = {
+    ok: true,
+    version: 1,
+    updatedAt: now,
+    contracts: (openRows.results || []).map((r) => serializeContract(r, now)),
+    completed: (compRows.results || []).map((r) => serializeContract(r, now)),
+    leaderboard: (lbRows.results || []).map((r) => ({
+      name: r.name,
+      faction: r.faction,
+      class: r.class || undefined,
+      level: r.level || 0,
+      rep: r.rep || 0,
+      kills: r.kills || 0,
+      doubleKills: r.double_kills || 0,
+      paid: r.paid || 0,
+      strikes: r.strikes || 0,
+      updated: r.updated,
+    })),
+  };
+
+  await bucket.put("board.json", JSON.stringify(snapshot), {
+    httpMetadata: {
+      contentType: "application/json; charset=utf-8",
+      cacheControl: "public, max-age=5",
+    },
+  });
+
+  // Opportunistically prune proof images older than 14 days so R2 & D1 stay tiny forever
+  try {
+    const oldProofs = await db
+      .prepare("SELECT key, proof_image FROM contracts WHERE state IN ('d','p','x','e') AND proof_image IS NOT NULL AND updated < ? LIMIT 25")
+      .bind(cutoff14d)
+      .all();
+    for (const row of oldProofs.results || []) {
+      if (typeof row.proof_image === "string" && row.proof_image.startsWith("r2:")) {
+        await bucket.delete(row.proof_image.slice(3)).catch(() => {});
+      }
+      await db.prepare("UPDATE contracts SET proof_image = NULL WHERE key = ?").bind(row.key).run();
+    }
+  } catch {
+    // Non-fatal cleanup
+  }
+  return true;
 }
 
 async function checkAndSetCooldown(db, cdKey, now) {
@@ -296,7 +393,7 @@ async function handleTakeJobEvent(db, ev, now) {
   return { ok: true, key, activeHunters: activeCount + 1 };
 }
 
-async function handleFulfillEvent(db, ev, now) {
+async function handleFulfillEvent(db, bucket, ev, now) {
   const d = ev.data || {};
   const key = cleanStr(d.key, 64);
   const victimGUID = cleanStr(d.victimGUID || d.guid, 64);
@@ -312,15 +409,31 @@ async function handleFulfillEvent(db, ev, now) {
   if (c.guid !== victimGUID) return { ok: false, error: "guid_mismatch_spoof_rejected" };
   if (hunter.toLowerCase() === c.target_lower) return { ok: false, error: "self_kill_rejected" };
 
-  let proofImg = null;
+  let storedProofRef = null;
   if (typeof d.proofImage === "string" && d.proofImage.length > 100 && d.proofImage.length <= 240000) {
-    proofImg = d.proofImage;
+    if (bucket) {
+      try {
+        const r2Key = safeProofR2Key(key);
+        const bytes = base64ToBytes(d.proofImage);
+        await bucket.put(r2Key, bytes, {
+          httpMetadata: {
+            contentType: "image/jpeg",
+            cacheControl: "public, max-age=1209600",
+          },
+        });
+        storedProofRef = "r2:" + r2Key;
+      } catch {
+        storedProofRef = d.proofImage;
+      }
+    } else {
+      storedProofRef = d.proofImage;
+    }
   }
 
   // If already fulfilled by the same hunter without an image, allow late proof attachment idempotently
   if (c.state !== "o") {
-    if ((c.state === "d" || c.state === "p") && c.done_by && c.done_by.toLowerCase() === hunter.toLowerCase() && !c.proof_image && proofImg) {
-      await db.prepare("UPDATE contracts SET proof_image = ?, updated = ? WHERE key = ?").bind(proofImg, now, key).run();
+    if ((c.state === "d" || c.state === "p") && c.done_by && c.done_by.toLowerCase() === hunter.toLowerCase() && !c.proof_image && storedProofRef) {
+      await db.prepare("UPDATE contracts SET proof_image = ?, updated = ? WHERE key = ?").bind(storedProofRef, now, key).run();
       return { ok: true, key, state: c.state, proofAttached: true };
     }
     return { ok: false, error: "contract_not_open" };
@@ -331,7 +444,7 @@ async function handleFulfillEvent(db, ev, now) {
   }
 
   const isDouble = c.reward === 0 || c.side === "friendly";
-  const noPhotoPenalty = Boolean(d.noPhotoPenalty) && !proofImg;
+  const noPhotoPenalty = Boolean(d.noPhotoPenalty) && !storedProofRef;
   const finalReward = noPhotoPenalty ? Math.floor((c.reward || 0) * 0.50) : (c.reward || 0);
   const nextState = finalReward > 0 ? "d" : "p";
 
@@ -350,7 +463,7 @@ async function handleFulfillEvent(db, ev, now) {
 
   await db
     .prepare("UPDATE contracts SET state = ?, reward = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), hunters_json = ?, updated = ? WHERE key = ? AND state = 'o'")
-    .bind(nextState, finalReward, hunter, now, proofImg, JSON.stringify(hunters), now, key)
+    .bind(nextState, finalReward, hunter, now, storedProofRef, JSON.stringify(hunters), now, key)
     .run();
 
   // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h; 10% if no photo)
@@ -437,9 +550,13 @@ export default {
     const url = new URL(request.url);
     const now = Math.floor(Date.now() / 1000);
     const db = env.DB;
+    const bucket = env.PUBLIC_BUCKET || null;
 
     try {
       if (url.pathname === "/api/health" && request.method === "GET") {
+        if (bucket && url.searchParams.get("publish") === "1") {
+          await publishBoardSnapshot(db, bucket, now);
+        }
         const stats = await db
           .prepare(
             `SELECT
@@ -454,6 +571,7 @@ export default {
         return json({
           ok: true,
           service: "BountyMaster Global Sync API",
+          r2Enabled: Boolean(bucket),
           activeContracts: stats?.total || 0,
           allianceTargets: stats?.alliance_targets || 0,
           hordeTargets: stats?.horde_targets || 0,
@@ -554,6 +672,12 @@ export default {
           .bind(key)
           .first();
         if (!row) return json({ ok: false, error: "proof_not_found" }, 404);
+        let proofImage = row.proof_image;
+        let proofPath;
+        if (typeof proofImage === "string" && proofImage.startsWith("r2:")) {
+          proofPath = proofImage.slice(3);
+          proofImage = undefined;
+        }
         return json({
           ok: true,
           key: row.key,
@@ -563,7 +687,8 @@ export default {
           zone: row.zone || "",
           reward: row.reward || 0,
           doneAt: row.done_at || 0,
-          proofImage: row.proof_image,
+          proofPath,
+          proofImage,
         });
       }
 
@@ -584,19 +709,25 @@ export default {
         const events = Array.isArray(body?.events) ? body.events.slice(0, 50) : [];
         const ackIds = [];
         const results = [];
+        let mutated = false;
         for (const ev of events) {
           const eid = cleanStr(ev?.eventId || "", 64);
           let res;
           if (ev?.type === "POST") res = await handlePostEvent(db, ev, now);
           else if (ev?.type === "TAKE_JOB") res = await handleTakeJobEvent(db, ev, now);
-          else if (ev?.type === "FULFILL") res = await handleFulfillEvent(db, ev, now);
+          else if (ev?.type === "FULFILL") res = await handleFulfillEvent(db, bucket, ev, now);
           else if (ev?.type === "PAID") res = await handlePaidEvent(db, ev, now);
           else if (ev?.type === "WITHDRAW") res = await handleWithdrawEvent(db, ev, now);
           else res = { ok: false, error: "unknown_event_type" };
+          if (res?.ok) mutated = true;
           if (eid) ackIds.push(eid);
           results.push({ eventId: eid, ...res });
         }
-        return json({ ok: true, ackIds, results });
+        let published = false;
+        if (mutated && bucket) {
+          published = await publishBoardSnapshot(db, bucket, now);
+        }
+        return json({ ok: true, ackIds, results, published });
       }
 
       return json({ ok: false, error: "not_found" }, 404);

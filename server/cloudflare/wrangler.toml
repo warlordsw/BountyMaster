@@ -5,4 +5,8 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "bountymaster-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "e869243c-bb5e-4eee-bebc-2c8f04836d0e"
+
+[[r2_buckets]]
+binding = "PUBLIC_BUCKET"
+bucket_name = "bountymaster-public"

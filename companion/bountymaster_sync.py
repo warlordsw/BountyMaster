@@ -30,9 +30,76 @@ import urllib.parse
 import urllib.request
 
 VERSION = "1.1.0"
-# Updated automatically once your Cloudflare Workers API is deployed
-DEFAULT_API_URL = os.environ.get("BM_API_URL", "").strip()
-POLL_INTERVAL_SEC = 10
+# Global Sync Write API (Cloudflare Workers — ONLY called on actual POST/TAKE_JOB/FULFILL/PAID/WITHDRAW writes!)
+DEFAULT_API_URL = os.environ.get("BM_API_URL", "https://bountymaster-api.bountymaster-wow.workers.dev").strip()
+# Global Public Static CDN (Cloudflare R2 — zero Worker cost for 1,000-10,000+ players reading board.json & proofs!)
+DEFAULT_CDN_URL = os.environ.get("BM_CDN_URL", "https://pub-d60a04bbd82d471493c5757809824098.r2.dev").strip()
+POLL_INTERVAL_SEC = 25
+IDLE_POLL_INTERVAL_SEC = 180
+
+_cdn_board_etag = ""
+_cdn_board_cache = None
+_cdn_proof_paths = {}  # [contractKey] = "proofs/xxx.jpg"
+
+
+def is_wow_running() -> bool:
+    """Lightweight check whether WoW is currently open (zero memory reading — backs off polling when idle)."""
+    if os.name != "nt":
+        return True
+    try:
+        import subprocess
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.check_output(
+            ["tasklist", "/NH", "/FO", "CSV"],
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            timeout=4,
+        ).decode("utf-8", errors="ignore").lower()
+        return ("wow.exe" in out) or ("wowclassic.exe" in out) or ("wowforever.exe" in out) or ("wowt.exe" in out)
+    except Exception:
+        return True
+
+
+def fetch_r2_board_snapshot(cdn_url: str):
+    """Fetch static board.json from Cloudflare R2 CDN with ETag (0 Worker requests, 0 D1 reads, 0 bytes on 304!)."""
+    global _cdn_board_etag, _cdn_board_cache
+    if not cdn_url:
+        return None
+    url = cdn_url.rstrip("/") + "/board.json"
+    headers = {"User-Agent": f"BountyMaster-Companion/{VERSION}"}
+    if _cdn_board_etag:
+        headers["If-None-Match"] = _cdn_board_etag
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            et = resp.headers.get("ETag")
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, dict) and data.get("ok"):
+                if et:
+                    _cdn_board_etag = et
+                _cdn_board_cache = data
+                return data
+    except urllib.error.HTTPError as e:
+        if e.code == 304 and isinstance(_cdn_board_cache, dict):
+            return _cdn_board_cache
+    except Exception:
+        pass
+    return _cdn_board_cache
+
+
+def download_r2_proof_bytes(cdn_url: str, proof_path: str):
+    if not cdn_url or not proof_path:
+        return None
+    url = cdn_url.rstrip("/") + "/" + proof_path.lstrip("/")
+    req = urllib.request.Request(url, headers={"User-Agent": f"BountyMaster-Companion/{VERSION}"}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read()
+            if raw and len(raw) > 512:
+                return raw
+    except Exception:
+        pass
+    return None
 
 
 def resource_path(filename: str) -> str:
@@ -504,22 +571,55 @@ def resolve_proof_image_for_request(
         if os.path.isfile(fp):
             return fp, ""
 
-    # 2. On-demand fetch from Cloudflare API (/api/proof?key=...)
-    if api_url and contract_key and not contract_key.startswith("demo#"):
-        qs = urllib.parse.urlencode({"key": contract_key})
-        res = api_request(api_url, f"/api/proof?{qs}")
-        if isinstance(res, dict) and res.get("ok") and res.get("proofImage"):
-            b64 = str(res.get("proofImage"))
+    # 2. Zero-Worker-cost fetch directly from Cloudflare R2 CDN (proofs/<key>.jpg)
+    cdn_url = DEFAULT_CDN_URL
+    if cdn_url and contract_key and not contract_key.startswith("demo#"):
+        r2_path = _cdn_proof_paths.get(contract_key) or ("proofs/" + safe_proof_filename(contract_key))
+        raw_jpg = download_r2_proof_bytes(cdn_url, r2_path)
+        if raw_jpg:
+            b64 = base64.b64encode(raw_jpg).decode("ascii")
             fp = cache_proof_image(
                 cache,
                 contract_key=contract_key,
-                target=str(res.get("target") or target),
-                hunter=str(res.get("doneBy") or hunter),
-                zone=str(res.get("zone") or zone),
-                reward=int(res.get("reward") or reward or 0),
+                target=target,
+                hunter=hunter,
+                zone=zone,
+                reward=int(reward or 0),
                 img_b64=b64,
             )
             return fp or "", b64
+
+    # 2b. Fallback on-demand fetch from Cloudflare API (/api/proof?key=...)
+    if api_url and contract_key and not contract_key.startswith("demo#"):
+        qs = urllib.parse.urlencode({"key": contract_key})
+        res = api_request(api_url, f"/api/proof?{qs}")
+        if isinstance(res, dict) and res.get("ok"):
+            if res.get("proofPath") and cdn_url:
+                raw_jpg = download_r2_proof_bytes(cdn_url, str(res.get("proofPath")))
+                if raw_jpg:
+                    b64 = base64.b64encode(raw_jpg).decode("ascii")
+                    fp = cache_proof_image(
+                        cache,
+                        contract_key=contract_key,
+                        target=str(res.get("target") or target),
+                        hunter=str(res.get("doneBy") or hunter),
+                        zone=str(res.get("zone") or zone),
+                        reward=int(res.get("reward") or reward or 0),
+                        img_b64=b64,
+                    )
+                    return fp or "", b64
+            elif res.get("proofImage"):
+                b64 = str(res.get("proofImage"))
+                fp = cache_proof_image(
+                    cache,
+                    contract_key=contract_key,
+                    target=str(res.get("target") or target),
+                    hunter=str(res.get("doneBy") or hunter),
+                    zone=str(res.get("zone") or zone),
+                    reward=int(res.get("reward") or reward or 0),
+                    img_b64=b64,
+                )
+                return fp or "", b64
 
     # 3. Fallback for Demo mode or latest local proof
     latest = cache.get("latestProof")
@@ -1437,18 +1537,72 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     if seen_dirty:
         save_seen_state(seen_alerts)
 
-    if api_url:
-        if events_for_api:
-            push_res = api_request(api_url, "/api/events", {"events": events_for_api})
-            if isinstance(push_res, dict) and push_res.get("ok"):
-                info["pushed"] = len(events_for_api)
-                for aid in push_res.get("ackIds") or []:
-                    s_aid = str(aid)
-                    if s_aid and s_aid not in existing_acks:
-                        existing_acks.add(s_aid)
-                        new_acks.append(s_aid)
-                print(f"[Sync] Pushed {len(events_for_api)} event(s) to global server.")
+    # 1) Write outbound events ONLY when there are actual changes (POST / TAKE_JOB / FULFILL / PAID / WITHDRAW)
+    if api_url and events_for_api:
+        push_res = api_request(api_url, "/api/events", {"events": events_for_api})
+        if isinstance(push_res, dict) and push_res.get("ok"):
+            info["pushed"] = len(events_for_api)
+            for aid in push_res.get("ackIds") or []:
+                s_aid = str(aid)
+                if s_aid and s_aid not in existing_acks:
+                    existing_acks.add(s_aid)
+                    new_acks.append(s_aid)
+            print(f"[Sync] Pushed {len(events_for_api)} event(s) to global server.")
 
+    # 2) Read global board from zero-Worker-cost R2 static CDN (board.json + ETag)!
+    cdn_snap = fetch_r2_board_snapshot(DEFAULT_CDN_URL) if DEFAULT_CDN_URL else None
+    if isinstance(cdn_snap, dict) and cdn_snap.get("ok"):
+        info["api_ok"] = True
+        all_open = cdn_snap.get("contracts") or []
+        all_comp = cdn_snap.get("completed") or []
+        inbound_lb = cdn_snap.get("leaderboard") or []
+        p_low = player_name.lower()
+        pf_low = player_faction.lower()
+
+        merged = {}
+        for c in all_open:
+            if not isinstance(c, dict) or not c.get("key"):
+                continue
+            tf_low = str(c.get("targetFaction") or "Unknown").lower()
+            poster_low = str(c.get("poster") or "").lower()
+            target_low = str(c.get("target") or "").lower()
+            if p_low and target_low == p_low:
+                bounties_on_me.append(c)
+            if pf_low in ("alliance", "horde"):
+                if tf_low != pf_low or (p_low and poster_low == p_low):
+                    merged[c["key"]] = c
+            else:
+                merged[c["key"]] = c
+
+        for c in all_comp:
+            if not isinstance(c, dict) or not c.get("key"):
+                continue
+            ckey = str(c["key"])
+            if c.get("proofPath"):
+                _cdn_proof_paths[ckey] = str(c["proofPath"])
+            poster_low = str(c.get("poster") or "").lower()
+            hunter_low = str(c.get("doneBy") or "").lower()
+            if p_low and (poster_low == p_low or hunter_low == p_low):
+                merged[ckey] = c
+
+        inbound_contracts = list(merged.values())
+        info["contracts_in"] = len(inbound_contracts)
+
+        for b in bounties_on_me:
+            key = str(b.get("key") or "")
+            if key and key not in seen_alerts:
+                seen_alerts.add(key)
+                save_seen_state(seen_alerts)
+                rtxt = format_reward_text(int(b.get("reward") or 0))
+                if show_overlay:
+                    show_wanted_overlay(
+                        poster=str(b.get("poster") or "Rival"),
+                        reward_text=rtxt,
+                        note=str(b.get("note") or ""),
+                        parent_root=parent_root,
+                    )
+    elif api_url:
+        # Fallback to Worker GET /api/bounties only if R2 CDN isn't configured/reachable
         qs = urllib.parse.urlencode({"faction": player_faction, "player": player_name})
         remote = api_request(api_url, f"/api/bounties?{qs}")
         if isinstance(remote, dict) and remote.get("ok"):
@@ -1473,7 +1627,6 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             parent_root=parent_root,
                         )
 
-            # Silently cache fulfilled proof photos locally so clicking VIEW KILL SCREENSHOT in WoW opens them instantly!
             for pr in fulfilled_proofs:
                 pkey = str(pr.get("key") or "")
                 if pkey and pr.get("proofImage") and pkey not in (proof_cache.get("proofs") or {}):
@@ -2111,7 +2264,8 @@ class CompanionApp:
     def sync_loop(self):
         while not self.stop_event.is_set():
             self.run_one_sync()
-            self.stop_event.wait(self.interval)
+            wait_sec = self.interval if is_wow_running() else max(self.interval, IDLE_POLL_INTERVAL_SEC)
+            self.stop_event.wait(wait_sec)
 
     def run(self):
         self.root.mainloop()
