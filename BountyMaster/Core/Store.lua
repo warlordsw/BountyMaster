@@ -46,8 +46,11 @@ local DB_DEFAULTS = {
         version = "",
         server = "",
     },
+    companionPlayer = {},         -- Active character identity for Companion auto-detection
     companionIn = {},             -- Inbound offline/cross-faction contracts written by Companion
     companionOut = {},            -- Outbound events written by Addon for Companion to push
+    companionAck = {},            -- Event IDs acknowledged by Companion/Server
+    companionLeaderboard = {},    -- Global cross-faction leaderboard synced from Server
     bountiesOnMe = {},            -- Active bounties targeting this player (delivered by Companion)
     seenOnMeKeys = {},            -- Already-alerted bounties targeting this player
 }
@@ -105,12 +108,25 @@ function BM.InitStore()
     BM.db.flagged = BM.db.flagged or {}
     BM.db.leaderboard = BM.db.leaderboard or {}
     BM.db.companion = BM.db.companion or { connected = false, lastSync = 0, version = "", server = "" }
+    BM.db.companionPlayer = BM.db.companionPlayer or {}
     BM.db.companionIn = BM.db.companionIn or {}
     BM.db.companionOut = BM.db.companionOut or {}
+    BM.db.companionAck = BM.db.companionAck or {}
+    BM.db.companionLeaderboard = BM.db.companionLeaderboard or {}
     BM.db.bountiesOnMe = BM.db.bountiesOnMe or {}
     BM.db.seenOnMeKeys = BM.db.seenOnMeKeys or {}
     BM.char.repTargetCooldown = BM.char.repTargetCooldown or {}
     BM.char.repPayerCooldown = BM.char.repPayerCooldown or {}
+    -- Save active player identity for zero-config Companion auto-detection
+    local _, myCls = UnitClass and UnitClass("player")
+    BM.db.companionPlayer = {
+        name = BM.Me() or "",
+        faction = (UnitFactionGroup and UnitFactionGroup("player")) or "Unknown",
+        realm = (GetRealmName and GetRealmName()) or "",
+        class = myCls or "",
+        level = (UnitLevel and UnitLevel("player")) or 0,
+        updated = time(),
+    }
     -- Unlock Cross-Faction Same-Faction Betrayal Bounties automatically when Live Sync Companion is active
     if BM.IsCompanionConnected() then
         BM.ALLOW_SAME_FACTION = true
@@ -124,6 +140,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Live Sync Companion Bridge (100% ToS-safe SavedVariables handoff)
 -- ---------------------------------------------------------------------------
+local companionOutSeq = 0
+
 function BM.IsCompanionConnected()
     if not (BM.db and type(BM.db.companion) == "table") then return false end
     local c = BM.db.companion
@@ -136,9 +154,11 @@ end
 function BM.QueueCompanionOut(evType, payload)
     if BM.demoMode or not BM.db then return end
     BM.db.companionOut = BM.db.companionOut or {}
+    companionOutSeq = companionOutSeq + 1
     local faction = UnitFactionGroup and UnitFactionGroup("player") or "Unknown"
     local realm = (GetRealmName and GetRealmName()) or ""
     BM.db.companionOut[#BM.db.companionOut + 1] = {
+        eventId = tostring(time()) .. "_" .. tostring(companionOutSeq),
         type = evType,
         at = time(),
         player = BM.Me(),
@@ -154,12 +174,33 @@ end
 
 function BM.IngestCompanionData()
     if not BM.db then return end
+    -- Prune outbound events already acknowledged by Companion/Server
+    if type(BM.db.companionAck) == "table" and type(BM.db.companionOut) == "table" and #BM.db.companionOut > 0 then
+        local ackSet = {}
+        for _, id in ipairs(BM.db.companionAck) do ackSet[tostring(id)] = true end
+        local remaining = {}
+        for _, ev in ipairs(BM.db.companionOut) do
+            if not (ev.eventId and ackSet[tostring(ev.eventId)]) then
+                remaining[#remaining + 1] = ev
+            end
+        end
+        BM.db.companionOut = remaining
+    end
     local incoming = BM.db.companionIn
     if type(incoming) == "table" and #incoming > 0 then
         for i = 1, #incoming do
             local item = incoming[i]
             if type(item) == "table" and item.poster and item.target and item.id then
                 BM.UpsertRemote(item, true)
+            end
+        end
+    end
+    local lbIn = BM.db.companionLeaderboard
+    if type(lbIn) == "table" and #lbIn > 0 then
+        for i = 1, #lbIn do
+            local row = lbIn[i]
+            if type(row) == "table" and row.name and BM.UpsertLeaderboardRow then
+                BM.UpsertLeaderboardRow(row)
             end
         end
     end
@@ -648,8 +689,11 @@ function BM.WithdrawContract(c)
     c.closedAt = time()
     c.updated = c.closedAt
     Touch()
-    if not BM.demoMode and BM.Sync then
-        BM.Sync.BroadcastWithdraw(c)
+    if not BM.demoMode then
+        BM.QueueCompanionOut("WITHDRAW", { key = c.key, poster = me })
+        if BM.Sync then
+            BM.Sync.BroadcastWithdraw(c)
+        end
     end
     return true
 end
@@ -706,6 +750,15 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
                 end
             end
         end
+        local _, myCls = UnitClass and UnitClass("player")
+        BM.QueueCompanionOut("FULFILL", {
+            key = c.key,
+            victimGUID = proof.victimGUID or c.guid,
+            doneBy = c.doneBy,
+            killerLevel = (UnitLevel and UnitLevel("player")) or 0,
+            killerClass = myCls or "",
+            doneAt = now,
+        })
         if BM.Sync then
             BM.Sync.BroadcastFulfil(c, proof.victimGUID or c.guid)
         end
@@ -756,8 +809,18 @@ function BM.MarkPaid(c)
             end
         end
         Touch()
-        if not BM.demoMode and BM.Sync then
-            BM.Sync.BroadcastPaid(c)
+        if not BM.demoMode then
+            local _, myCls = UnitClass and UnitClass("player")
+            BM.QueueCompanionOut("PAID", {
+                key = c.key,
+                poster = me,
+                posterClass = myCls or "",
+                to = c.doneBy,
+                amount = c.reward or 0,
+            })
+            if BM.Sync then
+                BM.Sync.BroadcastPaid(c)
+            end
         end
         return true
     elseif c.pot and c.pot[me] and c.pot[me] > 0 then

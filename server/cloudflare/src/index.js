@@ -1,0 +1,475 @@
+/**
+ * Bounty Master — Free-Tier Global Cross-Faction Sync API (Cloudflare Workers + D1)
+ * MIT License — 100% Open Source
+ *
+ * Routes:
+ *   GET  /api/health
+ *   GET  /api/bounties?faction=Alliance|Horde&player=<Name>
+ *   GET  /api/leaderboard
+ *   POST /api/events   (batch POST / FULFILL / PAID / WITHDRAW)
+ */
+
+const MAX_REWARD_COPPER = 5000 * 10000; // 5000g cap
+const MAX_OPEN_PER_POSTER = 12;
+const DAY_SEC = 86400;
+const REP_KILL = 10;
+const REP_DOUBLE = 20;
+const REP_PAID = 15;
+const MIN_PAYOUT_FOR_REP = 10000; // 1g
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...CORS },
+  });
+}
+
+function cleanStr(v, maxLen = 80) {
+  return String(v ?? "")
+    .replace(/[\x00-\x1f|;]/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function normFaction(f) {
+  const s = String(f ?? "").trim().toLowerCase();
+  if (s === "alliance") return "Alliance";
+  if (s === "horde") return "Horde";
+  return "Unknown";
+}
+
+function oppositeFaction(f) {
+  const nf = normFaction(f);
+  if (nf === "Alliance") return "Horde";
+  if (nf === "Horde") return "Alliance";
+  return "Unknown";
+}
+
+function computeTargetFaction(posterFaction, side) {
+  const pf = normFaction(posterFaction);
+  if (side === "friendly") {
+    // Same-faction betrayal: target belongs to poster's OWN faction -> routed to enemy-faction hunters!
+    return pf;
+  }
+  return oppositeFaction(pf);
+}
+
+function serializeContract(r) {
+  return {
+    key: r.key,
+    id: r.id,
+    poster: r.poster,
+    posterFaction: r.poster_faction,
+    target: r.target,
+    targetFaction: r.target_faction,
+    side: r.side,
+    guid: r.guid,
+    class: r.class || undefined,
+    race: r.race || undefined,
+    level: r.level || 0,
+    reward: r.reward || 0,
+    note: r.note || "",
+    zone: r.zone || "",
+    mapID: r.map_id || 0,
+    created: r.created,
+    expires: r.expires,
+    state: r.state,
+    doneBy: r.done_by || undefined,
+    doneAt: r.done_at || undefined,
+    updated: r.updated,
+  };
+}
+
+async function checkAndSetCooldown(db, cdKey, now) {
+  const row = await db.prepare("SELECT last_ts FROM rep_cooldowns WHERE cd_key = ?").bind(cdKey).first();
+  if (row && now - row.last_ts < DAY_SEC) {
+    return false;
+  }
+  await db
+    .prepare("INSERT OR REPLACE INTO rep_cooldowns (cd_key, last_ts) VALUES (?, ?)")
+    .bind(cdKey, now)
+    .run();
+  return true;
+}
+
+async function awardRep(db, { name, faction, cls, level, deltaRep, incKill, incDouble, incPaid, now }) {
+  const cleanName = cleanStr(name, 40);
+  if (!cleanName) return;
+  const key = cleanName.toLowerCase();
+  const existing = await db.prepare("SELECT * FROM leaderboard WHERE player_lower = ?").bind(key).first();
+  if (!existing) {
+    await db
+      .prepare(
+        `INSERT INTO leaderboard (player_lower, name, faction, class, level, rep, kills, double_kills, paid, strikes, banned, updated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`
+      )
+      .bind(
+        key,
+        cleanName,
+        normFaction(faction),
+        cleanStr(cls || "", 20) || null,
+        Math.max(0, Math.min(80, Number(level) || 0)),
+        Math.max(0, deltaRep),
+        incKill ? 1 : 0,
+        incDouble ? 1 : 0,
+        incPaid ? 1 : 0,
+        now
+      )
+      .run();
+  } else {
+    await db
+      .prepare(
+        `UPDATE leaderboard
+         SET name = ?,
+             faction = CASE WHEN ? != 'Unknown' THEN ? ELSE faction END,
+             class = COALESCE(NULLIF(?, ''), class),
+             level = CASE WHEN ? > level THEN ? ELSE level END,
+             rep = MAX(0, rep + ?),
+             kills = kills + ?,
+             double_kills = double_kills + ?,
+             paid = paid + ?,
+             updated = ?
+         WHERE player_lower = ?`
+      )
+      .bind(
+        cleanName,
+        normFaction(faction),
+        normFaction(faction),
+        cleanStr(cls || "", 20),
+        Math.max(0, Math.min(80, Number(level) || 0)),
+        Math.max(0, Math.min(80, Number(level) || 0)),
+        deltaRep,
+        incKill ? 1 : 0,
+        incDouble ? 1 : 0,
+        incPaid ? 1 : 0,
+        now,
+        key
+      )
+      .run();
+  }
+}
+
+async function handlePostEvent(db, ev, now) {
+  const d = ev.data || {};
+  const guid = cleanStr(d.guid, 64);
+  if (!guid.startsWith("Player-")) return { ok: false, error: "guid_required" };
+
+  const poster = cleanStr(d.poster || ev.player, 40);
+  const target = cleanStr(d.target, 40);
+  if (!poster || !target) return { ok: false, error: "missing_names" };
+  if (poster.toLowerCase() === target.toLowerCase()) return { ok: false, error: "self_bounty" };
+
+  // Check if poster is permanently banned
+  const banRow = await db
+    .prepare("SELECT banned FROM leaderboard WHERE player_lower = ?")
+    .bind(poster.toLowerCase())
+    .first();
+  if (banRow && banRow.banned === 1) return { ok: false, error: "poster_banned" };
+
+  const side = d.side === "friendly" ? "friendly" : "enemy";
+  const posterFaction = normFaction(ev.faction || d.posterFaction);
+  const targetFaction = computeTargetFaction(posterFaction, side);
+  const id = Number(d.id) || now;
+  const key = cleanStr(d.key || `${poster}#${id}`, 64);
+
+  // Max active open contracts per poster
+  const cntRow = await db
+    .prepare("SELECT COUNT(*) AS cnt FROM contracts WHERE poster_lower = ? AND state = 'o' AND expires > ? AND key != ?")
+    .bind(poster.toLowerCase(), now, key)
+    .first();
+  if (cntRow && cntRow.cnt >= MAX_OPEN_PER_POSTER) return { ok: false, error: "poster_cap_reached" };
+
+  // Same-faction betrayal bounties ALWAYS carry 0 gold (cross-faction mail impossible -> 2x Reputation!)
+  const reward = side === "friendly" ? 0 : Math.max(0, Math.min(Math.floor(Number(d.reward) || 0), MAX_REWARD_COPPER));
+  const created = Math.min(now + 60, Math.max(now - 30 * DAY_SEC, Number(d.created) || now));
+  const expires = Math.min(created + 7 * DAY_SEC, Math.max(now + 3600, Number(d.expires) || created + 5 * DAY_SEC));
+
+  await db
+    .prepare(
+      `INSERT INTO contracts
+       (key, id, poster, poster_lower, poster_faction, target, target_lower, target_faction, side, guid, class, race, level, reward, note, zone, map_id, realm, created, expires, state, updated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'o', ?)
+       ON CONFLICT(key) DO UPDATE SET
+         reward = excluded.reward,
+         note = excluded.note,
+         zone = excluded.zone,
+         map_id = excluded.map_id,
+         expires = excluded.expires,
+         updated = excluded.updated
+       WHERE contracts.state = 'o'`
+    )
+    .bind(
+      key,
+      id,
+      poster,
+      poster.toLowerCase(),
+      posterFaction,
+      target,
+      target.toLowerCase(),
+      targetFaction,
+      side,
+      guid,
+      cleanStr(d.class || "", 20) || null,
+      cleanStr(d.race || "", 24) || null,
+      Math.max(0, Math.min(80, Number(d.level) || 0)),
+      reward,
+      cleanStr(d.note || "", 80),
+      cleanStr(d.zone || "", 48),
+      Math.max(0, Number(d.mapID) || 0),
+      cleanStr(ev.realm || "", 40),
+      created,
+      expires,
+      now
+    )
+    .run();
+
+  return { ok: true, key, targetFaction, routedToHuntersOf: oppositeFaction(targetFaction) };
+}
+
+async function handleFulfillEvent(db, ev, now) {
+  const d = ev.data || {};
+  const key = cleanStr(d.key, 64);
+  const victimGUID = cleanStr(d.victimGUID || d.guid, 64);
+  const hunter = cleanStr(d.doneBy || ev.player, 40);
+  const killerLevel = Math.max(0, Math.min(80, Number(d.killerLevel) || 0));
+
+  if (!key || !victimGUID.startsWith("Player-") || !hunter) {
+    return { ok: false, error: "invalid_fulfill_payload" };
+  }
+
+  const c = await db.prepare("SELECT * FROM contracts WHERE key = ? AND state = 'o'").bind(key).first();
+  if (!c) return { ok: false, error: "contract_not_open" };
+  if (c.guid !== victimGUID) return { ok: false, error: "guid_mismatch_spoof_rejected" };
+  if (hunter.toLowerCase() === c.target_lower) return { ok: false, error: "self_kill_rejected" };
+  if (c.level > 20 && killerLevel > 0 && killerLevel + 25 < c.level) {
+    return { ok: false, error: "implausible_level_spoof_rejected" };
+  }
+
+  const isDouble = c.reward === 0 || c.side === "friendly";
+  const nextState = c.reward > 0 ? "d" : "p";
+
+  await db
+    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, updated = ? WHERE key = ? AND state = 'o'")
+    .bind(nextState, hunter, now, now, key)
+    .run();
+
+  // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h)
+  let repAwarded = 0;
+  if (hunter.toLowerCase() !== c.poster_lower) {
+    const cdKey = `kill:${hunter.toLowerCase()}:${c.target_lower}`;
+    const allowed = await checkAndSetCooldown(db, cdKey, now);
+    if (allowed) {
+      repAwarded = isDouble ? REP_DOUBLE : REP_KILL;
+      await awardRep(db, {
+        name: hunter,
+        faction: ev.faction || oppositeFaction(c.target_faction),
+        cls: d.killerClass || "",
+        level: killerLevel,
+        deltaRep: repAwarded,
+        incKill: true,
+        incDouble: isDouble,
+        incPaid: false,
+        now,
+      });
+    }
+  }
+
+  return { ok: true, key, state: nextState, repAwarded, isDouble };
+}
+
+async function handlePaidEvent(db, ev, now) {
+  const d = ev.data || {};
+  const key = cleanStr(d.key, 64);
+  const poster = cleanStr(d.poster || ev.player, 40);
+  if (!key || !poster) return { ok: false, error: "missing_fields" };
+
+  const c = await db.prepare("SELECT * FROM contracts WHERE key = ?").bind(key).first();
+  if (!c || c.poster_lower !== poster.toLowerCase()) return { ok: false, error: "not_poster" };
+  if (c.state !== "d") return { ok: true, alreadyPaid: true };
+
+  await db
+    .prepare("UPDATE contracts SET state = 'p', paid_at = ?, updated = ? WHERE key = ?")
+    .bind(now, now, key)
+    .run();
+
+  let repAwarded = 0;
+  if (c.reward >= MIN_PAYOUT_FOR_REP && c.done_by && c.done_by.toLowerCase() !== c.poster_lower) {
+    const cdKey = `pay:${c.poster_lower}:${c.done_by.toLowerCase()}`;
+    const allowed = await checkAndSetCooldown(db, cdKey, now);
+    if (allowed) {
+      repAwarded = REP_PAID;
+      await awardRep(db, {
+        name: poster,
+        faction: ev.faction || c.poster_faction,
+        cls: d.posterClass || "",
+        level: 0,
+        deltaRep: repAwarded,
+        incKill: false,
+        incDouble: false,
+        incPaid: true,
+        now,
+      });
+    }
+  }
+  return { ok: true, key, state: "p", repAwarded };
+}
+
+async function handleWithdrawEvent(db, ev, now) {
+  const d = ev.data || {};
+  const key = cleanStr(d.key, 64);
+  const poster = cleanStr(d.poster || ev.player, 40);
+  if (!key || !poster) return { ok: false, error: "missing_fields" };
+
+  await db
+    .prepare("UPDATE contracts SET state = 'x', updated = ? WHERE key = ? AND poster_lower = ? AND state = 'o'")
+    .bind(now, key, poster.toLowerCase())
+    .run();
+  return { ok: true, key, state: "x" };
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS });
+    }
+
+    const url = new URL(request.url);
+    const now = Math.floor(Date.now() / 1000);
+    const db = env.DB;
+
+    try {
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        const stats = await db
+          .prepare(
+            `SELECT
+               COUNT(*) AS total,
+               SUM(CASE WHEN target_faction = 'Alliance' THEN 1 ELSE 0 END) AS alliance_targets,
+               SUM(CASE WHEN target_faction = 'Horde' THEN 1 ELSE 0 END) AS horde_targets
+             FROM contracts WHERE state = 'o' AND expires > ?`
+          )
+          .bind(now)
+          .first();
+        const lb = await db.prepare("SELECT COUNT(*) AS cnt FROM leaderboard").first();
+        return json({
+          ok: true,
+          service: "BountyMaster Global Sync API",
+          activeContracts: stats?.total || 0,
+          allianceTargets: stats?.alliance_targets || 0,
+          hordeTargets: stats?.horde_targets || 0,
+          playersRanked: lb?.cnt || 0,
+          time: now,
+        });
+      }
+
+      if (url.pathname === "/api/bounties" && request.method === "GET") {
+        // Expire overdue open contracts lazily
+        await db.prepare("UPDATE contracts SET state = 'e', updated = ? WHERE state = 'o' AND expires <= ?").bind(now, now).run();
+
+        const faction = normFaction(url.searchParams.get("faction"));
+        const player = cleanStr(url.searchParams.get("player"), 40);
+        const playerLower = player.toLowerCase();
+
+        // 1. Open contracts routed to hunters of `faction` (targets belong to the OPPOSITE faction!)
+        let openRows;
+        if (faction !== "Unknown") {
+          openRows = await db
+            .prepare(
+              `SELECT * FROM contracts
+               WHERE state = 'o' AND expires > ? AND target_faction != ?
+               ORDER BY reward DESC, created DESC LIMIT 250`
+            )
+            .bind(now, faction)
+            .all();
+        } else {
+          openRows = await db
+            .prepare("SELECT * FROM contracts WHERE state = 'o' AND expires > ? ORDER BY reward DESC, created DESC LIMIT 250")
+            .bind(now)
+            .all();
+        }
+
+        // 2. Bounties placed ON this player's head (cross-faction instant WANTED alert!)
+        let onMeRows = { results: [] };
+        let myPostedRows = { results: [] };
+        if (playerLower) {
+          onMeRows = await db
+            .prepare("SELECT * FROM contracts WHERE state = 'o' AND expires > ? AND target_lower = ? ORDER BY reward DESC")
+            .bind(now, playerLower)
+            .all();
+          myPostedRows = await db
+            .prepare("SELECT * FROM contracts WHERE poster_lower = ? AND state IN ('o','d','p') ORDER BY updated DESC LIMIT 50")
+            .bind(playerLower)
+            .all();
+        }
+
+        // 3. Global Cross-Faction Leaderboard (Top 100)
+        const lbRows = await db
+          .prepare("SELECT name, faction, class, level, rep, kills, double_kills, paid, strikes, banned, updated FROM leaderboard ORDER BY rep DESC, kills DESC LIMIT 100")
+          .all();
+
+        const contractsMap = new Map();
+        for (const r of openRows.results || []) contractsMap.set(r.key, serializeContract(r));
+        for (const r of myPostedRows.results || []) contractsMap.set(r.key, serializeContract(r));
+
+        return json({
+          ok: true,
+          time: now,
+          contracts: Array.from(contractsMap.values()),
+          bountiesOnMe: (onMeRows.results || []).map(serializeContract),
+          leaderboard: (lbRows.results || []).map((r) => ({
+            name: r.name,
+            faction: r.faction,
+            class: r.class || undefined,
+            level: r.level || 0,
+            rep: r.rep || 0,
+            kills: r.kills || 0,
+            doubleKills: r.double_kills || 0,
+            paid: r.paid || 0,
+            strikes: r.strikes || 0,
+            updated: r.updated,
+          })),
+        });
+      }
+
+      if (url.pathname === "/api/leaderboard" && request.method === "GET") {
+        const lbRows = await db
+          .prepare("SELECT name, faction, class, level, rep, kills, double_kills, paid, strikes, updated FROM leaderboard ORDER BY rep DESC, kills DESC LIMIT 100")
+          .all();
+        return json({ ok: true, leaderboard: lbRows.results || [] });
+      }
+
+      if (url.pathname === "/api/events" && request.method === "POST") {
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return json({ ok: false, error: "invalid_json" }, 400);
+        }
+        const events = Array.isArray(body?.events) ? body.events.slice(0, 50) : [];
+        const ackIds = [];
+        const results = [];
+        for (const ev of events) {
+          const eid = cleanStr(ev?.eventId || "", 64);
+          let res;
+          if (ev?.type === "POST") res = await handlePostEvent(db, ev, now);
+          else if (ev?.type === "FULFILL") res = await handleFulfillEvent(db, ev, now);
+          else if (ev?.type === "PAID") res = await handlePaidEvent(db, ev, now);
+          else if (ev?.type === "WITHDRAW") res = await handleWithdrawEvent(db, ev, now);
+          else res = { ok: false, error: "unknown_event_type" };
+          if (eid) ackIds.push(eid);
+          results.push({ eventId: eid, ...res });
+        }
+        return json({ ok: true, ackIds, results });
+      }
+
+      return json({ ok: false, error: "not_found" }, 404);
+    } catch (err) {
+      return json({ ok: false, error: "internal_error", detail: String(err?.message || err) }, 500);
+    }
+  },
+};
