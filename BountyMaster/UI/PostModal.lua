@@ -42,7 +42,7 @@ local function BuildPostModal()
     f.title = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.goldBright)
     f.title:SetPoint("LEFT", f.logo, "RIGHT", 10, 5)
-    f.title:SetText("ISSUE GLOBAL BOUNTY")
+    f.title:SetText(BM.L("POST_TITLE"))
 
     f.zoneSub = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.zoneSub, 10, T.C.muted)
@@ -96,17 +96,22 @@ local function BuildPostModal()
 
     function f:RefreshPreview()
         local t = selectedTarget
+        self.title:SetText(BM.L("POST_TITLE"))
+        if self.useTargetBtn then self.useTargetBtn:SetLabel(BM.L("POST_BTN_READ")) end
+        if self.recLbl then self.recLbl:SetText(BM.L("POST_RECENT_HDR")) end
+        if self.bLbl then self.bLbl:SetText(BM.L("POST_REWARD_HDR")) end
+        if self.nLbl then self.nLbl:SetText(BM.L("POST_NOTE_HDR")) end
         if not (t and t.name and t.name ~= "") then
             self.prevAvatar:SetClass(nil, nil)
-            self.prevName:SetText("|cFF9A92A6Target an enemy player in-game...|r")
-            self.prevInfo:SetText("Auto-fills Name, Class, Level & GUID")
-            self.prevGuid:SetText("|cFF9A92A6No manual typing — verified enemy targets only|r")
+            self.prevName:SetText(BM.L("POST_WAIT_NAME"))
+            self.prevInfo:SetText(BM.L("POST_WAIT_INFO"))
+            self.prevGuid:SetText(BM.L("POST_WAIT_GUID"))
             self.prevPill:SetPill("WAITING", T.C.inset, T.C.muted, T.C.border)
             if self.goldSection and self.friendlyInfoBox then
                 self.goldSection:Show()
                 self.friendlyInfoBox:Hide()
             end
-            if self.submitBtn then self.submitBtn:SetLabel("POST BOUNTY") end
+            if self.submitBtn then self.submitBtn:SetLabel(BM.L("POST_SUBMIT")) end
             if self.RefreshWarnBanner then self:RefreshWarnBanner() end
             return
         end
@@ -134,7 +139,7 @@ local function BuildPostModal()
             self.goldSection:SetShown(not isFriendly)
             self.friendlyInfoBox:SetShown(isFriendly)
             if self.submitBtn then
-                self.submitBtn:SetLabel(isFriendly and "POST MARK (2x REP)" or "POST BOUNTY")
+                self.submitBtn:SetLabel(isFriendly and BM.L("POST_SUBMIT_MARK") or BM.L("POST_SUBMIT"))
             end
             if self.RefreshWarnBanner then self:RefreshWarnBanner() end
         end
@@ -162,10 +167,10 @@ local function BuildPostModal()
     f.goldSection:SetSize(432, 48)
     f.goldSection:SetPoint("TOPLEFT", pad, y)
 
-    local bLbl = f.goldSection:CreateFontString(nil, "OVERLAY")
-    T.Font(bLbl, 10, T.C.gold)
-    bLbl:SetPoint("TOPLEFT", 0, 0)
-    bLbl:SetText("BOUNTY REWARD (PAID VIA 1-CLICK MAILBOX OR TRADE)")
+    f.bLbl = f.goldSection:CreateFontString(nil, "OVERLAY")
+    T.Font(f.bLbl, 10, T.C.gold)
+    f.bLbl:SetPoint("TOPLEFT", 0, 0)
+    f.bLbl:SetText(BM.L("POST_REWARD_HDR"))
 
     f.bagGoldLbl = f.goldSection:CreateFontString(nil, "OVERLAY")
     T.Font(f.bagGoldLbl, 10, T.C.muted)
@@ -225,10 +230,10 @@ local function BuildPostModal()
 
     -- ==================== REASON / NOTE ====================
     y = y - 58
-    local nLbl = f:CreateFontString(nil, "OVERLAY")
-    T.Font(nLbl, 10, T.C.gold)
-    nLbl:SetPoint("TOPLEFT", pad, y)
-    nLbl:SetText("REASON / INTEL NOTE")
+    f.nLbl = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.nLbl, 10, T.C.gold)
+    f.nLbl:SetPoint("TOPLEFT", pad, y)
+    f.nLbl:SetText(BM.L("POST_NOTE_HDR"))
 
     y = y - 16
     f.noteBox = T.Input(f, 432, 28, 80, "e.g. Ganked me on the road / Camping flight master / Toxic player")

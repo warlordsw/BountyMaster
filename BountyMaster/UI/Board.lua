@@ -555,30 +555,27 @@ local function BuildProfilePane(parent)
     p.rulesBox:SetPoint("TOPRIGHT", -16, -370)
     T.Box(p.rulesBox, T.C.inset, T.C.goldDim, T.C.gold)
 
-    local rHead = p.rulesBox:CreateFontString(nil, "OVERLAY")
-    T.Font(rHead, 10, T.C.goldBright)
-    rHead:SetPoint("TOPLEFT", 14, -10)
-    rHead:SetText("HOW REPUTATION & TRUST SCORE WORKS")
+    p.rHead = p.rulesBox:CreateFontString(nil, "OVERLAY")
+    T.Font(p.rHead, 10, T.C.goldBright)
+    p.rHead:SetPoint("TOPLEFT", 14, -10)
+    p.rHead:SetText(BM.L("RULES_HEAD"))
 
-    local rBody = p.rulesBox:CreateFontString(nil, "OVERLAY")
-    T.Font(rBody, 10, T.C.ivory)
-    rBody:SetPoint("TOPLEFT", rHead, "BOTTOMLEFT", 0, -6)
-    rBody:SetPoint("RIGHT", -14, 0)
-    rBody:SetJustifyH("LEFT")
-    rBody:SetSpacing(3)
-    rBody:SetText(
-        "|cFF38B27A+10 Rep|r Gold Bounty Kill   •   |cFFF2CE74+20 Rep (2x)|r Honor (No-Gold) Bounty Kill   •   |cFF38B27A+15 Rep|r Verified Bounty Payout\n"
-        .. "|cFFE5484D-50 Rep + Lock|r 1st Unpaid Bounty (>3 days)   •   |cFFE5484DPERMANENT BAN|r 2nd Unpaid Offense"
-    )
+    p.rBody = p.rulesBox:CreateFontString(nil, "OVERLAY")
+    T.Font(p.rBody, 10, T.C.ivory)
+    p.rBody:SetPoint("TOPLEFT", p.rHead, "BOTTOMLEFT", 0, -6)
+    p.rBody:SetPoint("RIGHT", -14, 0)
+    p.rBody:SetJustifyH("LEFT")
+    p.rBody:SetSpacing(3)
+    p.rBody:SetText(BM.L("RULES_BODY"))
 
     -- Bottom quick action buttons
-    p.goLB = T.Button(p, "Open Global Leaderboard", 174, 30, "gold", function()
+    p.goLB = T.Button(p, BM.L("BTN_OPEN_LB"), 174, 30, "gold", function()
         activeTab = "leaderboard"
         BM.RefreshBoard()
     end)
     p.goLB:SetPoint("BOTTOMLEFT", 16, 16)
 
-    p.syncBtn = T.Button(p, "Broadcast My Reputation", 168, 30, "dark", function()
+    p.syncBtn = T.Button(p, BM.L("BTN_BROADCAST_REP"), 168, 30, "dark", function()
         if BM.Sync and BM.Sync.BroadcastReputation then
             BM.Sync.BroadcastReputation()
             BM.Print("Broadcasted your Reputation profile to the Bounty Master network.")
@@ -632,11 +629,11 @@ local function BuildProfilePane(parent)
 
         local strikes = BM.StrikeCount(me)
         if BM.IsBanned(me) then
-            self.standPill:SetPill("PERMANENTLY BANNED (2/2)", T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+            self.standPill:SetPill(BM.L("STANDING_BANNED"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
         elseif strikes >= 1 then
-            self.standPill:SetPill("WARNING: STRIKE 1/2", T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
+            self.standPill:SetPill(BM.L("STANDING_STRIKE1"), T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
         else
-            self.standPill:SetPill("Clean Standing (0/2 Strikes)", T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+            self.standPill:SetPill(BM.L("STANDING_CLEAN"), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
         end
 
         self.repVal:SetText(tostring(myRep))
@@ -652,18 +649,27 @@ local function BuildProfilePane(parent)
             self.barText:SetText(("%d / %d Rep  ->  Next Rank: %s (%d Rep needed)"):format(myRep, hi, nextTitle, hi - myRep))
         end
 
+        self.tileKills.kicker:SetText(BM.L("TILE_KILLS"))
+        self.tileGold.kicker:SetText(BM.L("TILE_GOLD"))
+        self.tilePayouts.kicker:SetText(BM.L("TILE_PAYOUTS"))
+        self.tileIssued.kicker:SetText(BM.L("TILE_ISSUED"))
+        self.rHead:SetText(BM.L("RULES_HEAD"))
+        self.rBody:SetText(BM.L("RULES_BODY"))
+        self.goLB:SetLabel(BM.L("BTN_OPEN_LB"))
+        self.syncBtn:SetLabel(BM.L("BTN_BROADCAST_REP"))
+
         self.tileKills.big:SetText(tostring(kills))
-        self.tileKills.note:SetText(("Includes %d Honor (2x Rep) kills"):format(dblKills))
+        self.tileKills.note:SetText(BM.L("NOTE_KILLS", dblKills))
 
         self.tileGold.big:SetText(BM.MoneyText(earned, true))
-        self.tileGold.note:SetText("Total bounty rewards claimed")
+        self.tileGold.note:SetText(BM.L("NOTE_GOLD"))
 
         self.tilePayouts.big:SetText(tostring(paid))
-        self.tilePayouts.note:SetText(("+%d Trust Rep earned from reliable payouts"):format(paid * BM.REP_PAID))
+        self.tilePayouts.note:SetText(BM.L("NOTE_PAYOUTS", paid * BM.REP_PAID))
 
         local owedCount = #BM.OwedByMe()
         self.tileIssued.big:SetText(tostring(issued))
-        self.tileIssued.note:SetText(owedCount > 0 and ("|cFFE5484D%d unpaid payout(s) awaiting at Mailbox!|r"):format(owedCount) or "No unpaid payouts owed")
+        self.tileIssued.note:SetText(owedCount > 0 and BM.L("NOTE_OWED", owedCount) or BM.L("NOTE_NO_OWED"))
     end
 
     p:Hide()
@@ -677,35 +683,47 @@ local function BuildSettingsPane(parent)
     local p = CreateFrame("Frame", nil, parent)
     p:SetAllPoints()
 
-    local title = p:CreateFontString(nil, "OVERLAY")
-    T.Font(title, 15, T.C.goldBright)
-    title:SetPoint("TOPLEFT", 16, -14)
-    title:SetText("BOUNTY MASTER SETTINGS")
+    p.title = p:CreateFontString(nil, "OVERLAY")
+    T.Font(p.title, 15, T.C.goldBright)
+    p.title:SetPoint("TOPLEFT", 16, -14)
+    p.title:SetText(BM.L("SETTINGS_TITLE"))
 
-    local sub = p:CreateFontString(nil, "OVERLAY")
-    T.Font(sub, 10, T.C.muted)
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Dedicated #BountyMaster global channel + silent peer mesh — never posts in General (/1) or Trade (/2).")
+    p.sub = p:CreateFontString(nil, "OVERLAY")
+    T.Font(p.sub, 10, T.C.muted)
+    p.sub:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4)
+    p.sub:SetText(BM.L("SETTINGS_SUB"))
+
+    -- Language selector (top-right of Settings header: default EN, optional TR)
+    p.langLbl = p:CreateFontString(nil, "OVERLAY")
+    T.Font(p.langLbl, 10, T.C.gold)
+    p.langLbl:SetPoint("TOPRIGHT", -118, -17)
+    p.langLbl:SetText(BM.L("LANG_LABEL"))
+
+    p.btnEN = T.Button(p, "EN", 44, 22, "gold", function() BM.SetLang("en") end)
+    p.btnEN:SetPoint("TOPRIGHT", -66, -12)
+
+    p.btnTR = T.Button(p, "TR", 44, 22, "ghost", function() BM.SetLang("tr") end)
+    p.btnTR:SetPoint("TOPRIGHT", -16, -12)
 
     local opts = {
-        { key = "autoJoinChannel",   label = "Auto-join global #BountyMaster channel on login", desc = "Joins /join BountyMaster 6 seconds after login (never shifts /1 General or /2 Trade)" },
-        { key = "channelAnnounce",   label = "Announce bounties in #BountyMaster channel", desc = "Sends clean bounty updates ONLY to #BountyMaster so everyone in the channel gets them live" },
-        { key = "showChannelInChat", label = "Show #BountyMaster announcements in chat window", desc = "Turn OFF to hide #BountyMaster chat lines while the board still receives every bounty" },
-        { key = "autoSync",          label = "Auto-sync global bounties via silent mesh", desc = "Silently syncs backlog via YELL, group, guild, and friends on login/zone change" },
-        { key = "createChatTab",     label = "Create dedicated BountyMaster chat tab (bottom-left)", desc = "Keeps #BountyMaster announcements cleanly separated from your General chat window" },
-        { key = "alertNew",          label = "Alert banner when a fresh global bounty arrives", desc = "Shows a non-intrusive top-screen banner for newly posted bounties" },
-        { key = "alertNear",         label = "Proximity alert when a wanted target is nearby", desc = "Fires an alert banner & audio cue when their nameplate or target appears" },
-        { key = "plateBadges",       label = "Nameplate badges, Map Pins & Tooltips", desc = "Shows bounty badges above wanted enemy nameplates, world map pins, and tooltips" },
-        { key = "sound",             label = "Audio cues on alerts & claims", desc = "Plays crisp WoW sound effects for alerts and completed contracts" },
+        { key = "autoJoinChannel",   lk = "OPT_AUTOJOIN_L",  dk = "OPT_AUTOJOIN_D" },
+        { key = "channelAnnounce",   lk = "OPT_ANNOUNCE_L",  dk = "OPT_ANNOUNCE_D" },
+        { key = "showChannelInChat", lk = "OPT_SHOWCHAT_L",  dk = "OPT_SHOWCHAT_D" },
+        { key = "autoSync",          lk = "OPT_AUTOSYNC_L",  dk = "OPT_AUTOSYNC_D" },
+        { key = "createChatTab",     lk = "OPT_CHATTAB_L",   dk = "OPT_CHATTAB_D" },
+        { key = "alertNew",          lk = "OPT_ALERTNEW_L",  dk = "OPT_ALERTNEW_D" },
+        { key = "alertNear",         lk = "OPT_ALERTNEAR_L", dk = "OPT_ALERTNEAR_D" },
+        { key = "plateBadges",       lk = "OPT_PLATES_L",    dk = "OPT_PLATES_D" },
+        { key = "sound",             lk = "OPT_SOUND_L",     dk = "OPT_SOUND_D" },
     }
     if BM.ALLOW_SAME_FACTION then
-        table.insert(opts, 8, { key = "alertGroup", label = "Warn if a marked same-faction player joins my party/raid", desc = "Immediately alerts you when a marked player enters your group" })
+        table.insert(opts, 8, { key = "alertGroup", lk = "OPT_ALERTGRP_L", dk = "OPT_ALERTGRP_D" })
     end
 
     p.rows = {}
     local y = -50
     for i, opt in ipairs(opts) do
-        local row = T.ToggleRow(p, opt.label, opt.desc, BM.db and BM.db[opt.key], function(val)
+        local row = T.ToggleRow(p, BM.L(opt.lk), BM.L(opt.dk), BM.db and BM.db[opt.key], function(val)
             if BM.db then BM.db[opt.key] = val end
             if opt.key == "autoJoinChannel" and BM.Sync then
                 if val then BM.Sync.JoinBountyChannel(true) else BM.Sync.LeaveBountyChannel() end
@@ -721,15 +739,17 @@ local function BuildSettingsPane(parent)
         row:SetPoint("TOPLEFT", 16, y)
         row:SetPoint("RIGHT", -16, 0)
         row._key = opt.key
+        row._lk = opt.lk
+        row._dk = opt.dk
         p.rows[i] = row
         y = y - 37
     end
 
-    local testBtn = T.Button(p, "Test Alert Banner", 142, 26, "dark", function()
+    p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 142, 26, "dark", function()
         local zone = BM.CurrentZone()
         BM.Alerts.Push({
             kind = "near",
-            kicker = "WANTED TARGET NEARBY!",
+            kicker = BM.L("ALERT_NEAR_K"),
             title = BM.ColorName("Vexblade", "ROGUE"),
             sub = "Spotted at " .. zone .. " (52, 48) • by Kaelen Voss",
             gold = "25g",
@@ -738,12 +758,12 @@ local function BuildSettingsPane(parent)
             duration = 6,
         })
     end)
-    testBtn:SetPoint("BOTTOMLEFT", 16, 12)
+    p.testBtn:SetPoint("BOTTOMLEFT", 16, 12)
 
-    local testFxBtn = T.Button(p, "Test Kill Animation!", 156, 26, "gold", function()
+    p.testFxBtn = T.Button(p, BM.L("BTN_TEST_FX"), 156, 26, "gold", function()
         if BM.KillFX then BM.KillFX.PlayDemo() end
     end)
-    local testWantedBtn = T.Button(p, "Test 'Wanted' Alert", 142, 26, "crimson", function()
+    p.testWantedBtn = T.Button(p, BM.L("BTN_TEST_WANTED"), 148, 26, "crimson", function()
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
     end)
     if BM.ALLOW_SAME_FACTION then
@@ -759,18 +779,31 @@ local function BuildSettingsPane(parent)
                 duration = 6,
             })
         end)
-        testGrpBtn:SetPoint("LEFT", testBtn, "RIGHT", 6, 0)
-        testFxBtn:SetPoint("LEFT", testGrpBtn, "RIGHT", 6, 0)
-        testWantedBtn:SetPoint("LEFT", testFxBtn, "RIGHT", 6, 0)
+        testGrpBtn:SetPoint("LEFT", p.testBtn, "RIGHT", 6, 0)
+        p.testFxBtn:SetPoint("LEFT", testGrpBtn, "RIGHT", 6, 0)
+        p.testWantedBtn:SetPoint("LEFT", p.testFxBtn, "RIGHT", 6, 0)
     else
-        testFxBtn:SetPoint("LEFT", testBtn, "RIGHT", 8, 0)
-        testWantedBtn:SetPoint("LEFT", testFxBtn, "RIGHT", 8, 0)
+        p.testFxBtn:SetPoint("LEFT", p.testBtn, "RIGHT", 8, 0)
+        p.testWantedBtn:SetPoint("LEFT", p.testFxBtn, "RIGHT", 8, 0)
     end
 
     function p:SyncFromDB()
         if not BM.db then return end
+        self.title:SetText(BM.L("SETTINGS_TITLE"))
+        self.sub:SetText(BM.L("SETTINGS_SUB"))
+        self.langLbl:SetText(BM.L("LANG_LABEL"))
+        self.testBtn:SetLabel(BM.L("BTN_TEST_ALERT"))
+        self.testFxBtn:SetLabel(BM.L("BTN_TEST_FX"))
+        self.testWantedBtn:SetLabel(BM.L("BTN_TEST_WANTED"))
+        local isTr = BM.GetLang and BM.GetLang() == "tr"
+        self.btnEN._bg:SetColorTexture(isTr and 0.11 or 0.34, isTr and 0.10 or 0.27, isTr and 0.14 or 0.13, 0.95)
+        T.SetBorderColor(self.btnEN, isTr and T.C.border or T.C.goldBright)
+        self.btnTR._bg:SetColorTexture(isTr and 0.34 or 0.11, isTr and 0.27 or 0.10, isTr and 0.13 or 0.14, 0.95)
+        T.SetBorderColor(self.btnTR, isTr and T.C.goldBright or T.C.border)
         for _, row in ipairs(self.rows) do
             row:SetChecked(BM.db[row._key])
+            if row.title and row._lk then row.title:SetText(BM.L(row._lk)) end
+            if row.desc and row._dk then row.desc:SetText(BM.L(row._dk)) end
         end
     end
 
@@ -843,14 +876,19 @@ local function BuildBoard()
     end)
     f.postBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -8, 0)
 
-    f.syncBtn = T.Button(f.header, "Sync Now", 80, 30, "dark", function()
+    f.syncBtn = T.Button(f.header, "Sync Now", 74, 30, "dark", function()
         if BM.Sync then
             BM.Sync.RequestGlobalSync(true)
-            f.peerPill:SetPill("Syncing...", T.C.inset, T.C.goldBright, T.C.gold)
+            f.peerPill:SetPill(BM.L("BTN_SYNCING"), T.C.inset, T.C.goldBright, T.C.gold)
             C_Timer.After(1.4, function() if win and win:IsShown() then BM.RefreshBoard() end end)
         end
     end)
-    f.syncBtn:SetPoint("RIGHT", f.postBtn, "LEFT", -8, 0)
+    f.syncBtn:SetPoint("RIGHT", f.postBtn, "LEFT", -6, 0)
+
+    f.langBtn = T.Button(f.header, "EN | TR", 58, 30, "ghost", function()
+        BM.ToggleLang()
+    end)
+    f.langBtn:SetPoint("RIGHT", f.syncBtn, "LEFT", -6, 0)
 
     -- ==================== LEFT NAVIGATION RAIL ====================
     f.rail = CreateFrame("Frame", nil, f)
@@ -1140,18 +1178,50 @@ function BM.RefreshBoard()
 
     if BM.demoMode then
         win.peerPill:SetPill("DEMO PREVIEW", T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
-        win.demoBtn:SetLabel("Exit Demo Mode")
-        win.postBtn:SetLabel("+ Post Bounty")
+        win.demoBtn:SetLabel(BM.L("BTN_EXIT_DEMO"))
+        win.postBtn:SetLabel(BM.L("BTN_POST_BOUNTY"))
     elseif BM.Me() and BM.IsBanned(BM.Me()) then
         win.peerPill:SetPill("BANNED (2/2 STRIKES)", T.C.crimsonSoft, T.C.crimson, T.C.crimson)
-        win.demoBtn:SetLabel("Preview Demo")
-        win.postBtn:SetLabel("BANNED")
+        win.demoBtn:SetLabel(BM.L("BTN_PREVIEW_DEMO"))
+        win.postBtn:SetLabel(BM.L("BTN_BANNED"))
     else
         local pTxt = peerCount > 0 and ("Mesh: " .. peerCount .. " peers") or (allCount .. " Active")
         win.peerPill:SetPill(pTxt, T.C.inset, peerCount > 0 and T.C.goldBright or T.C.muted, peerCount > 0 and T.C.goldDim or T.C.border)
-        win.demoBtn:SetLabel("Preview Demo")
-        win.postBtn:SetLabel("+ Post Bounty")
+        win.demoBtn:SetLabel(BM.L("BTN_PREVIEW_DEMO"))
+        win.postBtn:SetLabel(BM.L("BTN_POST_BOUNTY"))
     end
+
+    -- Refresh bilingual UI labels live
+    local isTr = BM.GetLang and BM.GetLang() == "tr"
+    win.brandSub:SetText(BM.L("BRAND_SUB"))
+    win.syncBtn:SetLabel(BM.L("BTN_SYNC_NOW"))
+    if win.langBtn then
+        win.langBtn:SetLabel(isTr and "|cFF9A92A6EN|r | |cFFF2CE74TR|r" or "|cFFF2CE74EN|r | |cFF9A92A6TR|r")
+    end
+    win.mpHint:SetText(BM.L("MY_PROFILE_HINT"))
+    win.navBtns.global.title:SetText(BM.L("NAV_GLOBAL"))
+    win.navBtns.global.sub:SetText(BM.L("NAV_GLOBAL_SUB"))
+    win.navBtns.leaderboard.title:SetText(BM.L("NAV_LB"))
+    win.navBtns.leaderboard.sub:SetText(BM.L("NAV_LB_SUB"))
+    win.navBtns.zone.title:SetText(BM.L("NAV_ZONE"))
+    win.navBtns.mine.title:SetText(BM.L("NAV_MINE"))
+    win.navBtns.mine.sub:SetText(BM.L("NAV_MINE_SUB"))
+    win.navBtns.history.title:SetText(BM.L("NAV_HISTORY"))
+    win.navBtns.history.sub:SetText(BM.L("NAV_HISTORY_SUB"))
+    win.navBtns.settings.title:SetText(BM.L("NAV_SETTINGS"))
+    win.navBtns.settings.sub:SetText(BM.L("NAV_SETTINGS_SUB"))
+    if win.sortBtns then
+        win.sortBtns.gold:SetLabel(BM.L("SORT_GOLD"))
+        win.sortBtns.newest:SetLabel(BM.L("SORT_NEWEST"))
+        win.sortBtns.spotted:SetLabel(BM.L("SORT_SPOTTED"))
+    end
+    if win.sideBtns then
+        win.sideBtns.all:SetLabel(BM.L("SIDE_ALL"))
+        win.sideBtns.enemy:SetLabel(BM.L("SIDE_ENEMY"))
+        win.sideBtns.friendly:SetLabel(BM.L("SIDE_FRIENDLY"))
+    end
+    win.emptyPost:SetLabel(BM.L("BTN_POST_FIRST"))
+    win.emptyDemo:SetLabel(BM.L("BTN_PREVIEW_DEMO"))
 
     for id, nb in pairs(win.navBtns) do
         local sel = (id == activeTab)
@@ -1185,13 +1255,13 @@ function BM.RefreshBoard()
         if liveOn then
             win.compCard._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], T.C.emeraldSoft[4])
             T.SetBorderColor(win.compCard, T.C.emerald)
-            win.compTitle:SetText("|cFF38B27A● Live Sync: Connected|r")
-            win.compSub:SetText("Cross-Faction & Alerts ON")
+            win.compTitle:SetText(BM.L("LIVE_CONNECTED"))
+            win.compSub:SetText(BM.L("LIVE_CONNECTED_SUB"))
         else
             win.compCard._bg:SetColorTexture(T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], T.C.crimsonSoft[4])
             T.SetBorderColor(win.compCard, T.C.crimson)
-            win.compTitle:SetText("|cFFFF7777○ Live Sync: Offline|r")
-            win.compSub:SetText("See limits & 15s setup >")
+            win.compTitle:SetText(BM.L("LIVE_OFFLINE"))
+            win.compSub:SetText(BM.L("LIVE_OFFLINE_SUB"))
         end
     end
 
@@ -1291,17 +1361,17 @@ function BM.RefreshBoard()
     if #list == 0 then
         win.empty:Show()
         if activeTab == "global" then
-            win.emptyTitle:SetText("Global Bounty Board is Empty")
-            win.emptyDesc:SetText("Post a bounty on any enemy or same-faction player — no guild needed. Bounties sync silently as you pass other Bounty Master users.")
+            win.emptyTitle:SetText(BM.L("EMPTY_GLOBAL_T"))
+            win.emptyDesc:SetText(BM.L("EMPTY_GLOBAL_D"))
         elseif activeTab == "zone" then
-            win.emptyTitle:SetText("No Active Bounties in " .. zone)
-            win.emptyDesc:SetText("Switch to Global Board to see contracts across all zones, or post a new bounty right here.")
+            win.emptyTitle:SetText(BM.L("EMPTY_ZONE_T", zone))
+            win.emptyDesc:SetText(BM.L("EMPTY_ZONE_D"))
         elseif activeTab == "mine" then
-            win.emptyTitle:SetText("No Personal Contracts Yet")
-            win.emptyDesc:SetText("Bounties you post, boost with gold, or claim will appear here.")
+            win.emptyTitle:SetText(BM.L("EMPTY_MINE_T"))
+            win.emptyDesc:SetText(BM.L("EMPTY_MINE_D"))
         else
-            win.emptyTitle:SetText("No Matching Contracts Found")
-            win.emptyDesc:SetText("Try clearing filters, clicking Sync Now, or issuing a new bounty.")
+            win.emptyTitle:SetText(BM.L("EMPTY_HIST_T"))
+            win.emptyDesc:SetText(BM.L("EMPTY_HIST_D"))
         end
         return
     end
@@ -1338,4 +1408,5 @@ function BM.StartBoard()
     BM.Listen("ZONE_CHANGED", BM.RefreshBoard)
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)
+    BM.Listen("LANG_CHANGED", BM.RefreshBoard)
 end

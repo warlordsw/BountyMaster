@@ -82,12 +82,12 @@ local function EnsurePanel()
     f.title = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 12, T.C.goldBright)
     f.title:SetPoint("LEFT", f.icon, "RIGHT", 8, 5)
-    f.title:SetText("BOUNTY FULFILLED — PAYOUT DUE!")
+    f.title:SetText(BM.L("PAY_TITLE"))
 
     f.subTitle = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.subTitle, 9, T.C.emerald)
     f.subTitle:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
-    f.subTitle:SetText("Your target was slain! Complete payout in 1 click.")
+    f.subTitle:SetText(BM.L("PAY_SUB"))
 
     f.close = T.Button(f.head, "×", 22, 22, "ghost", function()
         previewMode = false
@@ -106,14 +106,27 @@ local function EnsurePanel()
     f.calloutText:SetPoint("LEFT", 8, 0)
     f.calloutText:SetPoint("RIGHT", -8, 0)
     f.calloutText:SetJustifyH("LEFT")
-    f.calloutText:SetText("Pay promptly to earn a |cFF38B27AVerified Payer|r badge. Unpaid bounties lock new posts after 3 days.")
+    f.calloutText:SetText(BM.L("PAY_CALLOUT"))
 
     f.footer = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.footer, 9, T.C.muted)
     f.footer:SetPoint("BOTTOMLEFT", 12, 8)
     f.footer:SetPoint("BOTTOMRIGHT", -12, 8)
     f.footer:SetJustifyH("CENTER")
-    f.footer:SetText("Click Fill Mail -> Press Blizzard's Send button -> Marked PAID automatically!")
+    f.footer:SetText(BM.L("PAY_FOOTER"))
+
+    BM.Listen("LANG_CHANGED", function()
+        if panel then
+            panel.title:SetText(BM.L("PAY_TITLE"))
+            panel.subTitle:SetText(BM.L("PAY_SUB"))
+            panel.calloutText:SetText(BM.L("PAY_CALLOUT"))
+            panel.footer:SetText(BM.L("PAY_FOOTER"))
+            for _, r in ipairs(rows) do
+                r.fillBtn:SetLabel(BM.L("PAY_BTN_FILL"))
+                r.paidBtn:SetLabel(BM.L("PAY_BTN_PAID"))
+            end
+        end
+    end)
 
     f:Hide()
     panel = f

@@ -86,13 +86,13 @@ local function BuildMinimapButton()
         local peers = BM.Sync and BM.Sync.PeerCount() or 0
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("|cFFD4A84BBounty|r |cFFEFE8DAMaster|r  |cFF9A92A6v" .. BM.VERSION .. "|r")
-        GameTooltip:AddDoubleLine("Global Active Bounties:", "|cFFF2CE74" .. an .. "|r", 0.7, 0.7, 0.75)
-        GameTooltip:AddDoubleLine("In " .. zone .. ":", "|cFFEFE8DA" .. zn .. "|r", 0.7, 0.7, 0.75)
-        GameTooltip:AddDoubleLine("Silent Mesh Peers:", "|cFF38B27A" .. peers .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddDoubleLine(BM.L("TIP_ACTIVE"), "|cFFF2CE74" .. an .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddDoubleLine(BM.L("TIP_IN_ZONE", zone), "|cFFEFE8DA" .. zn .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddDoubleLine(BM.L("TIP_PEERS"), "|cFF38B27A" .. peers .. "|r", 0.7, 0.7, 0.75)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("|cFFF2CE74Left-Click:|r Open Global Bounty Board", 0.85, 0.85, 0.85)
-        GameTooltip:AddLine("|cFFF2CE74Right-Click:|r Post Bounty (Enemy or Same-Faction)", 0.85, 0.85, 0.85)
-        GameTooltip:AddLine("|cFF9A92A6Drag:|r Move icon around minimap", 0.6, 0.6, 0.65)
+        GameTooltip:AddLine(BM.L("TIP_LEFT"), 0.85, 0.85, 0.85)
+        GameTooltip:AddLine(BM.L("TIP_RIGHT"), 0.85, 0.85, 0.85)
+        GameTooltip:AddLine(BM.L("TIP_DRAG"), 0.6, 0.6, 0.65)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -125,6 +125,10 @@ SlashCmdList["BOUNTYMASTER"] = function(raw)
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
     elseif cmd == "companion" or cmd == "livesync" or cmd == "download" then
         if BM.OpenCompanionModal then BM.OpenCompanionModal() end
+    elseif cmd == "lang" or cmd == "language" or cmd == "en" or cmd == "tr" or cmd == "lang en" or cmd == "lang tr" then
+        local targetLang = (cmd == "tr" or cmd == "lang tr") and "tr" or ((cmd == "en" or cmd == "lang en") and "en" or nil)
+        local chosen = targetLang and BM.SetLang(targetLang) or BM.ToggleLang()
+        BM.Print("Language switched to: |cFFF2CE74" .. (chosen == "tr" and "Türkçe (TR)" or "English (EN)") .. "|r")
     elseif cmd == "lb" or cmd == "top" or cmd == "rep" or cmd == "leaderboard" then
         BM.OpenBoard("leaderboard")
     elseif cmd == "profile" or cmd == "me" then

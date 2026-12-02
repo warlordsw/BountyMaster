@@ -108,23 +108,33 @@
     EN[el.dataset.i18n] = el.textContent;
   });
 
-  let currentLang = (navigator.language || "").toLowerCase().startsWith("tr") ? "tr" : "en";
-  const langBtn = document.getElementById("langBtn");
+  // Default to English unless user explicitly switched and saved Turkish
+  let savedLang = null;
+  try { savedLang = localStorage.getItem("bm_lang"); } catch (_) {}
+  let currentLang = savedLang === "tr" ? "tr" : "en";
+
+  const enBtn = document.getElementById("langEnBtn");
+  const trBtn = document.getElementById("langTrBtn");
 
   function applyLang(lang) {
-    currentLang = lang;
-    const dict = lang === "tr" ? TR : EN;
+    currentLang = lang === "tr" ? "tr" : "en";
+    try { localStorage.setItem("bm_lang", currentLang); } catch (_) {}
+    document.documentElement.lang = currentLang;
+    const dict = currentLang === "tr" ? TR : EN;
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.dataset.i18n;
       if (dict[k]) el.textContent = dict[k];
     });
-    if (langBtn) langBtn.textContent = lang === "tr" ? "EN" : "TR";
+    if (enBtn) enBtn.classList.toggle("active", currentLang === "en");
+    if (trBtn) trBtn.classList.toggle("active", currentLang === "tr");
+    if (simBtn) {
+      simBtn.textContent = slain
+        ? (currentLang === "tr" ? "Önizlemeyi Sıfırla" : "Reset Preview")
+        : (currentLang === "tr" ? "Öldürmeyi Simüle Et!" : "Simulate Kill!");
+    }
   }
 
   applyLang(currentLang);
-  if (langBtn) {
-    langBtn.addEventListener("click", () => {
-      applyLang(currentLang === "tr" ? "en" : "tr");
-    });
-  }
+  if (enBtn) enBtn.addEventListener("click", () => applyLang("en"));
+  if (trBtn) trBtn.addEventListener("click", () => applyLang("tr"));
 })();

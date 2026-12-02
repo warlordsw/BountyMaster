@@ -10,6 +10,7 @@
 ## X-Category: PvP
 
 Core\Utils.lua
+Core\Locale.lua
 Core\Store.lua
 Core\Sync.lua
 Core\Tracker.lua

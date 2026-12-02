@@ -15,6 +15,7 @@ BM.OWED_LOCK = OWED_LOCK
 
 local DB_DEFAULTS = {
     version = 1,
+    lang = "en",                  -- UI language: "en" (default) | "tr"
     channelName = "BountyMaster", -- Dedicated global channel (/join BountyMaster)
     autoJoinChannel = true,       -- Automatically join #BountyMaster after login (never steals /1 or /2)
     createChatTab = true,         -- Create a dedicated "BountyMaster" tab in the bottom-left chat box

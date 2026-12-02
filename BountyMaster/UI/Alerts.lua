@@ -208,14 +208,14 @@ function Alerts.Start()
         if not killer then return end
         Alerts.Push({
             kind = "near",
-            kicker = "YOU WERE SLAIN IN WORLD PVP!",
+            kicker = BM.L("ALERT_SLAIN_K"),
             title = BM.ColorName(killer.name, killer.class),
-            sub = "Click Post Bounty to place a GUID-verified contract on your killer",
+            sub = BM.L("ALERT_SLAIN_S"),
             gold = "REVENGE",
             class = killer.class,
             level = killer.level,
             duration = 12,
-            actionLabel = "Post Bounty",
+            actionLabel = BM.L("BTN_POST_BOUNTY"):gsub("^%+ ", ""),
             onAction = function()
                 if BM.OpenPostModal then BM.OpenPostModal(killer) end
             end,
@@ -226,8 +226,8 @@ function Alerts.Start()
         if not (BM.db and BM.db.alertClaim) then return end
         local pot = BM.TotalPot(c)
         local isMyPosted = BM.Me() and BM.SamePlayer(c.poster, BM.Me()) and not isLocalKill
-        local kickerText = isLocalKill and "CONTRACT FULFILLED BY YOU!"
-            or (isMyPosted and "YOUR BOUNTY WAS FULFILLED — PAY AT MAILBOX!" or "GLOBAL BOUNTY CLAIMED")
+        local kickerText = isLocalKill and BM.L("ALERT_CLAIM_YOU_K")
+            or (isMyPosted and BM.L("ALERT_CLAIM_MINE_K") or BM.L("ALERT_CLAIM_GLOB_K"))
         local subText = isMyPosted
             and ("Slain by %s • Open any Mailbox to pay %s in 1 click!"):format(BM.ShortDisplay(c.doneBy or "?"), BM.MoneyPlain(c.reward or pot))
             or ("Slain by %s • Contact %s for payout"):format(BM.ShortDisplay(c.doneBy or "?"), BM.ShortDisplay(c.poster))
@@ -260,9 +260,9 @@ function Alerts.Start()
         local noteTxt = (b.note and b.note ~= "") and (' — "' .. b.note .. '"') or ""
         Alerts.Push({
             kind = "near",
-            kicker = "WANTED! BOUNTY PLACED ON YOUR HEAD!",
-            title = "|cFFFF4444HUNTED BY " .. posterTxt:upper() .. "|r",
-            sub = "Posted by " .. posterTxt .. noteTxt,
+            kicker = BM.L("ALERT_WANTED_K"),
+            title = BM.L("ALERT_WANTED_T", posterTxt:upper()),
+            sub = BM.L("ALERT_WANTED_S", posterTxt, noteTxt),
             gold = rewardTxt,
             class = b.class or select(2, UnitClass("player")),
             level = b.level or UnitLevel("player"),
@@ -270,7 +270,7 @@ function Alerts.Start()
         })
         if RaidNotice_AddMessage and RaidWarningFrame then
             RaidNotice_AddMessage(RaidWarningFrame,
-                ("|cFFFF3333WANTED!|r |cFFF2CE74%s|r placed a |cFFFFD166%s|r bounty on your head!"):format(posterTxt, rewardTxt),
+                BM.L("ALERT_WANTED_RW", posterTxt, rewardTxt),
                 ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.25, b = 0.25 })
         end
     end)

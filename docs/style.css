@@ -61,13 +61,21 @@ a:hover { text-decoration: underline; }
 .nav-links a:hover { color: var(--gold-bright); text-decoration: none; }
 
 .nav-actions { display: flex; align-items: center; gap: 10px; }
-.lang-toggle {
-  background: var(--bg-card); border: 1px solid var(--border);
-  color: var(--ivory); border-radius: 6px; padding: 6px 10px;
-  font-size: 0.8rem; font-weight: 600; cursor: pointer;
-  transition: border-color .2s, color .2s;
+.lang-switch {
+  display: inline-flex; align-items: center;
+  background: var(--bg-card); border: 1px solid var(--gold-dim);
+  border-radius: 7px; padding: 2px; gap: 2px;
 }
-.lang-toggle:hover { border-color: var(--gold); color: var(--gold-bright); }
+.lang-opt {
+  background: transparent; border: none; color: var(--muted);
+  border-radius: 5px; padding: 5px 9px; font-size: 0.78rem; font-weight: 800;
+  letter-spacing: 0.04em; cursor: pointer; transition: all .18s ease;
+}
+.lang-opt:hover { color: var(--ivory); }
+.lang-opt.active {
+  background: linear-gradient(180deg, #e7c067, #b9892f);
+  color: #140f08;
+}
 
 /* Buttons */
 .btn {
