@@ -400,7 +400,7 @@ local function PopulateCard(card, data)
         card.goldVal:SetText("|cFFD088FF2x REP (+20)|r")
         T.SetBorderColor(card.goldPlate, T.C.violet, T.C.goldBright)
     else
-        card.goldLbl:SetText(backers > 0 and ("TOTAL POT (+" .. backers .. ")") or "BOUNTY REWARD")
+        card.goldLbl:SetText(data.noPhoto and BM.L("PROOF_NO_PHOTO_TAG") or (backers > 0 and ("TOTAL POT (+" .. backers .. ")") or "BOUNTY REWARD"))
         card.goldVal:SetText(pot > 0 and BM.MoneyText(pot, true) or "|cFF38B27A2x REP (+20)|r")
         if pot >= 10 * 10000 then
             T.SetBorderColor(card.goldPlate, T.C.gold, T.C.goldBright)

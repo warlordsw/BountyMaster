@@ -961,6 +961,17 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
     end
 
     local now = time()
+    local noPhotoPenalty = proof.noPhotoPenalty and true or false
+    if noPhotoPenalty then
+        c.noPhoto = true
+        c.reward = math.floor((tonumber(c.reward) or 0) * 0.10)
+        if type(c.pot) == "table" then
+            for backer, amt in pairs(c.pot) do
+                local reduced = math.floor((tonumber(amt) or 0) * 0.10)
+                c.pot[backer] = reduced > 0 and reduced or nil
+            end
+        end
+    end
     c.state = "d"
     c.doneBy = BM.Sanitize(BM.PlainName(hunter) or hunter, 40)
     c.doneAt = now
@@ -1001,7 +1012,10 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
             if (now - lastT) >= BM.DAY then
                 BM.char.repTargetCooldown[tKey] = now
                 local isDouble = (pot == 0) or (c.side == "friendly")
-                if isDouble then
+                if noPhotoPenalty then
+                    local reducedRep = math.max(1, math.floor((isDouble and BM.REP_DOUBLE or BM.REP_KILL) * 0.10))
+                    BM.AddReputation(reducedRep, "Bounty Kill (10% - No Photo)")
+                elseif isDouble then
                     BM.char.doubleKills = (BM.char.doubleKills or 0) + 1
                     BM.AddReputation(BM.REP_DOUBLE, "2x Honor Bounty Kill")
                 else
@@ -1018,6 +1032,7 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
             killerClass = myCls or "",
             doneAt = now,
             proofPhoto = proof.proofPhoto and true or false,
+            noPhotoPenalty = noPhotoPenalty,
             proofAt = proof.proofAt or now,
             cropX = proof.cropX,
             cropY = proof.cropY,

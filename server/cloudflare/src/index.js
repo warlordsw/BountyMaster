@@ -316,11 +316,13 @@ async function handleFulfillEvent(db, ev, now) {
   }
 
   const isDouble = c.reward === 0 || c.side === "friendly";
-  const nextState = c.reward > 0 ? "d" : "p";
   let proofImg = null;
   if (typeof d.proofImage === "string" && d.proofImage.length > 100 && d.proofImage.length <= 240000) {
     proofImg = d.proofImage;
   }
+  const noPhotoPenalty = Boolean(d.noPhotoPenalty) && !proofImg;
+  const finalReward = noPhotoPenalty ? Math.floor((c.reward || 0) * 0.10) : (c.reward || 0);
+  const nextState = finalReward > 0 ? "d" : "p";
 
   const hunters = parseHunters(c.hunters_json, now);
   for (const [hk, h] of Object.entries(hunters)) {
@@ -336,17 +338,18 @@ async function handleFulfillEvent(db, ev, now) {
   }
 
   await db
-    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), hunters_json = ?, updated = ? WHERE key = ? AND state = 'o'")
-    .bind(nextState, hunter, now, proofImg, JSON.stringify(hunters), now, key)
+    .prepare("UPDATE contracts SET state = ?, reward = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), hunters_json = ?, updated = ? WHERE key = ? AND state = 'o'")
+    .bind(nextState, finalReward, hunter, now, proofImg, JSON.stringify(hunters), now, key)
     .run();
 
-  // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h)
+  // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h; 10% if no photo)
   let repAwarded = 0;
   if (hunter.toLowerCase() !== c.poster_lower) {
     const cdKey = `kill:${hunter.toLowerCase()}:${c.target_lower}`;
     const allowed = await checkAndSetCooldown(db, cdKey, now);
     if (allowed) {
-      repAwarded = isDouble ? REP_DOUBLE : REP_KILL;
+      const baseRep = isDouble ? REP_DOUBLE : REP_KILL;
+      repAwarded = noPhotoPenalty ? Math.max(1, Math.floor(baseRep * 0.10)) : baseRep;
       await awardRep(db, {
         name: hunter,
         faction: ev.faction || oppositeFaction(c.target_faction),

@@ -100,8 +100,21 @@ local function RefreshPrompt()
     local L = BM.L
     local rem = math.max(0, math.floor((pending.expiresAt or time()) - time()))
     if rem <= 0 then
-        BM.Print(L("PROOF_EXPIRED", pending.victimName or "?"))
+        local job = pending
         Proof.Cancel()
+        if job and not job.isDemo and job.contracts then
+            for i = 1, #job.contracts do
+                BM.FulfilContract(job.contracts[i], job.hunter, job.zone, true, {
+                    victimGUID = job.victimGUID,
+                    killerLevel = job.killerLevel,
+                    proofPhoto = false,
+                    noPhotoPenalty = true,
+                })
+            end
+            BM.Print(BM.L("PROOF_EXPIRED", BM.ShortDisplay(job.victimName or "?")))
+        elseif job then
+            BM.Print(BM.L("PROOF_EXPIRED", BM.ShortDisplay(job.victimName or "?")))
+        end
         return
     end
 
