@@ -51,7 +51,7 @@ local function BuildCompanionModal()
     if modal then return modal end
 
     local f = CreateFrame("Frame", "BountyMasterCompanionModal", UIParent)
-    f:SetSize(668, 536)
+    f:SetSize(768, 636)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -67,7 +67,7 @@ local function BuildCompanionModal()
 
     -- Header
     local hdr = CreateFrame("Frame", nil, f)
-    hdr:SetHeight(50)
+    hdr:SetHeight(56)
     hdr:SetPoint("TOPLEFT", 1, -1)
     hdr:SetPoint("TOPRIGHT", -1, -1)
     T.SkinTexture(hdr, "header_plate", T.C.goldDim, T.C.goldBright)
@@ -79,31 +79,31 @@ local function BuildCompanionModal()
 
     f.title = hdr:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.goldBright)
-    f.title:SetPoint("LEFT", emb, "RIGHT", 10, 6)
-    f.title:SetWidth(480)
+    f.title:SetPoint("LEFT", emb, "RIGHT", 10, 8)
+    f.title:SetWidth(580)
     f.title:SetJustifyH("LEFT")
     f.title:SetWordWrap(false)
 
     f.subtitle = hdr:CreateFontString(nil, "OVERLAY")
     T.Font(f.subtitle, 9, T.C.muted)
     f.subtitle:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
-    f.subtitle:SetWidth(480)
+    f.subtitle:SetWidth(580)
     f.subtitle:SetJustifyH("LEFT")
     f.subtitle:SetWordWrap(false)
 
-    local closeBtn = T.Button(hdr, "×", 26, 26, "ghost", function() FinishAndProceed(f) end)
+    local closeBtn = T.Button(hdr, "×", 28, 28, "ghost", function() FinishAndProceed(f) end)
     closeBtn:SetPoint("RIGHT", -12, 0)
 
-    f.langBtn = T.Button(hdr, "EN / TR", 60, 24, "dark", function()
+    f.langBtn = T.Button(hdr, "EN / TR", 68, 26, "dark", function()
         BM.ToggleLang()
     end)
     f.langBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
 
     -- Status banner
     f.statusBar = CreateFrame("Frame", nil, f)
-    f.statusBar:SetHeight(38)
-    f.statusBar:SetPoint("TOPLEFT", 18, -60)
-    f.statusBar:SetPoint("TOPRIGHT", -18, -60)
+    f.statusBar:SetHeight(44)
+    f.statusBar:SetPoint("TOPLEFT", 18, -66)
+    f.statusBar:SetPoint("TOPRIGHT", -18, -66)
     T.Box(f.statusBar, T.C.crimsonSoft, T.C.crimson)
 
     f.statusTxt = f.statusBar:CreateFontString(nil, "OVERLAY")
@@ -112,64 +112,66 @@ local function BuildCompanionModal()
     f.statusTxt:SetPoint("RIGHT", -12, 0)
     f.statusTxt:SetJustifyH("LEFT")
 
-    local colW = 310
-    local colH = 242
+    local colW = 360
+    local colH = 304
 
     -- LEFT: Addon-Only Limitations
     local leftBox = CreateFrame("Frame", nil, f)
     leftBox:SetSize(colW, colH)
-    leftBox:SetPoint("TOPLEFT", 18, -108)
+    leftBox:SetPoint("TOPLEFT", 18, -120)
     T.Box(leftBox, T.C.inset, T.C.crimson)
 
     f.leftHdr = leftBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.leftHdr, 10, T.C.crimson)
-    f.leftHdr:SetPoint("TOPLEFT", 12, -11)
+    f.leftHdr:SetPoint("TOPLEFT", 12, -12)
     f.leftHdr:SetWidth(colW - 24)
     f.leftHdr:SetJustifyH("LEFT")
     f.leftHdr:SetWordWrap(false)
 
     f.limLines = {}
-    local ly = -34
+    local ly = -38
     for i = 1, 4 do
         local fs = leftBox:CreateFontString(nil, "OVERLAY")
         T.Font(fs, 10, T.C.muted)
         fs:SetPoint("TOPLEFT", 12, ly)
         fs:SetWidth(colW - 24)
         fs:SetJustifyH("LEFT")
+        fs:SetSpacing(2)
         f.limLines[i] = fs
-        ly = ly - 51
+        ly = ly - 65
     end
 
     -- RIGHT: With Live Sync Companion
     local rightBox = CreateFrame("Frame", nil, f)
     rightBox:SetSize(colW, colH)
-    rightBox:SetPoint("TOPRIGHT", -18, -108)
+    rightBox:SetPoint("TOPRIGHT", -18, -120)
     T.SkinTexture(rightBox, "card_parchment", T.C.gold, T.C.goldBright)
 
     f.rightHdr = rightBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.rightHdr, 10, T.C.emerald)
-    f.rightHdr:SetPoint("TOPLEFT", 12, -11)
+    f.rightHdr:SetPoint("TOPLEFT", 12, -12)
     f.rightHdr:SetWidth(colW - 24)
     f.rightHdr:SetJustifyH("LEFT")
     f.rightHdr:SetWordWrap(false)
 
     f.perkLines = {}
-    local ry = -34
+    local ry = -38
     for i = 1, 4 do
         local fs = rightBox:CreateFontString(nil, "OVERLAY")
         T.Font(fs, 10, T.C.ivory)
         fs:SetPoint("TOPLEFT", 12, ry)
         fs:SetWidth(colW - 24)
         fs:SetJustifyH("LEFT")
+        fs:SetSpacing(2)
         f.perkLines[i] = fs
-        ry = ry - 51
+        ry = ry - 65
     end
 
     -- Download & Trust Box
     local dlBox = CreateFrame("Frame", nil, f)
-    dlBox:SetHeight(102)
-    dlBox:SetPoint("TOPLEFT", 18, -360)
-    dlBox:SetPoint("TOPRIGHT", -18, -360)
+    dlBox:SetHeight(118)
+    dlBox:SetPoint("TOPLEFT", 18, -434)
+    dlBox:SetPoint("TOPRIGHT", -18, -434)
     T.Box(dlBox, T.C.rail, T.C.goldDim, T.C.gold)
 
     f.dlTitle = dlBox:CreateFontString(nil, "OVERLAY")
@@ -178,12 +180,12 @@ local function BuildCompanionModal()
 
     f.dlHint = dlBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.dlHint, 9, T.C.muted)
-    f.dlHint:SetPoint("TOPLEFT", f.dlTitle, "BOTTOMLEFT", 0, -3)
-    f.dlHint:SetWidth(606)
+    f.dlHint:SetPoint("TOPLEFT", f.dlTitle, "BOTTOMLEFT", 0, -4)
+    f.dlHint:SetWidth(708)
     f.dlHint:SetJustifyH("LEFT")
 
     -- Note: T.Input returns the EditBox frame directly!
-    f.urlBox = T.Input(dlBox, 456, 28, 120, nil)
+    f.urlBox = T.Input(dlBox, 518, 30, 120, nil)
     f.urlBox:SetPoint("BOTTOMLEFT", 12, 12)
     f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
     f.urlBox:SetScript("OnTextChanged", function(eb, userInput)
@@ -213,7 +215,7 @@ local function BuildCompanionModal()
         end
     end)
 
-    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 144, 28, "gold", function()
+    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 182, 30, "gold", function()
         f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
         f.urlBox:SetFocus()
         f.urlBox:HighlightText()
@@ -225,28 +227,31 @@ local function BuildCompanionModal()
 
     f.copyFeedback = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.copyFeedback, 10, T.C.muted)
-    f.copyFeedback:SetPoint("TOPLEFT", dlBox, "BOTTOMLEFT", 2, -6)
+    f.copyFeedback:SetPoint("TOPLEFT", dlBox, "BOTTOMLEFT", 2, -8)
+    f.copyFeedback:SetWidth(730)
+    f.copyFeedback:SetJustifyH("LEFT")
+    f.copyFeedback:SetWordWrap(false)
 
     -- Footer: ToggleRow checkbox + buttons
     f.dontShow = T.ToggleRow(f, "", nil, false, function(val)
         if BM.db then BM.db.hideCompanionPrompt = val end
     end)
-    f.dontShow:SetSize(272, 26)
+    f.dontShow:SetSize(310, 28)
     f.dontShow:SetPoint("BOTTOMLEFT", 18, 14)
     if f.dontShow.title then
         T.Font(f.dontShow.title, 10, T.C.muted)
     end
 
-    f.reloadBtn = T.Button(f, "Reload UI & Connect", 172, 28, "emerald", function()
+    f.reloadBtn = T.Button(f, "Reload UI & Connect", 192, 32, "emerald", function()
         if C_UI and C_UI.Reload then
             C_UI.Reload()
         elseif ReloadUI then
             ReloadUI()
         end
     end)
-    f.reloadBtn:SetPoint("BOTTOMRIGHT", -202, 14)
+    f.reloadBtn:SetPoint("BOTTOMRIGHT", -222, 14)
 
-    f.skipBtn = T.Button(f, "Continue Addon-Only", 176, 28, "ghost", function()
+    f.skipBtn = T.Button(f, "Continue Addon-Only", 196, 32, "ghost", function()
         FinishAndProceed(f)
     end)
     f.skipBtn:SetPoint("BOTTOMRIGHT", -18, 14)

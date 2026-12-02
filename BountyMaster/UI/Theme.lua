@@ -309,11 +309,11 @@ end
 
 function Theme.ToggleRow(parent, label, desc, checked, onToggle)
     local row = CreateFrame("Button", nil, parent)
-    row:SetHeight(desc and 40 or 26)
+    row:SetHeight(desc and 46 or 30)
 
     row.box = CreateFrame("Frame", nil, row)
-    row.box:SetSize(18, 18)
-    row.box:SetPoint("LEFT", 0, desc and 6 or 0)
+    row.box:SetSize(20, 20)
+    row.box:SetPoint("LEFT", 0, desc and 7 or 0)
     Theme.Box(row.box, Theme.C.inset, Theme.C.goldDim)
 
     row.fill = row.box:CreateTexture(nil, "ARTWORK")
@@ -332,7 +332,7 @@ function Theme.ToggleRow(parent, label, desc, checked, onToggle)
     if desc then
         row.desc = row:CreateFontString(nil, "OVERLAY")
         Theme.Font(row.desc, 9, Theme.C.muted)
-        row.desc:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
+        row.desc:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
         row.desc:SetPoint("RIGHT", row, "RIGHT", -6, 0)
         row.desc:SetJustifyH("LEFT")
         row.desc:SetWordWrap(false)

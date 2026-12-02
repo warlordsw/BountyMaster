@@ -54,20 +54,20 @@ local function BuildPortraitUnit(parent, size)
 
     -- Name plate below portrait
     box.nameBg = CreateFrame("Frame", nil, box)
-    box.nameBg:SetSize(188, 38)
+    box.nameBg:SetSize(214, 46)
     box.nameBg:SetPoint("TOP", box, "BOTTOM", 0, -4)
     T.Box(box.nameBg, { 0.08, 0.06, 0.06, 0.92 }, T.C.goldDim, T.C.gold)
 
     box.nameText = box.nameBg:CreateFontString(nil, "OVERLAY")
     T.Font(box.nameText, 13, T.C.ivory, "OUTLINE")
-    box.nameText:SetPoint("TOP", 0, -5)
-    box.nameText:SetWidth(176)
+    box.nameText:SetPoint("TOP", 0, -6)
+    box.nameText:SetWidth(200)
     box.nameText:SetWordWrap(false)
 
     box.subText = box.nameBg:CreateFontString(nil, "OVERLAY")
     T.Font(box.subText, 10, T.C.muted)
-    box.subText:SetPoint("BOTTOM", 0, 5)
-    box.subText:SetWidth(176)
+    box.subText:SetPoint("BOTTOM", 0, 6)
+    box.subText:SetWidth(200)
     box.subText:SetWordWrap(false)
 
     function box:SetIdentity(name, classToken, level, roleLabel, roleBg, roleBorder, liveUnit)
@@ -171,7 +171,7 @@ local function EnsureStage()
 
     -- "SLAIN" stamped crimson seal across bottom of target frame
     f.slainStamp = CreateFrame("Frame", nil, f.target)
-    f.slainStamp:SetSize(96, 24)
+    f.slainStamp:SetSize(108, 28)
     f.slainStamp:SetPoint("BOTTOM", f.target, "BOTTOM", 0, 4)
     f.slainStamp:SetFrameLevel(f.target:GetFrameLevel() + 12)
     T.Box(f.slainStamp, { 0.56, 0.08, 0.10, 0.96 }, T.C.goldBright)
@@ -183,12 +183,14 @@ local function EnsureStage()
 
     -- Bottom reward / payout encouragement strip
     f.footerBox = CreateFrame("Frame", nil, f)
-    f.footerBox:SetSize(486, 28)
-    f.footerBox:SetPoint("BOTTOM", f, "BOTTOM", 0, 4)
+    f.footerBox:SetSize(560, 34)
+    f.footerBox:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
     T.Box(f.footerBox, { 0.09, 0.07, 0.06, 0.94 }, T.C.gold)
     f.footerText = f.footerBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.footerText, 11, T.C.goldBright)
     f.footerText:SetPoint("CENTER", 0, 0)
+    f.footerText:SetWidth(540)
+    f.footerText:SetWordWrap(false)
 
     -- ==================== ANIMATION GROUPS ====================
     -- 1. Stage fade-in

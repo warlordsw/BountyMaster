@@ -13,11 +13,16 @@ local selectedDays = 5
 
 local function BuildPostModal()
     if modal then return modal end
+    local MW, MH = 564, 624
+    local pad = 18
+    local innerW = MW - pad * 2 -- 528
+
     local f = CreateFrame("Frame", "BountyMasterPostModal", UIParent)
-    f:SetSize(468, 480)
+    f:SetSize(MW, MH)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 15)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
+    f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
@@ -29,62 +34,70 @@ local function BuildPostModal()
 
     -- Header bar
     f.head = CreateFrame("Frame", nil, f)
-    f.head:SetHeight(48)
+    f.head:SetHeight(54)
     f.head:SetPoint("TOPLEFT", 1, -1)
     f.head:SetPoint("TOPRIGHT", -1, -1)
     T.SkinTexture(f.head, "header_plate", T.C.goldDim, T.C.goldBright)
 
     f.logo = f.head:CreateTexture(nil, "ARTWORK")
-    f.logo:SetSize(26, 26)
+    f.logo:SetSize(28, 28)
     f.logo:SetPoint("LEFT", 14, 0)
     f.logo:SetTexture(BM.MEDIA .. "emblem")
 
     f.title = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.goldBright)
-    f.title:SetPoint("LEFT", f.logo, "RIGHT", 10, 5)
+    f.title:SetPoint("LEFT", f.logo, "RIGHT", 10, 8)
+    f.title:SetWidth(452)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
     f.title:SetText(BM.L("POST_TITLE"))
 
     f.zoneSub = f.head:CreateFontString(nil, "OVERLAY")
     T.Font(f.zoneSub, 10, T.C.muted)
     f.zoneSub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
+    f.zoneSub:SetWidth(452)
+    f.zoneSub:SetJustifyH("LEFT")
+    f.zoneSub:SetWordWrap(false)
 
-    f.close = T.Button(f.head, "×", 26, 26, "ghost", function() f:Hide() end)
+    f.close = T.Button(f.head, "×", 28, 28, "ghost", function() f:Hide() end)
     f.close:SetPoint("RIGHT", -10, 0)
 
-    local pad = 18
-    local y = -60
+    local y = -66
 
     -- ==================== LARGE ORNATE VERIFIED TARGET CARD ====================
     f.preview = CreateFrame("Frame", nil, f)
-    f.preview:SetSize(432, 78)
+    f.preview:SetSize(innerW, 88)
     f.preview:SetPoint("TOPLEFT", pad, y)
     T.SkinTexture(f.preview, "card_parchment", T.C.gold, T.C.goldBright)
 
-    f.prevAvatar = T.ClassAvatar(f.preview, 58)
+    f.prevAvatar = T.ClassAvatar(f.preview, 62)
     f.prevAvatar:SetPoint("LEFT", 12, 0)
 
     f.prevName = f.preview:CreateFontString(nil, "OVERLAY")
     T.Font(f.prevName, 16, T.C.ivory, "OUTLINE")
-    f.prevName:SetPoint("TOPLEFT", f.prevAvatar, "TOPRIGHT", 12, -4)
-    f.prevName:SetWidth(238)
+    f.prevName:SetPoint("TOPLEFT", f.prevAvatar, "TOPRIGHT", 12, -2)
+    f.prevName:SetWidth(298)
     f.prevName:SetJustifyH("LEFT")
     f.prevName:SetWordWrap(false)
 
     f.prevInfo = f.preview:CreateFontString(nil, "OVERLAY")
     T.Font(f.prevInfo, 11, T.C.muted)
-    f.prevInfo:SetPoint("TOPLEFT", f.prevName, "BOTTOMLEFT", 0, -3)
-    f.prevInfo:SetWidth(238)
+    f.prevInfo:SetPoint("TOPLEFT", f.prevName, "BOTTOMLEFT", 0, -4)
+    f.prevInfo:SetWidth(298)
     f.prevInfo:SetJustifyH("LEFT")
     f.prevInfo:SetWordWrap(false)
 
     f.prevGuid = f.preview:CreateFontString(nil, "OVERLAY")
     T.Font(f.prevGuid, 9, T.C.emerald)
     f.prevGuid:SetPoint("TOPLEFT", f.prevInfo, "BOTTOMLEFT", 0, -4)
+    f.prevGuid:SetWidth(316)
+    f.prevGuid:SetJustifyH("LEFT")
+    f.prevGuid:SetWordWrap(false)
 
     f.prevPill = T.Pill(f.preview, "NO TARGET", T.C.inset, T.C.muted, T.C.border)
     f.prevPill:SetPoint("TOPRIGHT", -12, -12)
 
-    f.useTargetBtn = T.Button(f.preview, "Read Target", 88, 22, "dark", function()
+    f.useTargetBtn = T.Button(f.preview, "Read Target", 108, 26, "dark", function()
         local info = BM.Tracker and BM.Tracker.ReadPlayerUnit("target")
         if info and info.guid and (BM.ALLOW_SAME_FACTION or info.side ~= "friendly") then
             BM.FillPostTarget(info)
@@ -146,25 +159,28 @@ local function BuildPostModal()
     end
 
     -- ==================== QUICK PICK: LAST KILLER + RECENT PLAYERS ====================
-    y = y - 88
-    f.killerBtn = T.Button(f, "", 432, 24, "crimson")
+    y = y - 98
+    f.killerBtn = T.Button(f, "", innerW, 26, "crimson")
     f.killerBtn:SetPoint("TOPLEFT", pad, y)
     f.killerBtn:Hide()
 
     f.recLbl = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.recLbl, 9, T.C.muted)
-    f.recLbl:SetPoint("TOPLEFT", pad, y - 30)
+    f.recLbl:SetPoint("TOPLEFT", pad, y - 32)
+    f.recLbl:SetWidth(innerW)
+    f.recLbl:SetJustifyH("LEFT")
+    f.recLbl:SetWordWrap(false)
     f.recLbl:SetText("RECENT VERIFIED PLAYERS NEARBY (CLICK TO SELECT)")
 
     f.recentHolder = CreateFrame("Frame", nil, f)
-    f.recentHolder:SetSize(432, 24)
-    f.recentHolder:SetPoint("TOPLEFT", pad, y - 45)
+    f.recentHolder:SetSize(innerW, 26)
+    f.recentHolder:SetPoint("TOPLEFT", pad, y - 50)
     f.recentBtns = {}
 
     -- ==================== BOUNTY REWARD (ENEMY) OR 2x REP INFO BOX (SAME FACTION) ====================
-    y = y - 80
+    y = y - 86
     f.goldSection = CreateFrame("Frame", nil, f)
-    f.goldSection:SetSize(432, 48)
+    f.goldSection:SetSize(innerW, 64)
     f.goldSection:SetPoint("TOPLEFT", pad, y)
 
     f.bLbl = f.goldSection:CreateFontString(nil, "OVERLAY")
@@ -176,14 +192,14 @@ local function BuildPostModal()
     T.Font(f.bagGoldLbl, 10, T.C.muted)
     f.bagGoldLbl:SetPoint("TOPRIGHT", 0, 0)
 
-    f.goldBox = T.Input(f.goldSection, 84, 28, 4, "0", true)
-    f.goldBox:SetPoint("TOPLEFT", 0, -16)
+    f.goldBox = T.Input(f.goldSection, 86, 30, 4, "0", true)
+    f.goldBox:SetPoint("TOPLEFT", 0, -22)
     local gTxt = f.goldSection:CreateFontString(nil, "OVERLAY")
     T.Font(gTxt, 12, T.C.goldBright)
     gTxt:SetPoint("LEFT", f.goldBox, "RIGHT", 6, 0)
     gTxt:SetText("g")
 
-    f.silverBox = T.Input(f.goldSection, 56, 28, 2, "0", true)
+    f.silverBox = T.Input(f.goldSection, 58, 30, 2, "0", true)
     f.silverBox:SetPoint("LEFT", gTxt, "RIGHT", 12, 0)
     local sTxt = f.goldSection:CreateFontString(nil, "OVERLAY")
     T.Font(sTxt, 12, T.C.muted)
@@ -191,22 +207,22 @@ local function BuildPostModal()
     sTxt:SetText("s")
 
     local presets = {
-        { "Honor", 0 }, { "1g", 1 }, { "5g", 5 }, { "10g", 10 }, { "25g", 25 },
+        { "Honor", 0, 62 }, { "1g", 1, 44 }, { "5g", 5, 44 }, { "10g", 10, 48 }, { "25g", 25, 48 },
     }
-    local px = 224
+    local px = 264
     for _, pr in ipairs(presets) do
-        local pb = T.Button(f.goldSection, pr[1], 38, 24, "dark", function()
+        local pb = T.Button(f.goldSection, pr[1], pr[3], 28, "dark", function()
             f.goldBox:SetText(pr[2] > 0 and tostring(pr[2]) or "")
             f.silverBox:SetText("")
         end)
-        pb:SetPoint("TOPLEFT", px, -18)
-        px = px + 41
+        pb:SetPoint("TOPLEFT", px, -23)
+        px = px + pr[3] + 4
     end
 
     -- Shown in place of gold controls whenever a SAME-FACTION player is selected
     f.friendlyInfoBox = CreateFrame("Frame", nil, f)
-    f.friendlyInfoBox:SetSize(432, 54)
-    f.friendlyInfoBox:SetPoint("TOPLEFT", pad, y + 2)
+    f.friendlyInfoBox:SetSize(innerW, 84)
+    f.friendlyInfoBox:SetPoint("TOPLEFT", pad, y)
     T.Box(f.friendlyInfoBox, T.C.violetSoft, T.C.violet, T.C.goldBright)
 
     f.fiBar = f.friendlyInfoBox:CreateTexture(nil, "ARTWORK")
@@ -217,42 +233,46 @@ local function BuildPostModal()
 
     f.fiTitle = f.friendlyInfoBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.fiTitle, 10, T.C.goldBright)
-    f.fiTitle:SetPoint("TOPLEFT", 12, -6)
+    f.fiTitle:SetPoint("TOPLEFT", 12, -8)
+    f.fiTitle:SetWidth(innerW - 22)
+    f.fiTitle:SetJustifyH("LEFT")
+    f.fiTitle:SetWordWrap(false)
     f.fiTitle:SetText("SAME-FACTION MARK — NO GOLD REWARD (2x REPUTATION: +20 REP)")
 
     f.fiBody = f.friendlyInfoBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.fiBody, 9, T.C.ivory)
-    f.fiBody:SetPoint("TOPLEFT", f.fiTitle, "BOTTOMLEFT", 0, -3)
-    f.fiBody:SetWidth(410)
+    f.fiBody:SetPoint("TOPLEFT", f.fiTitle, "BOTTOMLEFT", 0, -4)
+    f.fiBody:SetWidth(innerW - 22)
     f.fiBody:SetJustifyH("LEFT")
+    f.fiBody:SetSpacing(2)
     f.fiBody:SetText("Gold cannot be placed on same-faction players. Marks them globally with a violet nameplate badge, tooltip warning, party/raid join alert, and +20 Rep (2x) if slain in FFA PvP!")
     f.friendlyInfoBox:Hide()
 
     -- ==================== REASON / NOTE ====================
-    y = y - 58
+    y = y - 94
     f.nLbl = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.nLbl, 10, T.C.gold)
     f.nLbl:SetPoint("TOPLEFT", pad, y)
     f.nLbl:SetText(BM.L("POST_NOTE_HDR"))
 
-    y = y - 16
-    f.noteBox = T.Input(f, 432, 28, 80, "e.g. Ganked me on the road / Camping flight master / Toxic player")
+    y = y - 20
+    f.noteBox = T.Input(f, innerW, 30, 80, "e.g. Ganked me on the road / Camping flight master / Toxic player")
     f.noteBox:SetPoint("TOPLEFT", pad, y)
 
     -- ==================== #BOUNTYMASTER CHANNEL TOGGLE ====================
-    y = y - 38
+    y = y - 42
     f.broadcastToggle = T.ToggleRow(f,
         "Announce in #BountyMaster channel",
         "Posts ONLY inside the dedicated #BountyMaster channel (never General /1 or Trade /2)",
         true, nil
     )
     f.broadcastToggle:SetPoint("TOPLEFT", pad, y)
-    f.broadcastToggle:SetWidth(432)
+    f.broadcastToggle:SetWidth(innerW)
 
     -- ==================== PROMINENT PAYMENT RULE & 2-STRIKE BAN WARNING ====================
-    y = y - 46
+    y = y - 52
     f.warnBox = CreateFrame("Frame", nil, f)
-    f.warnBox:SetSize(432, 56)
+    f.warnBox:SetSize(innerW, 84)
     f.warnBox:SetPoint("TOPLEFT", pad, y)
     T.Box(f.warnBox, { 0.24, 0.10, 0.08, 0.92 }, T.C.gold, T.C.crimson)
 
@@ -264,27 +284,31 @@ local function BuildPostModal()
 
     f.warnTitle = f.warnBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.warnTitle, 10, T.C.goldBright)
-    f.warnTitle:SetPoint("TOPLEFT", 12, -7)
+    f.warnTitle:SetPoint("TOPLEFT", 12, -8)
+    f.warnTitle:SetWidth(innerW - 22)
+    f.warnTitle:SetJustifyH("LEFT")
+    f.warnTitle:SetWordWrap(false)
 
     f.warnBody = f.warnBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.warnBody, 9, T.C.ivory)
-    f.warnBody:SetPoint("TOPLEFT", f.warnTitle, "BOTTOMLEFT", 0, -3)
-    f.warnBody:SetWidth(410)
+    f.warnBody:SetPoint("TOPLEFT", f.warnTitle, "BOTTOMLEFT", 0, -4)
+    f.warnBody:SetWidth(innerW - 22)
     f.warnBody:SetJustifyH("LEFT")
+    f.warnBody:SetSpacing(2)
 
-    -- Status line
-    y = y - 62
+    -- Status line (strictly above footer buttons)
     f.status = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.status, 10, T.C.muted)
-    f.status:SetPoint("TOPLEFT", pad, y)
-    f.status:SetWidth(432)
+    f.status:SetPoint("BOTTOMLEFT", pad, 54)
+    f.status:SetWidth(innerW)
     f.status:SetJustifyH("LEFT")
+    f.status:SetWordWrap(false)
 
     -- Footer buttons
-    f.cancelBtn = T.Button(f, "Cancel", 96, 30, "ghost", function() f:Hide() end)
+    f.cancelBtn = T.Button(f, "Cancel", 108, 32, "ghost", function() f:Hide() end)
     f.cancelBtn:SetPoint("BOTTOMLEFT", pad, 14)
 
-    f.submitBtn = T.Button(f, "POST BOUNTY", 176, 30, "gold", function()
+    f.submitBtn = T.Button(f, "POST BOUNTY", 198, 32, "gold", function()
         if not (selectedTarget and selectedTarget.name and selectedTarget.guid) then
             f.status:SetText("|cFFE5484DSelect a real player first (target them in-game, pick Last Killer, or click a nearby player).|r")
             return
@@ -408,18 +432,23 @@ local function RefreshQuickPicks(f)
         return
     end
     f.recLbl:SetText("RECENT VERIFIED ENEMIES NEARBY (CLICK TO SELECT)")
+    local maxHolderW = (f.recentHolder and f.recentHolder:GetWidth()) or 528
     local x = 0
     for i, info in ipairs(valid) do
         local btn = f.recentBtns[i]
         if not btn then
-            btn = T.Button(f.recentHolder, "", 96, 22, "ghost")
+            btn = T.Button(f.recentHolder, "", 96, 24, "ghost")
+            btn.label:SetJustifyH("CENTER")
+            btn.label:SetWordWrap(false)
             f.recentBtns[i] = btn
         end
         local prefix = (info.side == "friendly") and "|cFFD088FF•|r " or "|cFFE5484D•|r "
         btn:SetLabel(prefix .. BM.ShortDisplay(info.name))
         btn.label:SetTextColor(BM.ClassColorRGB(info.class))
-        local w = math.max(72, math.min(118, (btn.label:GetStringWidth() or 40) + 18))
-        btn:SetSize(w, 22)
+        local w = math.max(82, math.min(168, math.ceil((btn.label:GetStringWidth() or 48) + 20)))
+        if x + w > maxHolderW then break end
+        btn.label:SetWidth(w - 10)
+        btn:SetSize(w, 24)
         btn:ClearAllPoints()
         btn:SetPoint("LEFT", f.recentHolder, "LEFT", x, 0)
         btn:SetScript("OnClick", function()
@@ -428,7 +457,6 @@ local function RefreshQuickPicks(f)
         end)
         btn:Show()
         x = x + w + 6
-        if x > 400 then break end
     end
 end
 
@@ -489,10 +517,11 @@ function BM.OpenPotModal(contract)
     if not contract then return end
     if not potModal then
         local f = CreateFrame("Frame", "BountyMasterPotModal", UIParent)
-        f:SetSize(344, 224)
+        f:SetSize(436, 268)
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
         f:SetFrameStrata("DIALOG")
         f:SetMovable(true)
+        f:SetClampedToScreen(true)
         f:EnableMouse(true)
         f:RegisterForDrag("LeftButton")
         f:SetScript("OnDragStart", f.StartMoving)
@@ -504,21 +533,24 @@ function BM.OpenPotModal(contract)
         f.title = f:CreateFontString(nil, "OVERLAY")
         T.Font(f.title, 13, T.C.goldBright)
         f.title:SetPoint("TOPLEFT", 16, -16)
+        f.title:SetWidth(404)
+        f.title:SetJustifyH("LEFT")
+        f.title:SetWordWrap(false)
 
         f.desc = f:CreateFontString(nil, "OVERLAY")
         T.Font(f.desc, 11, T.C.muted)
-        f.desc:SetPoint("TOPLEFT", 16, -38)
-        f.desc:SetWidth(312)
+        f.desc:SetPoint("TOPLEFT", 16, -42)
+        f.desc:SetWidth(404)
         f.desc:SetJustifyH("LEFT")
 
-        f.gold = T.Input(f, 90, 28, 4, "5", true)
-        f.gold:SetPoint("TOPLEFT", 16, -84)
+        f.gold = T.Input(f, 94, 30, 4, "5", true)
+        f.gold:SetPoint("TOPLEFT", 16, -104)
         local gL = f:CreateFontString(nil, "OVERLAY")
         T.Font(gL, 12, T.C.goldBright)
         gL:SetPoint("LEFT", f.gold, "RIGHT", 6, 0)
         gL:SetText("g")
 
-        f.silver = T.Input(f, 60, 28, 2, "0", true)
+        f.silver = T.Input(f, 64, 30, 2, "0", true)
         f.silver:SetPoint("LEFT", gL, "RIGHT", 12, 0)
         local sL = f:CreateFontString(nil, "OVERLAY")
         T.Font(sL, 12, T.C.muted)
@@ -526,13 +558,13 @@ function BM.OpenPotModal(contract)
         sL:SetText("s")
 
         f.broadcast = T.ToggleRow(f, "Announce boost in #BountyMaster channel", nil, true, nil)
-        f.broadcast:SetPoint("TOPLEFT", 16, -124)
-        f.broadcast:SetWidth(312)
+        f.broadcast:SetPoint("TOPLEFT", 16, -150)
+        f.broadcast:SetWidth(404)
 
-        f.cancel = T.Button(f, "Cancel", 84, 28, "ghost", function() f:Hide() end)
+        f.cancel = T.Button(f, "Cancel", 100, 32, "ghost", function() f:Hide() end)
         f.cancel:SetPoint("BOTTOMLEFT", 16, 16)
 
-        f.save = T.Button(f, "ADD TO POT", 126, 28, "gold", function()
+        f.save = T.Button(f, "ADD TO POT", 148, 32, "gold", function()
             local c = f._contract
             if not c then return end
             local copper = (tonumber(f.gold:GetText()) or 0) * 10000 + (tonumber(f.silver:GetText()) or 0) * 100

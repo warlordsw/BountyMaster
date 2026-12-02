@@ -84,7 +84,7 @@ local function AcquireCard(parent, idx)
 
     c.expandLbl = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.expandLbl, 9, T.C.goldBright)
-    c.expandLbl:SetPoint("TOPRIGHT", -168, -16)
+    c.expandLbl:SetPoint("TOPRIGHT", -178, -15)
 
     c.sidePill = T.Pill(c, "ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
     c.sidePill:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
@@ -163,17 +163,17 @@ local function AcquireCard(parent, idx)
 
     c.dDiv = c.drawer:CreateTexture(nil, "ARTWORK")
     c.dDiv:SetHeight(1)
-    c.dDiv:SetPoint("TOPLEFT", 12, -62)
-    c.dDiv:SetPoint("TOPRIGHT", -12, -62)
+    c.dDiv:SetPoint("TOPLEFT", 12, -74)
+    c.dDiv:SetPoint("TOPRIGHT", -12, -74)
     c.dDiv:SetColorTexture(0.32, 0.27, 0.16, 0.75)
 
     c.dHuntersHdr = c.drawer:CreateFontString(nil, "OVERLAY")
     T.Font(c.dHuntersHdr, 9, T.C.goldBright)
-    c.dHuntersHdr:SetPoint("TOPLEFT", 12, -70)
+    c.dHuntersHdr:SetPoint("TOPLEFT", 12, -82)
 
     c.dNoHunters = c.drawer:CreateFontString(nil, "OVERLAY")
     T.Font(c.dNoHunters, 10, T.C.muted)
-    c.dNoHunters:SetPoint("TOPLEFT", 12, -88)
+    c.dNoHunters:SetPoint("TOPLEFT", 12, -104)
     c.dNoHunters:SetPoint("RIGHT", -12, 0)
     c.dNoHunters:SetJustifyH("LEFT")
 
@@ -181,14 +181,14 @@ local function AcquireCard(parent, idx)
     c.dHunterRows = {}
     for idx = 1, 10 do
         local row = CreateFrame("Frame", nil, c.drawer)
-        row:SetSize(268, 18)
+        row:SetSize(292, 20)
         local col = (idx - 1) % 2
         local rIdx = math.floor((idx - 1) / 2)
-        row:SetPoint("TOPLEFT", 12 + col * 276, -88 - rIdx * 20)
+        row:SetPoint("TOPLEFT", 12 + col * 300, -104 - rIdx * 22)
         row.left = row:CreateFontString(nil, "OVERLAY")
         T.Font(row.left, 10, T.C.ivory)
         row.left:SetPoint("LEFT", 0, 0)
-        row.left:SetWidth(182)
+        row.left:SetWidth(196)
         row.left:SetJustifyH("LEFT")
         row.left:SetWordWrap(false)
 
@@ -838,7 +838,7 @@ local function PopulateCard(card, data)
         end
 
         local gridRows = math.max(1, math.ceil(shownRows / 2))
-        local drawerH = 98 + gridRows * 20
+        local drawerH = 116 + gridRows * 22
 
         card.drawer:SetHeight(drawerH)
         card.drawer:Show()
@@ -886,7 +886,7 @@ local function AcquireLeaderRow(parent, idx)
     r.stats:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -5)
 
     r.repPlate = CreateFrame("Frame", nil, r)
-    r.repPlate:SetSize(116, 44)
+    r.repPlate:SetSize(134, 50)
     r.repPlate:SetPoint("RIGHT", -12, 0)
     T.Box(r.repPlate, T.C.rail, T.C.goldDim, T.C.gold)
 
@@ -1263,7 +1263,7 @@ local function BuildSettingsPane(parent)
         y = y - 39
     end
 
-    p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 142, 26, "dark", function()
+    p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 150, 30, "dark", function()
         local zone = BM.CurrentZone()
         BM.Alerts.Push({
             kind = "near",
@@ -1276,16 +1276,16 @@ local function BuildSettingsPane(parent)
             duration = 6,
         })
     end)
-    p.testBtn:SetPoint("BOTTOMLEFT", 16, 12)
+    p.testBtn:SetPoint("BOTTOMLEFT", 16, 14)
 
-    p.testFxBtn = T.Button(p, BM.L("BTN_TEST_FX"), 156, 26, "gold", function()
+    p.testFxBtn = T.Button(p, BM.L("BTN_TEST_FX"), 168, 30, "gold", function()
         if BM.KillFX then BM.KillFX.PlayDemo() end
     end)
-    p.testWantedBtn = T.Button(p, BM.L("BTN_TEST_WANTED"), 148, 26, "crimson", function()
+    p.testWantedBtn = T.Button(p, BM.L("BTN_TEST_WANTED"), 164, 30, "crimson", function()
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
     end)
     if BM.ALLOW_SAME_FACTION then
-        local testGrpBtn = T.Button(p, "Test Same-Faction", 132, 26, "violet", function()
+        local testGrpBtn = T.Button(p, "Test Same-Faction", 148, 30, "violet", function()
             BM.Alerts.Push({
                 kind = "group",
                 kicker = "BOUNTY TARGET IN YOUR GROUP!",
@@ -1648,12 +1648,12 @@ local function BuildBoard()
 
     -- Empty state panel
     f.empty = CreateFrame("Frame", nil, f.main)
-    f.empty:SetSize(400, 196)
+    f.empty:SetSize(468, 224)
     f.empty:SetPoint("CENTER", f.main, "CENTER", 0, -12)
     T.SkinTexture(f.empty, "card_parchment", T.C.goldDim, T.C.gold)
 
     f.emptyIcon = f.empty:CreateTexture(nil, "ARTWORK")
-    f.emptyIcon:SetSize(44, 44)
+    f.emptyIcon:SetSize(46, 46)
     f.emptyIcon:SetPoint("TOP", 0, -18)
     f.emptyIcon:SetTexture(BM.MEDIA .. "emblem")
 
@@ -1663,16 +1663,16 @@ local function BuildBoard()
 
     f.emptyDesc = f.empty:CreateFontString(nil, "OVERLAY")
     T.Font(f.emptyDesc, 11, T.C.muted)
-    f.emptyDesc:SetPoint("TOP", f.emptyTitle, "BOTTOM", 0, -6)
-    f.emptyDesc:SetWidth(350)
+    f.emptyDesc:SetPoint("TOP", f.emptyTitle, "BOTTOM", 0, -8)
+    f.emptyDesc:SetWidth(420)
     f.emptyDesc:SetJustifyH("CENTER")
 
-    f.emptyPost = T.Button(f.empty, "+ Post First Bounty", 146, 28, "gold", function()
+    f.emptyPost = T.Button(f.empty, "+ Post First Bounty", 174, 32, "gold", function()
         BM.OpenPostModal()
     end)
     f.emptyPost:SetPoint("BOTTOMLEFT", 48, 16)
 
-    f.emptyDemo = T.Button(f.empty, "Preview Demo", 124, 28, "dark", function()
+    f.emptyDemo = T.Button(f.empty, "Preview Demo", 150, 32, "dark", function()
         BM.ToggleDemoMode(true)
         BM.RefreshBoard()
     end)
