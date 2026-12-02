@@ -12,11 +12,15 @@ local OWED_LOCK = 3 * BM.DAY   -- 3 days unpaid -> locks new bounties across the
 BM.MAX_OPEN_PER_POSTER = MAX_OPEN_PER_POSTER
 BM.MAX_REWARD = MAX_REWARD
 BM.OWED_LOCK = OWED_LOCK
+BM.MAX_HUNTERS = 10            -- First 10 hunters can accept a bounty job simultaneously
+BM.JOB_DURATION = 3600         -- 1 hour to complete once taken (else FAILED for that hunter)
+BM.JOB_RETRY_CD = 900          -- 15-minute cooldown before a timed-out hunter can re-take the same job
 
 local DB_DEFAULTS = {
     version = 1,
     lang = "en",                  -- UI language: "en" (default) | "tr"
     channelName = "BountyMaster", -- Dedicated global channel (/join BountyMaster)
+    autoOpenOnDeath = true,       -- Automatically open Post Bounty pre-filled with your killer on PvP death
     autoJoinChannel = true,       -- Automatically join #BountyMaster after login (never steals /1 or /2)
     createChatTab = true,         -- Create a dedicated "BountyMaster" tab in the bottom-left chat box
     channelAnnounce = true,       -- Post clean announcements ONLY in #BountyMaster channel (never /1 or /2)
@@ -144,8 +148,162 @@ function BM.InitStore()
     end
     BM.IngestCompanionData()
     BM.ExpireContracts()
+    BM.AuditHunterJobs()
     BM.AuditStrikes()
     BM.UpdateMyLeaderboardRow()
+end
+
+-- ---------------------------------------------------------------------------
+-- Take Job / Hunter Slots (Max 10 Active Hunters • 1h Limit • 15m Retry CD)
+-- ---------------------------------------------------------------------------
+local function HunterKey(name)
+    local p = BM.PlainName(name)
+    return (p and p ~= "") and p:lower() or nil
+end
+
+function BM.GetMyJob(c, who)
+    if not (c and type(c.hunters) == "table") then return nil end
+    local k = HunterKey(who or BM.Me())
+    return k and c.hunters[k] or nil
+end
+
+function BM.ActiveHunters(c, now)
+    now = now or time()
+    local list = {}
+    if not (c and type(c.hunters) == "table") then return list, 0 end
+    for _, h in pairs(c.hunters) do
+        if type(h) == "table" and h.state == "active" and (h.expiresAt or 0) > now then
+            list[#list + 1] = h
+        end
+    end
+    table.sort(list, function(a, b) return (a.takenAt or 0) < (b.takenAt or 0) end)
+    return list, #list
+end
+
+function BM.HasActiveJob(c, who, now)
+    now = now or time()
+    if not (c and c.state == "o") then return false end
+    local h = BM.GetMyJob(c, who)
+    return h ~= nil and h.state == "active" and (h.expiresAt or 0) > now
+end
+
+function BM.JobRetryLeft(c, who, now)
+    now = now or time()
+    local h = BM.GetMyJob(c, who)
+    if not (h and h.state == "failed_timeout" and h.failedAt) then return 0 end
+    return math.max(0, (h.failedAt + BM.JOB_RETRY_CD) - now)
+end
+
+function BM.AuditHunterJobs(now)
+    now = now or time()
+    local changed = false
+    local me = BM.Me()
+    for _, c in pairs(BM.ActiveMap()) do
+        if c.state == "o" and type(c.hunters) == "table" then
+            for _, h in pairs(c.hunters) do
+                if type(h) == "table" and h.state == "active" and (h.expiresAt or 0) <= now then
+                    h.state = "failed_timeout"
+                    h.failReason = "timeout"
+                    h.failedAt = h.expiresAt or now
+                    changed = true
+                    if me and BM.SamePlayer(h.name, me) then
+                        BM.Fire("JOB_FAILED", c, "timeout", nil)
+                    end
+                end
+            end
+        end
+    end
+    if changed then Touch() end
+end
+
+function BM.TakeJob(c)
+    local me = BM.Me()
+    if not (c and me) then return false, "Character not ready." end
+    if c.state ~= "o" then return false, "This bounty is no longer active." end
+    if BM.SamePlayer(c.poster, me) then return false, "You cannot take your own bounty." end
+    if BM.SamePlayer(c.target, me) then return false, "You cannot take a bounty on yourself." end
+    if not BM.demoMode and BM.IsBanned(me) then return false, "You are permanently banned from Bounty Master." end
+
+    local now = time()
+    BM.AuditHunterJobs(now)
+
+    c.hunters = c.hunters or {}
+    local hk = HunterKey(me)
+    local existing = hk and c.hunters[hk]
+    if existing and existing.state == "active" and (existing.expiresAt or 0) > now then
+        return false, "You have already accepted this bounty job."
+    end
+    if existing and existing.state == "failed_timeout" then
+        local cd = BM.JobRetryLeft(c, me, now)
+        if cd > 0 then
+            return false, BM.L("ERR_JOB_CD", math.ceil(cd / 60))
+        end
+    end
+
+    local _, activeCount = BM.ActiveHunters(c, now)
+    if activeCount >= BM.MAX_HUNTERS then
+        return false, BM.L("ERR_JOB_FULL")
+    end
+
+    local _, myCls = UnitClass and UnitClass("player")
+    local myLvl = UnitLevel and UnitLevel("player") or 0
+    local entry = {
+        name = me,
+        class = BM.ValidClass(myCls),
+        level = BM.ValidLevel(myLvl),
+        takenAt = now,
+        expiresAt = now + BM.JOB_DURATION,
+        state = "active",
+    }
+    c.hunters[hk] = entry
+    c.updated = now
+    Touch()
+
+    if not BM.demoMode then
+        BM.QueueCompanionOut("TAKE_JOB", {
+            key = c.key,
+            hunter = me,
+            class = entry.class or "",
+            level = entry.level or 0,
+            takenAt = now,
+            expiresAt = entry.expiresAt,
+        })
+        if BM.Sync and BM.Sync.BroadcastTakeJob then
+            BM.Sync.BroadcastTakeJob(c, entry)
+        end
+    end
+    BM.Fire("JOB_TAKEN", c, entry)
+    return true
+end
+
+function BM.ApplyRemoteTakeJob(key, hunter, cls, lvl, takenAt)
+    if BM.demoMode or not (BM.db and key and hunter) then return false end
+    local c = BM.db.contracts[key]
+    if not (c and c.state == "o") then return false end
+    local plain = BM.PlainName(hunter)
+    local hk = HunterKey(plain)
+    if not hk or BM.SamePlayer(plain, c.poster) or BM.SamePlayer(plain, c.target) then return false end
+    local now = time()
+    BM.AuditHunterJobs(now)
+    c.hunters = c.hunters or {}
+    local ex = c.hunters[hk]
+    takenAt = tonumber(takenAt) or now
+    local expiresAt = takenAt + BM.JOB_DURATION
+    if expiresAt <= now then return false end
+    if ex and ex.state == "active" and (ex.takenAt or 0) >= takenAt then return false end
+    local _, activeCount = BM.ActiveHunters(c, now)
+    if not (ex and ex.state == "active") and activeCount >= BM.MAX_HUNTERS then return false end
+    c.hunters[hk] = {
+        name = BM.Sanitize(plain, 40),
+        class = BM.ValidClass(cls),
+        level = BM.ValidLevel(lvl),
+        takenAt = takenAt,
+        expiresAt = expiresAt,
+        state = "active",
+    }
+    c.updated = now
+    Touch()
+    return true
 end
 
 -- ---------------------------------------------------------------------------
@@ -351,9 +509,11 @@ function BM.GetContracts(filter)
             local backed = c.pot and me and c.pot[me] and c.pot[me] > 0
             local claimedByMe = c.doneBy and me and BM.SamePlayer(c.doneBy, me)
             local postedByMe = c.poster and me and BM.SamePlayer(c.poster, me)
-            pass = (postedByMe or backed or claimedByMe) and (c.state == "o" or c.state == "d" or c.state == "p")
+            local myJob = me and BM.GetMyJob(c, me)
+            pass = (postedByMe or backed or claimedByMe or myJob ~= nil) and (c.state == "o" or c.state == "d" or c.state == "p")
         elseif filter.tab == "history" then
-            pass = (c.state ~= "o")
+            local myJob = me and BM.GetMyJob(c, me)
+            pass = (c.state ~= "o") or (myJob ~= nil and (myJob.state == "failed_timeout" or myJob.state == "failed_claimed"))
         end
 
         if pass and not BM.ALLOW_SAME_FACTION and BM.ValidSide(c.side) == "friendly" then
@@ -495,6 +655,17 @@ function BM.UpsertRemote(data, fromSync)
                 existing.closedAt = data.closedAt or now
             end
         end
+        if type(data.hunters) == "table" then
+            existing.hunters = existing.hunters or {}
+            for hk, h in pairs(data.hunters) do
+                if type(h) == "table" and h.name then
+                    local curH = existing.hunters[hk]
+                    if not curH or (tonumber(h.takenAt) or 0) > (tonumber(curH.takenAt) or 0) then
+                        existing.hunters[hk] = h
+                    end
+                end
+            end
+        end
         existing.updated = now
         Touch()
         return existing, false
@@ -534,6 +705,7 @@ function BM.UpsertRemote(data, fromSync)
         doneBy = data.doneBy and BM.Sanitize(data.doneBy, 40) or nil,
         doneAt = data.doneAt,
         pot = {},
+        hunters = (type(data.hunters) == "table") and CopyTable(data.hunters) or {},
         updated = now,
     }
     map[key] = c
@@ -746,6 +918,27 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
     c.killVerified = (isLocalKill or guidMatched) and true or false
     c.closedAt = now
     c.updated = now
+
+    -- Update hunter jobs: winner = "won", every other active hunter = "failed_claimed" (with winner name!)
+    local me = BM.Me()
+    local iFailedBecauseClaimed = false
+    if type(c.hunters) == "table" then
+        for _, h in pairs(c.hunters) do
+            if type(h) == "table" then
+                if BM.SamePlayer(h.name, c.doneBy) then
+                    h.state = "won"
+                elseif h.state == "active" then
+                    h.state = "failed_claimed"
+                    h.failReason = "claimed"
+                    h.failBy = c.doneBy
+                    h.failedAt = now
+                    if me and BM.SamePlayer(h.name, me) then
+                        iFailedBecauseClaimed = true
+                    end
+                end
+            end
+        end
+    end
     local pot = BM.TotalPot(c)
     if isLocalKill and not BM.demoMode then
         if not BM.SamePlayer(c.poster, hunter) and c.killVerified then
@@ -783,6 +976,9 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
     end
     Touch()
     BM.Fire("CONTRACT_FULFILLED", c, isLocalKill)
+    if iFailedBecauseClaimed then
+        BM.Fire("JOB_FAILED", c, "claimed", c.doneBy)
+    end
     return true
 end
 
@@ -1308,39 +1504,75 @@ function BM.ToggleDemoMode(force)
             {
                 key = "Kaelen#1", id = 1, poster = "Kaelen Voss", target = "Vexblade", side = "enemy",
                 class = "ROGUE", race = "Undead", level = 60, reward = 25 * 10000,
-                note = "Camping flight master and ambushing solo players on the road.",
+                note = "Camping flight master! Click Take Job (3/10 slots) -> 1h hunt timer starts.",
                 zone = zone, mapID = mapID, created = now - 420, expires = now + 5 * BM.DAY,
                 state = "o", pot = { ["Tharok Iron"] = 10 * 10000, ["Lyra Dawn"] = 5 * 10000 },
+                hunters = {
+                    ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 720,  expiresAt = now + 2880, state = "active" },
+                    ["tharok iron"] = { name = "Tharok Iron", class = "WARRIOR", level = 60, takenAt = now - 480,  expiresAt = now + 3120, state = "active" },
+                    ["mira storm"]  = { name = "Mira Storm",  class = "MAGE",    level = 60, takenAt = now - 180,  expiresAt = now + 3420, state = "active" },
+                },
                 seen = { by = "Lyra Dawn", zone = zone, sub = "Main Road", m = mapID, x = math.min(920, bx + 45), y = math.max(80, by - 35), t = now - 95 },
             },
             {
                 key = "Mira#2", id = 2, poster = "Mira Storm", target = "Grommashor", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 0,
-                note = "Camping low-level quest hub — Honor Bounty (2x Reputation reward!).",
+                note = "FULL (10/10 hunters active) — visible on board, locked until a slot frees up!",
                 zone = zone, mapID = mapID, created = now - 1600, expires = now + 4 * BM.DAY,
                 state = "o", pot = {},
+                hunters = {
+                    ["hunter 1"]  = { name = "Aeloria",     class = "HUNTER",  level = 60, takenAt = now - 1500, expiresAt = now + 2100, state = "active" },
+                    ["hunter 2"]  = { name = "Bromgar",     class = "WARRIOR", level = 60, takenAt = now - 1400, expiresAt = now + 2200, state = "active" },
+                    ["hunter 3"]  = { name = "Calyx",       class = "ROGUE",   level = 60, takenAt = now - 1300, expiresAt = now + 2300, state = "active" },
+                    ["hunter 4"]  = { name = "Drenna",      class = "MAGE",    level = 59, takenAt = now - 1200, expiresAt = now + 2400, state = "active" },
+                    ["hunter 5"]  = { name = "Eryndor",     class = "PALADIN", level = 60, takenAt = now - 1100, expiresAt = now + 2500, state = "active" },
+                    ["hunter 6"]  = { name = "Faelan",      class = "DRUID",   level = 60, takenAt = now - 1000, expiresAt = now + 2600, state = "active" },
+                    ["hunter 7"]  = { name = "Garrick",     class = "PRIEST",  level = 60, takenAt = now - 900,  expiresAt = now + 2700, state = "active" },
+                    ["hunter 8"]  = { name = "Haldor",      class = "WARLOCK", level = 60, takenAt = now - 800,  expiresAt = now + 2800, state = "active" },
+                    ["hunter 9"]  = { name = "Isolde",      class = "SHAMAN",  level = 60, takenAt = now - 700,  expiresAt = now + 2900, state = "active" },
+                    ["hunter 10"] = { name = "Jorik",       class = "ROGUE",   level = 60, takenAt = now - 600,  expiresAt = now + 3000, state = "active" },
+                },
                 seen = { by = "Mira Storm", zone = zone, sub = "Northern Ruins", m = mapID, x = math.max(80, bx - 55), y = math.min(920, by + 45), t = now - 240 },
             },
             {
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
                 class = "WARLOCK", race = "Gnome", level = 58, reward = 5 * 10000 + 50 * 100,
-                note = "Spotted heading south — bring me their head.",
+                note = "YOUR posted bounty — see all 3 hunters who accepted this job below!",
                 zone = "Felwood", mapID = 1448, created = now - 3600, expires = now + 5 * BM.DAY,
                 state = "o", pot = { ["Kaelen Voss"] = 2 * 10000 },
+                hunters = {
+                    ["kaelen voss"] = { name = "Kaelen Voss", class = "WARRIOR", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "active" },
+                    ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 660,  expiresAt = now + 2940, state = "active" },
+                    ["bram oak"]    = { name = "Bram Oak",    class = "DRUID",   level = 59, takenAt = now - 180,  expiresAt = now + 3420, state = "active" },
+                },
             },
             {
                 key = "Bram#4", id = 4, poster = "Bram Oak", target = "Frostwhisper", side = "enemy",
                 class = "MAGE", race = "Human", level = 60, reward = 20 * 10000,
-                note = "AoE ganking quest hubs across Stranglethorn Vale.",
+                note = "Example: Your 1h job timer expired 4m ago (15m retry CD). Bounty stays open for others!",
                 zone = "Stranglethorn Vale", mapID = 1434, created = now - 5400, expires = now + 4 * BM.DAY,
                 state = "o", pot = {},
+                hunters = {
+                    [HunterKey(me) or "you"] = {
+                        name = me, class = select(2, UnitClass("player")) or "WARRIOR", level = UnitLevel and UnitLevel("player") or 60,
+                        takenAt = now - 3840, expiresAt = now - 240, state = "failed_timeout", failReason = "timeout", failedAt = now - 240,
+                    },
+                    ["doran ash"] = { name = "Doran Ash", class = "HUNTER", level = 58, takenAt = now - 500, expiresAt = now + 3100, state = "active" },
+                },
             },
             {
                 key = "Doran#5", id = 5, poster = "Doran Ash", target = "Bloodfang", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 12 * 10000,
-                note = "Sniping low levels at the bridge.",
+                note = "Example FAILED job: Another hunter (Lyra Dawn) landed the killing blow first!",
                 zone = zone, mapID = mapID, created = now - 14000, expires = now + 2 * BM.DAY,
-                state = "d", doneBy = me, doneAt = now - 600, closedAt = now - 600, pot = {},
+                state = "d", doneBy = "Lyra Dawn", doneAt = now - 600, closedAt = now - 600, pot = {},
+                hunters = {
+                    ["lyra dawn"] = { name = "Lyra Dawn", class = "ROGUE", level = 60, takenAt = now - 1800, expiresAt = now + 1800, state = "won" },
+                    [HunterKey(me) or "you"] = {
+                        name = me, class = select(2, UnitClass("player")) or "WARRIOR", level = UnitLevel and UnitLevel("player") or 60,
+                        takenAt = now - 1500, expiresAt = now + 2100, state = "failed_claimed", failReason = "claimed", failBy = "Lyra Dawn", failedAt = now - 600,
+                    },
+                },
             },
             {
                 key = me .. "#6", id = 6, poster = me, target = "Skullbreaker", side = "enemy",
@@ -1349,6 +1581,9 @@ function BM.ToggleDemoMode(force)
                 zone = zone, mapID = mapID, created = now - 7200, expires = now + 4 * BM.DAY,
                 state = "d", doneBy = "Lyra Dawn", doneAt = now - 600, closedAt = now - 600,
                 killVerified = true, pot = {},
+                hunters = {
+                    ["lyra dawn"] = { name = "Lyra Dawn", class = "ROGUE", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "won" },
+                },
             },
         }
         for _, s in ipairs(samples) do demoContracts[s.key] = s end

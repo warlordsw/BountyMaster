@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     done_at INTEGER,
     paid_at INTEGER,
     proof_image TEXT,
+    hunters_json TEXT NOT NULL DEFAULT '{}',
     updated INTEGER NOT NULL
 );
 

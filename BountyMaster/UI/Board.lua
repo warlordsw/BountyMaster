@@ -52,10 +52,40 @@ local function AcquireCard(parent, idx)
     c:SetScript("OnEnter", function(self)
         self._bg:SetVertexColor(1.18, 1.13, 1.06, 1)
         T.SetBorderColor(self, T.C.gold, T.C.goldBright)
+        local d = self._data
+        if d and GameTooltip then
+            local hunters, hCount = BM.ActiveHunters(d)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(BM.ColorName(d.target, d.class) .. "  |cFF9A92A6(" .. (d.zone or "World") .. ")|r")
+            GameTooltip:AddLine(BM.L("TIP_HUNTERS_HDR", hCount), 0.95, 0.81, 0.45)
+            if hCount == 0 then
+                GameTooltip:AddLine(BM.L("TIP_HUNTERS_NONE"), 0.65, 0.62, 0.70)
+            else
+                local now = time()
+                for idx, h in ipairs(hunters) do
+                    local mins = math.max(1, math.ceil(((h.expiresAt or now) - now) / 60))
+                    GameTooltip:AddDoubleLine(
+                        ("%d. %s"):format(idx, BM.ColorName(h.name, h.class)),
+                        ("|cFF38B27A%dm left|r"):format(mins),
+                        1, 1, 1
+                    )
+                end
+            end
+            local myJob = BM.GetMyJob(d)
+            if myJob and myJob.state == "failed_claimed" then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine("|cFFE5484D" .. BM.L("PILL_FAILED_CLAIMED", BM.ShortDisplay(myJob.failBy or d.doneBy or "?")) .. "|r")
+            elseif myJob and myJob.state == "failed_timeout" then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine("|cFFE5484D" .. BM.L("PILL_FAILED_TIMEOUT") .. "|r")
+            end
+            GameTooltip:Show()
+        end
     end)
     c:SetScript("OnLeave", function(self)
         self._bg:SetVertexColor(1, 1, 1, 1)
         T.SetBorderColor(self, T.C.goldDim, T.C.gold)
+        if GameTooltip then GameTooltip:Hide() end
     end)
 
     c.avatar = T.ClassAvatar(c, 46)
@@ -73,8 +103,11 @@ local function AcquireCard(parent, idx)
     c.sidePill = T.Pill(c, "ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
     c.sidePill:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
 
+    c.hunterPill = T.Pill(c, "0/10", T.C.inset, T.C.goldBright, T.C.goldDim)
+    c.hunterPill:SetPoint("LEFT", c.sidePill, "RIGHT", 6, 0)
+
     c.zonePill = T.Pill(c, "", T.C.inset, T.C.ivory, T.C.border)
-    c.zonePill:SetPoint("LEFT", c.sidePill, "RIGHT", 6, 0)
+    c.zonePill:SetPoint("LEFT", c.hunterPill, "RIGHT", 6, 0)
 
     c.seenPill = T.Pill(c, "", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
     c.seenPill:SetPoint("LEFT", c.zonePill, "RIGHT", 6, 0)
@@ -124,6 +157,8 @@ local function AcquireCard(parent, idx)
 end
 
 local function PopulateCard(card, data)
+    card._data = data
+    local now = time()
     local curZone, curMap = BM.CurrentZone()
     local sameZone = BM.IsSameZone(data, curZone, curMap)
     local pot, backers = BM.TotalPot(data)
@@ -131,6 +166,10 @@ local function PopulateCard(card, data)
     local isMine = me and BM.SamePlayer(data.poster, me)
     local isHunter = me and data.doneBy and BM.SamePlayer(data.doneBy, me)
     local isFriendly = (data.side == "friendly")
+    local activeHunters, hunterCount = BM.ActiveHunters(data, now)
+    local myJob = me and BM.GetMyJob(data, me) or nil
+    local iHaveJob = me and BM.HasActiveJob(data, me, now) or false
+    local retryLeft = me and BM.JobRetryLeft(data, me, now) or 0
 
     -- Strip color by state & faction
     if data.state == "p" or data.state == "d" then
@@ -152,11 +191,25 @@ local function PopulateCard(card, data)
     local raceTxt = data.race and (data.race .. " ") or ""
     card.meta:SetText(raceTxt .. clsTxt)
 
-    -- Faction side pill
+    -- Faction side pill + Hunter slots (0/10 .. FULL 10/10)
     if isFriendly then
-        card.sidePill:SetPill("SAME FACTION", T.C.violetSoft, T.C.violet, T.C.violet)
+        card.sidePill:SetPill(BM.L("TAG_SAME_FACTION"), T.C.violetSoft, T.C.violet, T.C.violet)
     else
-        card.sidePill:SetPill("ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+        card.sidePill:SetPill(BM.L("TAG_ENEMY"), T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+    end
+
+    if data.state == "o" then
+        if hunterCount >= BM.MAX_HUNTERS then
+            card.hunterPill:SetPill(BM.L("PILL_FULL_10"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        elseif iHaveJob then
+            local remM = math.max(1, math.ceil(((myJob.expiresAt or now) - now) / 60))
+            card.hunterPill:SetPill(BM.L("BTN_ACTIVE_TIME", remM) .. (" (%d/10)"):format(hunterCount), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        else
+            card.hunterPill:SetPill(BM.L("PILL_HUNTERS", hunterCount), T.C.inset, T.C.goldBright, T.C.goldDim)
+        end
+        card.hunterPill:Show()
+    else
+        card.hunterPill:Hide()
     end
 
     -- Zone pill
@@ -168,8 +221,14 @@ local function PopulateCard(card, data)
         card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
     end
 
-    -- State or Sighting pill
-    if data.state == "d" then
+    -- State, Failure Reason, or Sighting pill
+    if myJob and myJob.state == "failed_claimed" then
+        card.seenPill:SetPill(BM.L("PILL_FAILED_CLAIMED", BM.ShortDisplay(myJob.failBy or data.doneBy or "?")), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        card.seenPill:Show()
+    elseif myJob and myJob.state == "failed_timeout" and data.state == "o" then
+        card.seenPill:SetPill(BM.L("PILL_FAILED_TIMEOUT"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        card.seenPill:Show()
+    elseif data.state == "d" then
         card.seenPill:SetPill("CLAIMED • " .. BM.ShortDisplay(data.doneBy), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
         card.seenPill:Show()
     elseif data.state == "p" then
@@ -216,7 +275,16 @@ local function PopulateCard(card, data)
         repStr = ("  •  |cFF38B27A[Paid: %d]|r"):format(rep.paid)
     end
     local timeStr = (data.state == "o") and BM.TimeLeft(data.expires) or BM.TimeAgo(data.closedAt or data.doneAt or data.created)
-    card.footer:SetText(("Posted by %s%s  •  %s%s"):format(BM.ShortDisplay(data.poster), repStr, timeStr, backerStr))
+    local hunterNamesStr = ""
+    if isMine and data.state == "o" and hunterCount > 0 then
+        local names = {}
+        for idx = 1, math.min(hunterCount, 3) do
+            names[#names + 1] = BM.ShortDisplay(activeHunters[idx].name)
+        end
+        local more = hunterCount > 3 and (" +" .. (hunterCount - 3)) or ""
+        hunterNamesStr = "  •  |cFF38B27A" .. BM.L("PILL_HUNTERS", hunterCount) .. ": " .. table.concat(names, ", ") .. more .. "|r"
+    end
+    card.footer:SetText(("Posted by %s%s  •  %s%s%s"):format(BM.ShortDisplay(data.poster), repStr, timeStr, backerStr, hunterNamesStr))
 
     if isFriendly then
         card.goldLbl:SetText("SAME-FACTION MARK")
@@ -233,39 +301,30 @@ local function PopulateCard(card, data)
     end
 
     card.btnPrimary:Show()
+    card.btnPrimary:Enable()
+    card.btnPrimary:SetAlpha(1)
+    card.btnPrimary._bg:SetColorTexture(card.btnPrimary._bgIdle[1], card.btnPrimary._bgIdle[2], card.btnPrimary._bgIdle[3], card.btnPrimary._bgIdle[4])
+    T.SetBorderColor(card.btnPrimary, card.btnPrimary._border)
     card.btnSecondary:Show()
 
     if data.state == "o" then
-        if BM.demoMode then
-            -- Demo Preview: 1-click "Simulate Kill" lets you watch the full fulfillment lifecycle live!
-            card.btnPrimary:SetLabel("Sim Kill!")
-            card.btnPrimary:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                local isMyOwn = me and BM.SamePlayer(data.poster, me)
-                local hunter = isMyOwn and "Lyra Dawn" or (me or "You")
-                local isLocal = not isMyOwn
-                local zone = data.zone or BM.CurrentZone()
-                BM.FulfilContract(data, hunter, zone, isLocal, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
-                -- In demo mode, update demo leaderboard rep live so user sees Reputation climb too!
-                if isLocal and BM.KillFX then
-                    local repGain = (BM.TotalPot(data) == 0) and BM.REP_DOUBLE or BM.REP_KILL
-                    BM.Print(("|cFF38B27A(Demo) +%d Reputation!|r You fulfilled %s's bounty on %s."):format(
-                        repGain, BM.ShortDisplay(data.poster), BM.ColorName(data.target, data.class)))
-                elseif isMyOwn and BM.Payout then
-                    BM.Print(("(Demo) %s fulfilled YOUR bounty on %s! Previewing Mailbox Payout window in 3s..."):format(
-                        hunter, BM.ColorName(data.target, data.class)))
-                    C_Timer.After(3.0, function()
-                        if BM.demoMode and BM.Payout then BM.Payout.TogglePreview() end
-                    end)
-                end
-            end)
-            card.btnSecondary:SetLabel(isMine and "Withdraw" or "+ Pot")
-            card.btnSecondary:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                if isMine then BM.WithdrawContract(data) else BM.OpenPotModal(data) end
-            end)
-        elseif isMine then
-            if isFriendly then
+        if isMine then
+            if BM.demoMode then
+                card.btnPrimary:SetLabel(BM.L("BTN_SIM_KILL"))
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    local hunter = (activeHunters[1] and activeHunters[1].name) or "Lyra Dawn"
+                    local zone = data.zone or BM.CurrentZone()
+                    BM.FulfilContract(data, hunter, zone, false, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
+                    if BM.Payout then
+                        BM.Print(("(Demo) %s fulfilled YOUR bounty on %s! Previewing Mailbox Payout window in 3s..."):format(
+                            hunter, BM.ColorName(data.target, data.class)))
+                        C_Timer.After(3.0, function()
+                            if BM.demoMode and BM.Payout then BM.Payout.TogglePreview() end
+                        end)
+                    end
+                end)
+            elseif isFriendly then
                 card.btnPrimary:SetLabel("Resolve")
                 card.btnPrimary:SetScript("OnClick", function()
                     BM.PlaySFX("click")
@@ -281,26 +340,76 @@ local function PopulateCard(card, data)
                     })
                 end)
             end
-            card.btnSecondary:SetLabel("Withdraw")
+            card.btnSecondary:SetLabel(BM.L("BTN_WITHDRAW"))
             card.btnSecondary:SetScript("OnClick", function()
                 BM.PlaySFX("click")
                 BM.WithdrawContract(data)
             end)
         else
-            if isFriendly then
-                card.btnPrimary:Hide()
+            -- Non-poster on an open bounty: Take Job (max 10 hunters, 1h timer, 15m retry CD)
+            if iHaveJob then
+                if BM.demoMode then
+                    card.btnPrimary:SetLabel(BM.L("BTN_SIM_KILL"))
+                    card.btnPrimary._bg:SetColorTexture(0.62, 0.46, 0.16, 1)
+                    T.SetBorderColor(card.btnPrimary, T.C.goldBright)
+                    card.btnPrimary:SetScript("OnClick", function()
+                        BM.PlaySFX("click")
+                        local zone = data.zone or BM.CurrentZone()
+                        BM.FulfilContract(data, me or "You", zone, true, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
+                        local repGain = (BM.TotalPot(data) == 0) and BM.REP_DOUBLE or BM.REP_KILL
+                        BM.Print(("|cFF38B27A(Demo) +%d Reputation!|r You fulfilled %s's bounty on %s."):format(
+                            repGain, BM.ShortDisplay(data.poster), BM.ColorName(data.target, data.class)))
+                    end)
+                else
+                    local remM = math.max(1, math.ceil(((myJob.expiresAt or now) - now) / 60))
+                    card.btnPrimary:SetLabel(BM.L("BTN_ACTIVE_TIME", remM))
+                    card.btnPrimary._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
+                    T.SetBorderColor(card.btnPrimary, T.C.emerald)
+                    card.btnPrimary:Disable()
+                    card.btnPrimary:SetScript("OnClick", nil)
+                end
+            elseif retryLeft > 0 then
+                local cdM = math.max(1, math.ceil(retryLeft / 60))
+                card.btnPrimary:SetLabel(BM.L("BTN_RETRY_CD", cdM))
+                card.btnPrimary:Disable()
+                card.btnPrimary:SetAlpha(0.65)
+                card.btnPrimary:SetScript("OnClick", nil)
+            elseif hunterCount >= BM.MAX_HUNTERS then
+                card.btnPrimary:SetLabel(BM.L("BTN_FULL_10"))
+                card.btnPrimary._bg:SetColorTexture(T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], 0.85)
+                T.SetBorderColor(card.btnPrimary, T.C.crimson)
+                card.btnPrimary:Disable()
+                card.btnPrimary:SetAlpha(0.75)
+                card.btnPrimary:SetScript("OnClick", nil)
             else
-                card.btnPrimary:SetLabel("+ Pot")
+                card.btnPrimary:SetLabel(BM.L("BTN_TAKE_JOB"))
+                card.btnPrimary._bg:SetColorTexture(0.58, 0.43, 0.15, 1)
+                T.SetBorderColor(card.btnPrimary, T.C.goldBright)
                 card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    local ok, err = BM.TakeJob(data)
+                    if ok then
+                        BM.Print(BM.L("MSG_JOB_TAKEN", BM.ColorName(data.target, data.class)))
+                        BM.RefreshBoard()
+                    elseif err then
+                        BM.Print("|cFFE5484D" .. tostring(err) .. "|r")
+                    end
+                end)
+            end
+
+            if isFriendly then
+                card.btnSecondary:SetLabel(BM.L("BTN_WHISPER"))
+                card.btnSecondary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    OpenWhisper(data.poster)
+                end)
+            else
+                card.btnSecondary:SetLabel(BM.L("BTN_POT"))
+                card.btnSecondary:SetScript("OnClick", function()
                     BM.PlaySFX("click")
                     BM.OpenPotModal(data)
                 end)
             end
-            card.btnSecondary:SetLabel("Whisper")
-            card.btnSecondary:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                OpenWhisper(data.poster)
-            end)
         end
     elseif data.state == "d" then
         if isMine then
@@ -715,6 +824,7 @@ local function BuildSettingsPane(parent)
     p.btnTR:SetPoint("TOPRIGHT", -16, -12)
 
     local opts = {
+        { key = "autoOpenOnDeath",   lk = "OPT_AUTOOPEN_L",  dk = "OPT_AUTOOPEN_D" },
         { key = "autoJoinChannel",   lk = "OPT_AUTOJOIN_L",  dk = "OPT_AUTOJOIN_D" },
         { key = "channelAnnounce",   lk = "OPT_ANNOUNCE_L",  dk = "OPT_ANNOUNCE_D" },
         { key = "showChannelInChat", lk = "OPT_SHOWCHAT_L",  dk = "OPT_SHOWCHAT_D" },
@@ -730,7 +840,7 @@ local function BuildSettingsPane(parent)
     end
 
     p.rows = {}
-    local y = -50
+    local y = -48
     for i, opt in ipairs(opts) do
         local row = T.ToggleRow(p, BM.L(opt.lk), BM.L(opt.dk), BM.db and BM.db[opt.key], function(val)
             if BM.db then BM.db[opt.key] = val end
@@ -744,14 +854,14 @@ local function BuildSettingsPane(parent)
                 if BM.RefreshMapPins then BM.RefreshMapPins() end
             end
         end)
-        row:SetHeight(34)
+        row:SetHeight(32)
         row:SetPoint("TOPLEFT", 16, y)
         row:SetPoint("RIGHT", -16, 0)
         row._key = opt.key
         row._lk = opt.lk
         row._dk = opt.dk
         p.rows[i] = row
-        y = y - 37
+        y = y - 35
     end
 
     p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 142, 26, "dark", function()
@@ -1436,4 +1546,9 @@ function BM.StartBoard()
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)
     BM.Listen("LANG_CHANGED", BM.RefreshBoard)
+    -- Periodically expire 1-hour hunter jobs & update 15-min retry cooldowns live
+    C_Timer.NewTicker(15, function()
+        if BM.AuditHunterJobs then BM.AuditHunterJobs() end
+        if win and win:IsShown() then BM.RefreshBoard() end
+    end)
 end

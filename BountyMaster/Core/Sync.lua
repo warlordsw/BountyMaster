@@ -422,6 +422,20 @@ end
 function Sync.PingFriendlyUnit()
 end
 
+function Sync.BroadcastTakeJob(c, entry)
+    if BM.demoMode or not (c and entry) then return end
+    local msg = table.concat({
+        "J", PROTO,
+        BM.Sanitize(c.poster, 26),
+        tostring(c.id),
+        BM.Sanitize(entry.name, 26),
+        entry.class or "",
+        tostring(entry.level or 0),
+        tostring(entry.takenAt or time()),
+    }, ";")
+    BroadcastMesh(msg)
+end
+
 -- ---------------------------------------------------------------------------
 -- Reply to global sync requests
 -- ---------------------------------------------------------------------------
@@ -652,6 +666,18 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
                 level = tonumber(f[10]),
                 updated = tonumber(f[11]) or time(),
             }, false)
+        end
+
+    elseif kind == "J" then
+        -- Hunter accepted a bounty job (Take Job — max 10 active hunters, 1h timer)
+        local poster, id = BM.PlainName(f[3]), tonumber(f[4])
+        local hunter = BM.PlainName(f[5]) or sender
+        local hCls = f[6]
+        local hLvl = tonumber(f[7]) or 0
+        local takenAt = tonumber(f[8]) or time()
+        if poster and id and hunter then
+            NotePeer(sender)
+            BM.ApplyRemoteTakeJob(poster .. "#" .. id, hunter, hCls, hLvl, takenAt)
         end
 
     elseif kind == "S" then

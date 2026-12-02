@@ -274,6 +274,23 @@ function Alerts.Start()
                 ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.25, b = 0.25 })
         end
     end)
+
+    BM.Listen("JOB_FAILED", function(c, reason, winnerName)
+        if not c then return end
+        local isClaimed = (reason == "claimed")
+        Alerts.Push({
+            kind = "near",
+            kicker = isClaimed and BM.L("ALERT_JOB_FAIL_CLAIM_K") or BM.L("ALERT_JOB_FAIL_TIME_K"),
+            title = BM.ColorName(c.target, c.class) .. " |cFFE5484D[FAILED]|r",
+            sub = isClaimed
+                and BM.L("ALERT_JOB_FAIL_CLAIM_S", BM.ShortDisplay(winnerName or "?"))
+                or BM.L("ALERT_JOB_FAIL_TIME_S"),
+            gold = "FAILED",
+            class = c.class,
+            level = c.level,
+            duration = 9.5,
+        })
+    end)
 end
 
 function Alerts.TestBountyOnYou()

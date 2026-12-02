@@ -369,12 +369,27 @@ local function OnPartyKill(killerGUID, victimGUID)
     local zone = BM.CurrentZone()
     local me = BM.Me() or "You"
     local myLvl = UnitLevel and UnitLevel("player") or 0
+    local now = time()
+    BM.AuditHunterJobs(now)
+
+    -- Only contracts where YOU actively clicked "Take Job" (within 1h timer) can be completed!
+    local activeForMe = {}
+    for i = 1, #contracts do
+        if BM.HasActiveJob(contracts[i], me, now) then
+            activeForMe[#activeForMe + 1] = contracts[i]
+        end
+    end
+    if #activeForMe == 0 then
+        BM.Print(BM.L("MSG_NO_JOB_TAKEN", BM.ShortDisplay(victimName)))
+        return
+    end
+
     -- Mandatory Corpse Proof Photo: hunter must click the corpse & press "Snap Proof Photo" to complete!
     if BM.ProofCapture and BM.ProofCapture.RequireProof then
-        BM.ProofCapture.RequireProof(contracts, victimName, victimGUID, zone, me, myLvl)
+        BM.ProofCapture.RequireProof(activeForMe, victimName, victimGUID, zone, me, myLvl)
     else
-        for i = 1, #contracts do
-            BM.FulfilContract(contracts[i], me, zone, true, { victimGUID = victimGUID, killerLevel = myLvl })
+        for i = 1, #activeForMe do
+            BM.FulfilContract(activeForMe[i], me, zone, true, { victimGUID = victimGUID, killerLevel = myLvl })
         end
     end
 end
@@ -469,6 +484,14 @@ function Tracker.Start()
     end)
     BM.On("PLAYER_DEAD", function()
         C_Timer.After(0.45, ResolveKillerFromDeath)
+    end)
+    BM.Listen("SLAIN_BY_PLAYER", function(killer)
+        -- Automatically open Post Bounty pre-filled with killer's Name, Class, Level & GUID!
+        if killer and BM.db and BM.db.autoOpenOnDeath and BM.OpenPostModal then
+            C_Timer.After(0.25, function()
+                if BM.OpenPostModal then BM.OpenPostModal(killer) end
+            end)
+        end
     end)
     BM.On("PARTY_KILL", OnPartyKill)
     BM.Listen("CONTRACTS_CHANGED", Tracker.RefreshAllPlates)

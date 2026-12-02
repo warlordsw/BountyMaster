@@ -11,6 +11,9 @@
 
 const MAX_REWARD_COPPER = 5000 * 10000; // 5000g cap
 const MAX_OPEN_PER_POSTER = 12;
+const MAX_HUNTERS = 10;
+const JOB_DURATION_SEC = 3600;          // 1 hour hunt limit
+const JOB_RETRY_CD_SEC = 900;           // 15 minute retry cooldown after timeout
 const DAY_SEC = 86400;
 const REP_KILL = 10;
 const REP_DOUBLE = 20;
@@ -60,7 +63,26 @@ function computeTargetFaction(posterFaction, side) {
   return oppositeFaction(pf);
 }
 
-function serializeContract(r) {
+function parseHunters(raw, now) {
+  let obj = {};
+  try {
+    obj = raw ? JSON.parse(raw) : {};
+  } catch {
+    obj = {};
+  }
+  if (!obj || typeof obj !== "object") obj = {};
+  // Lazily expire timed-out active jobs
+  for (const h of Object.values(obj)) {
+    if (h && h.state === "active" && (h.expiresAt || 0) <= now) {
+      h.state = "failed_timeout";
+      h.failReason = "timeout";
+      h.failedAt = h.expiresAt || now;
+    }
+  }
+  return obj;
+}
+
+function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
   return {
     key: r.key,
     id: r.id,
@@ -82,6 +104,7 @@ function serializeContract(r) {
     state: r.state,
     doneBy: r.done_by || undefined,
     doneAt: r.done_at || undefined,
+    hunters: parseHunters(r.hunters_json, now),
     updated: r.updated,
   };
 }
@@ -232,6 +255,45 @@ async function handlePostEvent(db, ev, now) {
   return { ok: true, key, targetFaction, routedToHuntersOf: oppositeFaction(targetFaction) };
 }
 
+async function handleTakeJobEvent(db, ev, now) {
+  const d = ev.data || {};
+  const key = cleanStr(d.key, 64);
+  const hunter = cleanStr(d.hunter || ev.player, 40);
+  if (!key || !hunter) return { ok: false, error: "missing_fields" };
+
+  const c = await db.prepare("SELECT * FROM contracts WHERE key = ? AND state = 'o' AND expires > ?").bind(key, now).first();
+  if (!c) return { ok: false, error: "contract_not_open" };
+  const hk = hunter.toLowerCase();
+  if (hk === c.poster_lower || hk === c.target_lower) return { ok: false, error: "cannot_take_own" };
+
+  const hunters = parseHunters(c.hunters_json, now);
+  const ex = hunters[hk];
+  if (ex && ex.state === "active" && (ex.expiresAt || 0) > now) {
+    return { ok: true, alreadyActive: true };
+  }
+  if (ex && ex.state === "failed_timeout" && ex.failedAt && now - ex.failedAt < JOB_RETRY_CD_SEC) {
+    return { ok: false, error: "retry_cooldown_15m" };
+  }
+  const activeCount = Object.values(hunters).filter((h) => h && h.state === "active" && (h.expiresAt || 0) > now).length;
+  if (activeCount >= MAX_HUNTERS) {
+    return { ok: false, error: "job_full_10" };
+  }
+
+  hunters[hk] = {
+    name: hunter,
+    class: cleanStr(d.class || "", 20) || undefined,
+    level: Math.max(0, Math.min(80, Number(d.level) || 0)),
+    takenAt: now,
+    expiresAt: now + JOB_DURATION_SEC,
+    state: "active",
+  };
+  await db
+    .prepare("UPDATE contracts SET hunters_json = ?, updated = ? WHERE key = ?")
+    .bind(JSON.stringify(hunters), now, key)
+    .run();
+  return { ok: true, key, activeHunters: activeCount + 1 };
+}
+
 async function handleFulfillEvent(db, ev, now) {
   const d = ev.data || {};
   const key = cleanStr(d.key, 64);
@@ -258,9 +320,22 @@ async function handleFulfillEvent(db, ev, now) {
     proofImg = d.proofImage;
   }
 
+  const hunters = parseHunters(c.hunters_json, now);
+  for (const [hk, h] of Object.entries(hunters)) {
+    if (!h) continue;
+    if (hk === hunter.toLowerCase()) {
+      h.state = "won";
+    } else if (h.state === "active") {
+      h.state = "failed_claimed";
+      h.failReason = "claimed";
+      h.failBy = hunter;
+      h.failedAt = now;
+    }
+  }
+
   await db
-    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), updated = ? WHERE key = ? AND state = 'o'")
-    .bind(nextState, hunter, now, proofImg, now, key)
+    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), hunters_json = ?, updated = ? WHERE key = ? AND state = 'o'")
+    .bind(nextState, hunter, now, proofImg, JSON.stringify(hunters), now, key)
     .run();
 
   // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h)
@@ -476,6 +551,7 @@ export default {
           const eid = cleanStr(ev?.eventId || "", 64);
           let res;
           if (ev?.type === "POST") res = await handlePostEvent(db, ev, now);
+          else if (ev?.type === "TAKE_JOB") res = await handleTakeJobEvent(db, ev, now);
           else if (ev?.type === "FULFILL") res = await handleFulfillEvent(db, ev, now);
           else if (ev?.type === "PAID") res = await handlePaidEvent(db, ev, now);
           else if (ev?.type === "WITHDRAW") res = await handleWithdrawEvent(db, ev, now);
