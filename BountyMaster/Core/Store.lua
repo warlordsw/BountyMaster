@@ -146,7 +146,7 @@ function BM.IsCompanionConnected()
     local ext = _G.BM_COMPANION_DATA
     if type(ext) == "table" and ext.connected then
         local last = tonumber(ext.lastSync) or 0
-        if (time() - last) <= 900 then
+        if (time() - last) <= 90 then
             return true
         end
     end
@@ -154,7 +154,7 @@ function BM.IsCompanionConnected()
     local c = BM.db.companion
     if not c.connected then return false end
     local last = tonumber(c.lastSync) or 0
-    return (time() - last) <= 900
+    return (time() - last) <= 90
 end
 
 function BM.QueueCompanionOut(evType, payload)

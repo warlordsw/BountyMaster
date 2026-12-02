@@ -372,15 +372,19 @@ def get_windows_startup() -> bool:
         return False
 
 
-def set_windows_startup(enable: bool) -> bool:
+def set_windows_startup(enable: bool, target_exe: str = "") -> bool:
     if os.name != "nt":
         return False
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
             if enable:
-                exe = sys.executable if getattr(sys, "frozen", False) else f'"{sys.executable}" "{os.path.abspath(__file__)}"'
-                cmd = f'"{exe}" --minimized' if getattr(sys, "frozen", False) else f"{exe} --minimized"
+                if target_exe:
+                    cmd = f'"{target_exe}" --minimized'
+                elif getattr(sys, "frozen", False):
+                    cmd = f'"{sys.executable}" --minimized'
+                else:
+                    cmd = f'"{sys.executable}" "{os.path.abspath(__file__)}" --minimized'
                 winreg.SetValueEx(k, "BountyMasterCompanion", 0, winreg.REG_SZ, cmd)
             else:
                 try:
@@ -390,6 +394,82 @@ def set_windows_startup(enable: bool) -> bool:
         return True
     except Exception:
         return False
+
+
+def ensure_installed_and_shortcuts():
+    """
+    When run as a Windows .exe (e.g. from Downloads), install cleanly into
+    %LocalAppData%\\BountyMaster\\ and create Desktop + Start Menu shortcuts
+    with the Bounty Master icon, so the user can always reopen it easily!
+    """
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return None
+    try:
+        import shutil
+        import subprocess
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        install_dir = os.path.join(local_app, "BountyMaster")
+        os.makedirs(install_dir, exist_ok=True)
+        installed_exe = os.path.join(install_dir, "BountyMaster-Companion.exe")
+        installed_ico = os.path.join(install_dir, "bountymaster.ico")
+
+        cur_exe = os.path.abspath(sys.executable)
+        first_install = not os.path.isfile(installed_exe)
+        if os.path.normcase(cur_exe) != os.path.normcase(installed_exe):
+            try:
+                shutil.copy2(cur_exe, installed_exe)
+            except OSError:
+                installed_exe = cur_exe
+
+        ico_src = resource_path("bountymaster.ico")
+        if os.path.isfile(ico_src):
+            try:
+                shutil.copy2(ico_src, installed_ico)
+            except OSError:
+                installed_ico = installed_exe
+        else:
+            installed_ico = installed_exe
+
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        start_menu = os.path.join(
+            os.environ.get("APPDATA", ""),
+            r"Microsoft\Windows\Start Menu\Programs",
+        )
+        shortcuts = []
+        if os.path.isdir(desktop):
+            shortcuts.append(os.path.join(desktop, "Bounty Master Live Sync.lnk"))
+        if os.path.isdir(start_menu):
+            shortcuts.append(os.path.join(start_menu, "Bounty Master Live Sync.lnk"))
+
+        ps_lines = ["$ws = New-Object -ComObject WScript.Shell"]
+        for lnk in shortcuts:
+            esc_lnk = lnk.replace("'", "''")
+            esc_exe = installed_exe.replace("'", "''")
+            esc_dir = install_dir.replace("'", "''")
+            esc_ico = installed_ico.replace("'", "''")
+            ps_lines.append(
+                f"$s = $ws.CreateShortcut('{esc_lnk}');"
+                f"$s.TargetPath = '{esc_exe}';"
+                f"$s.WorkingDirectory = '{esc_dir}';"
+                f"$s.IconLocation = '{esc_ico}';"
+                f"$s.Description = 'Bounty Master Live Sync Companion for WoW: Forever';"
+                f"$s.Save()"
+            )
+        if len(ps_lines) > 1:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "\n".join(ps_lines)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=flags,
+                timeout=10,
+            )
+
+        if first_install:
+            set_windows_startup(True, target_exe=installed_exe)
+        return installed_exe
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -828,6 +908,22 @@ class CompanionApp:
 
     def quit_app(self):
         self.stop_event.set()
+        # Immediately mark disconnected in CompanionData.lua so WoW reflects [OFF] on /reload!
+        try:
+            bridge_paths = find_addon_companion_data_paths(self.custom_dir)
+            if bridge_paths:
+                write_companion_data_lua(bridge_paths, {
+                    "connected": False,
+                    "lastSync": 0,
+                    "version": VERSION,
+                    "server": "",
+                    "ackIds": [],
+                    "contracts": [],
+                    "bountiesOnMe": [],
+                    "leaderboard": [],
+                })
+        except Exception:
+            pass
         if self.tray_icon:
             try:
                 self.tray_icon.stop()
@@ -969,6 +1065,9 @@ def main():
         except Exception:
             print("Bounty Master Live Sync Companion is already running.")
         return
+
+    # Install to %LocalAppData%\BountyMaster and create Desktop + Start Menu shortcuts on .exe launch
+    ensure_installed_and_shortcuts()
 
     app = CompanionApp(
         api_url=args.api,
