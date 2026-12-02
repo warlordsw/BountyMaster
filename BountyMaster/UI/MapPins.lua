@@ -4,7 +4,7 @@ local ADDON, BM = ...
 local TEMPLATE = "BountyMasterMapPinTemplate"
 local PIN_TTL = 20 * 60
 local MAX_PINS = 25
-local SIZE_IDLE, SIZE_HOVER = 22, 27
+local SIZE_IDLE, SIZE_HOVER = 28, 34
 
 BountyMasterMapPinMixin = MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {}
 

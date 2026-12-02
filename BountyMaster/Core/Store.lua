@@ -1800,6 +1800,7 @@ function BM.ToggleDemoMode(force)
                 note = "Ninja-looted dungeon drop and left group — Same-Faction warning (no Take Job / Hop Layer)!",
                 zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 900, expires = now + (3 * BM.DAY) - 900,
                 state = "o", pot = {}, hunters = {},
+                seen = { by = "Kaelen Voss", zone = zone, sub = "Crossroads", m = mapID, x = math.max(80, bx - 55), y = math.min(920, by + 45), layerID = demoSameLid, layerNum = demoSameLnum, t = now - 140 },
             },
             {
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
