@@ -2006,21 +2006,40 @@ function BM.RefreshBoard()
     local cardW = (W - RAIL_W - 44)
     win.content:SetWidth(cardW)
     local curY = 0
+    local scrollTargetY = nil
     for i, item in ipairs(list) do
         local card = AcquireCard(win.content, i)
         card:ClearAllPoints()
         card:SetWidth(cardW)
         card:SetPoint("TOPLEFT", 0, -curY)
+        if expandedKey and item.key == expandedKey then
+            scrollTargetY = curY
+        end
         local h = PopulateCard(card, item) or CARD_H
         card:Show()
         curY = curY + h + CARD_GAP
     end
     win.content:SetHeight(math.max(360, curY + 12))
+    if scrollTargetY and win._pendingScrollToKey and win._pendingScrollToKey == expandedKey then
+        win._pendingScrollToKey = nil
+        if win.scroll and win.scroll.SetVerticalScroll then
+            local maxScroll = math.max(0, (curY + 12) - (win.scroll:GetHeight() or 400))
+            win.scroll:SetVerticalScroll(math.min(scrollTargetY, maxScroll))
+        end
+    end
 end
 
-function BM.OpenBoard(tab)
+function BM.OpenBoard(tab, focusKey)
     local f = BuildBoard()
     if tab then activeTab = tab end
+    if focusKey and focusKey ~= "" then
+        sideFilter = "all"
+        myLayerOnly = false
+        searchQuery = ""
+        if f.searchBox and f.searchBox.SetText then f.searchBox:SetText("") end
+        expandedKey = focusKey
+        f._pendingScrollToKey = focusKey
+    end
     f:Show()
     f:Raise()
     BM.RefreshBoard()

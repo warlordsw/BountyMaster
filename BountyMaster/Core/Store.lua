@@ -887,6 +887,22 @@ function BM.PostContract(targetInfo, copper, note, opts)
     local id = now
     while map[me .. "#" .. id] do id = id + 1 end
     local key = me .. "#" .. id
+    local pm, px, py = BM.PlayerCoords()
+    local _, _, curSub = BM.CurrentZone()
+    local initialSeen = nil
+    if pm and pm > 0 and px and py then
+        initialSeen = {
+            by = me,
+            zone = zoneName,
+            sub = (curSub and curSub ~= "") and curSub or zoneName,
+            m = pm,
+            x = px,
+            y = py,
+            layerID = myLid,
+            layerNum = myLnum,
+            t = now,
+        }
+    end
     local c = {
         key = key,
         id = id,
@@ -903,6 +919,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
         mapID = mapID,
         layerID = myLid,
         layerNum = myLnum,
+        seen = initialSeen,
         created = now,
         expires = now + ttl,
         state = "o",
@@ -1800,14 +1817,15 @@ function BM.ToggleDemoMode(force)
                 note = "Ninja-looted dungeon drop and left group — Same-Faction warning (no Take Job / Hop Layer)!",
                 zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 900, expires = now + (3 * BM.DAY) - 900,
                 state = "o", pot = {}, hunters = {},
-                seen = { by = "Kaelen Voss", zone = zone, sub = "Crossroads", m = mapID, x = math.max(80, bx - 55), y = math.min(920, by + 45), layerID = demoSameLid, layerNum = demoSameLnum, t = now - 140 },
+                seen = { by = "Kaelen Voss", zone = zone, sub = zone, m = mapID, x = math.max(80, bx - 55), y = math.min(920, by + 45), layerID = demoSameLid, layerNum = demoSameLnum, t = now - 140 },
             },
             {
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
                 class = "WARLOCK", race = "Gnome", level = 58, reward = 5 * 10000 + 50 * 100,
                 note = "YOUR posted bounty — see all 3 bounty hunters who accepted this job below!",
-                zone = "Felwood", mapID = 1448, created = now - 3600, expires = 0,
+                zone = "Felwood", mapID = 1448, created = now - 3600, expires = now + BM.DAY - 3600,
                 state = "o", pot = { ["Kaelen Voss"] = 2 * 10000 },
+                seen = { by = "Kaelen Voss", zone = "Felwood", sub = "Emerald Sanctuary", m = 1448, x = 510, y = 810, t = now - 320 },
                 hunters = {
                     ["kaelen voss"] = { name = "Kaelen Voss", class = "WARRIOR", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "active" },
                     ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 660,  expiresAt = now + 2940, state = "active" },
@@ -1818,8 +1836,9 @@ function BM.ToggleDemoMode(force)
                 key = "Bram#4", id = 4, poster = "Bram Oak", target = "Frostwhisper", side = "enemy",
                 class = "MAGE", race = "Human", level = 60, reward = 20 * 10000,
                 note = "Example: Your 1h job timer expired 4m ago (15m retry CD). Bounty stays open for others!",
-                zone = "Stranglethorn Vale", mapID = 1434, created = now - 5400, expires = 0,
+                zone = "Stranglethorn Vale", mapID = 1434, created = now - 5400, expires = now + BM.DAY - 5400,
                 state = "o", pot = {},
+                seen = { by = "Doran Ash", zone = "Stranglethorn Vale", sub = "Nesingwary's Expedition", m = 1434, x = 355, y = 108, t = now - 480 },
                 hunters = {
                     [HunterKey(me) or "you"] = {
                         name = me, class = select(2, UnitClass("player")) or "WARRIOR", level = UnitLevel and UnitLevel("player") or 60,

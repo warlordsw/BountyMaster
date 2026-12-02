@@ -2,8 +2,7 @@
 local ADDON, BM = ...
 
 local TEMPLATE = "BountyMasterMapPinTemplate"
-local PIN_TTL = 20 * 60
-local MAX_PINS = 25
+local MAX_PINS = 100
 local SIZE_IDLE, SIZE_HOVER = 28, 34
 
 BountyMasterMapPinMixin = MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {}
@@ -38,12 +37,14 @@ function BountyMasterMapPinMixin:OnMouseEnter()
     local lvl = (c.level and c.level > 0) and ("Level " .. c.level .. " ") or ""
     GameTooltip:AddLine(lvl .. (c.race and (c.race .. " ") or "") .. cls, 0.9, 0.88, 0.82)
     GameTooltip:AddLine("Bounty: " .. BM.MoneyText(BM.TotalPot(c)), 0.95, 0.80, 0.35)
-    if c.seen then
+    if c.seen and c.seen.t then
         local where = (c.seen.sub and c.seen.sub ~= "") and c.seen.sub or (c.seen.zone or c.zone or "")
         local coords = (c.seen.x and c.seen.y) and (" (" .. math.floor(c.seen.x / 10) .. ", " .. math.floor(c.seen.y / 10) .. ")") or ""
         GameTooltip:AddLine(("Spotted at %s%s — %s"):format(where, coords, BM.TimeAgo(c.seen.t)), 0.78, 0.74, 0.82)
+    elseif c.zone and c.zone ~= "" then
+        GameTooltip:AddLine("Last known zone: " .. c.zone, 0.78, 0.74, 0.82)
     end
-    GameTooltip:AddLine("Click to open Bounty Master", 0.55, 0.85, 0.65)
+    GameTooltip:AddLine("Click to open bounty details", 0.55, 0.85, 0.65)
     GameTooltip:Show()
 end
 
@@ -53,11 +54,15 @@ function BountyMasterMapPinMixin:OnMouseLeave()
 end
 
 function BountyMasterMapPinMixin:OnMouseClickAction(button)
-    if button == "LeftButton" and BM.OpenBoard then BM.OpenBoard() end
+    if button == "LeftButton" and BM.OpenBoard then
+        BM.OpenBoard("global", self.contract and self.contract.key or nil)
+    end
 end
 
 function BountyMasterMapPinMixin:OnClick(button)
-    if button == "LeftButton" and BM.OpenBoard then BM.OpenBoard() end
+    if button == "LeftButton" and BM.OpenBoard then
+        BM.OpenBoard("global", self.contract and self.contract.key or nil)
+    end
 end
 
 local function PositionOnMap(m, x, y, targetMapID)
@@ -91,17 +96,30 @@ local function CreateProvider()
         local now = time()
         local list = {}
         for _, c in pairs(BM.ActiveMap()) do
-            local s = c.seen
-            if c.state == "o" and s and s.m and s.m > 0 and s.x and s.y and (now - (s.t or 0)) <= PIN_TTL then
-                list[#list + 1] = c
+            local allow = (BM.ALLOW_SAME_FACTION or BM.demoMode or BM.ValidSide(c.side) ~= "friendly")
+            local notExpired = (not c.expires or c.expires == 0 or c.expires > now)
+            if c.state == "o" and allow and notExpired then
+                local s = c.seen
+                local m = (s and s.m and s.m > 0) and s.m or c.mapID
+                if m and m > 0 then
+                    list[#list + 1] = c
+                end
             end
         end
-        table.sort(list, function(a, b) return (a.seen.t or 0) > (b.seen.t or 0) end)
+        table.sort(list, function(a, b)
+            local ta = (a.seen and a.seen.t) or a.created or 0
+            local tb = (b.seen and b.seen.t) or b.created or 0
+            return ta > tb
+        end)
 
         local drawn = 0
         for i = 1, #list do
             local c = list[i]
-            local px, py = PositionOnMap(c.seen.m, c.seen.x / 1000, c.seen.y / 1000, mapID)
+            local s = c.seen
+            local m = (s and s.m and s.m > 0) and s.m or c.mapID
+            local x = (s and s.x and s.x > 0) and (s.x / 1000) or 0.50
+            local y = (s and s.y and s.y > 0) and (s.y / 1000) or 0.50
+            local px, py = PositionOnMap(m, x, y, mapID)
             if px then
                 local pin = map:AcquirePin(TEMPLATE)
                 pin:Setup(c)
