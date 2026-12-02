@@ -179,6 +179,12 @@ async function publishBoardSnapshot(db, bucket, now) {
   const cutoff14d = now - 14 * DAY_SEC;
   const scoutCutoff = now - 1800; // active layer scouts from last 30 minutes
 
+  // Mark any expired open contracts as 'e' before publishing board.json
+  await db
+    .prepare("UPDATE contracts SET state = 'e', updated = ? WHERE state = 'o' AND expires > 0 AND expires <= ?")
+    .bind(now, now)
+    .run();
+
   const [openRows, compRows, lbRows, scoutRows] = await Promise.all([
     db
       .prepare(
@@ -366,8 +372,9 @@ async function handlePostEvent(db, ev, now) {
   // Same-faction betrayal bounties ALWAYS carry 0 gold (cross-faction mail impossible -> 2x Reputation!)
   const reward = side === "friendly" ? 0 : Math.max(0, Math.min(Math.floor(Number(d.reward) || 0), MAX_REWARD_COPPER));
   const created = Math.min(now + 60, Math.max(now - 30 * DAY_SEC, Number(d.created) || now));
-  // Permanent bounties (expires = 0) stay active until fulfilled or withdrawn by poster
-  const expires = 0;
+  // Fixed durations: 24h for Enemy World PvP bounties, 3 days (72h) for Same-Faction Marks
+  const ttlSec = side === "friendly" ? 3 * DAY_SEC : DAY_SEC;
+  const expires = now + ttlSec;
 
   const layerId = Math.max(0, Math.floor(Number(d.layerId || d.layerID) || 0));
   const layerNum = Math.max(0, Math.min(500, Math.floor(Number(d.layerNum) || 0)));

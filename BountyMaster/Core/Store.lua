@@ -825,6 +825,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
     local map = BM.ActiveMap()
 
     local myLid, myLnum = BM.GetMyLayer()
+    local ttl = (side == "friendly") and (3 * BM.DAY) or BM.DAY
     local myOpen = 0
     for _, c in pairs(map) do
         if c.state == "o" and BM.SamePlayer(c.poster, me) then
@@ -836,7 +837,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
                 c.mapID = mapID
                 if myLid > 0 then c.layerID = myLid end
                 if myLnum > 0 then c.layerNum = myLnum end
-                c.expires = 0 -- Permanent until fulfilled or withdrawn by poster
+                c.expires = now + ttl
                 c.class = targetInfo.class or c.class
                 c.race = targetInfo.race or c.race
                 c.level = targetInfo.level or c.level
@@ -903,7 +904,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
         layerID = myLid,
         layerNum = myLnum,
         created = now,
-        expires = 0, -- Permanent until fulfilled or withdrawn by poster
+        expires = now + ttl,
         state = "o",
         pot = {},
         updated = now,
@@ -1756,7 +1757,7 @@ function BM.ToggleDemoMode(force)
                 key = "Kaelen#1", id = 1, poster = "Kaelen Voss", target = "Vexblade", side = "enemy",
                 class = "ROGUE", race = "Undead", level = 60, reward = 25 * 10000,
                 note = "Camping flight master! Click Take Job (3/10 slots) -> 1h hunt timer starts.",
-                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 420, expires = 0,
+                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 420, expires = now + BM.DAY - 420,
                 state = "o", pot = { ["Tharok Iron"] = 10 * 10000, ["Lyra Dawn"] = 5 * 10000 },
                 hunters = {
                     ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 720,  expiresAt = now + 2880, state = "active" },
@@ -1797,7 +1798,7 @@ function BM.ToggleDemoMode(force)
                 key = "Kaelen#8", id = 8, poster = "Kaelen Voss", target = "Greedfang", side = "friendly",
                 class = "HUNTER", race = "Troll", level = 60, reward = 0,
                 note = "Ninja-looted dungeon drop and left group — Same-Faction warning (no Take Job / Hop Layer)!",
-                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 900, expires = 0,
+                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 900, expires = now + (3 * BM.DAY) - 900,
                 state = "o", pot = {}, hunters = {},
             },
             {
