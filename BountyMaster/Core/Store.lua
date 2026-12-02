@@ -798,8 +798,16 @@ function BM.PostContract(targetInfo, copper, note, opts)
                 c.guid = targetInfo.guid or c.guid
                 c.updated = now
                 Touch()
-                if not BM.demoMode and BM.Sync then
-                    BM.Sync.BroadcastContract(c, opts.channelAnnounce)
+                if not BM.demoMode then
+                    BM.QueueCompanionOut("POST", {
+                        key = c.key, id = c.id, poster = c.poster, target = c.target,
+                        side = c.side, guid = c.guid, class = c.class, race = c.race,
+                        level = c.level, reward = c.reward, note = c.note,
+                        zone = c.zone, mapID = c.mapID, created = c.created, expires = c.expires,
+                    })
+                    if BM.Sync then
+                        BM.Sync.BroadcastContract(c, opts.channelAnnounce)
+                    end
                 end
                 return c, nil, true
             end

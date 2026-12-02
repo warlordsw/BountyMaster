@@ -506,12 +506,6 @@ local function PopulateCard(card, data)
                             hunter, BM.ColorName(data.target, data.class)))
                     end
                 end)
-            elseif isFriendly then
-                card.btnPrimary:SetLabel("Resolve")
-                card.btnPrimary:SetScript("OnClick", function()
-                    BM.PlaySFX("click")
-                    BM.MarkPaid(data)
-                end)
             else
                 card.btnPrimary:SetLabel("Edit")
                 card.btnPrimary:SetScript("OnClick", function()
