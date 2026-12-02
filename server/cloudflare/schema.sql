@@ -18,6 +18,14 @@ CREATE TABLE IF NOT EXISTS contracts (
     note TEXT NOT NULL DEFAULT '',
     zone TEXT NOT NULL DEFAULT '',
     map_id INTEGER NOT NULL DEFAULT 0,
+    layer_id INTEGER NOT NULL DEFAULT 0,
+    layer_num INTEGER NOT NULL DEFAULT 0,
+    seen_zone TEXT NOT NULL DEFAULT '',
+    seen_sub TEXT NOT NULL DEFAULT '',
+    seen_x INTEGER NOT NULL DEFAULT 0,
+    seen_y INTEGER NOT NULL DEFAULT 0,
+    seen_by TEXT NOT NULL DEFAULT '',
+    seen_at INTEGER NOT NULL DEFAULT 0,
     realm TEXT NOT NULL DEFAULT '',
     created INTEGER NOT NULL,
     expires INTEGER NOT NULL,
@@ -56,3 +64,14 @@ CREATE TABLE IF NOT EXISTS rep_cooldowns (
     cd_key TEXT PRIMARY KEY,
     last_ts INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS layer_scouts (
+    player_lower TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    faction TEXT NOT NULL DEFAULT 'Unknown',
+    layer_id INTEGER NOT NULL DEFAULT 0,
+    layer_num INTEGER NOT NULL DEFAULT 0,
+    updated INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_layer_scouts_updated ON layer_scouts(updated DESC);

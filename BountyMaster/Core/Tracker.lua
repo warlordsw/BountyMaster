@@ -254,8 +254,22 @@ end
 -- ---------------------------------------------------------------------------
 -- Sighting pipeline (Tracks BOTH enemies & same-faction players!)
 -- ---------------------------------------------------------------------------
+local function TryDetectLayerFromUnit(unit)
+    if not (unit and UnitExists and UnitExists(unit) and UnitGUID and BM.ExtractZoneUID) then return end
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and guid then
+        local z = BM.ExtractZoneUID(guid)
+        if z and z > 0 then
+            BM.SetMyLayer(z)
+        end
+    end
+end
+
 local function InspectUnit(unit)
     if not BM.db or not BM.InOpenWorld() then return end
+
+    -- 0. Passive Layer/Shard detection from ANY nearby NPC/mob/pet/guard (100% ToS-safe)
+    TryDetectLayerFromUnit(unit)
 
     local info = Tracker.ReadPlayerUnit(unit)
     if not info then return end
@@ -300,12 +314,28 @@ local function InspectUnit(unit)
         if info.level and (not contract.level or contract.level == 0) then contract.level = info.level end
 
         local m, x, y = BM.PlayerCoords()
+        local myLid, myLnum = BM.GetMyLayer()
         if m and x and y then
-            BM.ApplySighting(contract, BM.Me() or "You", zone, sub, m, x, y, time())
+            BM.ApplySighting(contract, BM.Me() or "You", zone, sub, m, x, y, time(), myLid, myLnum)
             if not sharedAt[contract.key] or now - sharedAt[contract.key] >= SHARE_GAP then
                 sharedAt[contract.key] = now
                 if BM.Sync then
-                    BM.Sync.BroadcastSighting(contract, m, x, y, sub, zone)
+                    BM.Sync.BroadcastSighting(contract, m, x, y, sub, zone, myLid, myLnum)
+                end
+                -- Crowd-sourced sighting: push updated zone + coords + live Layer ID globally via Companion -> Cloudflare R2!
+                if not BM.demoMode and BM.QueueCompanionOut then
+                    BM.QueueCompanionOut("SIGHTING", {
+                        key = contract.key,
+                        by = BM.Me() or "Bounty Hunter",
+                        zone = zone or contract.zone or "",
+                        sub = sub or "",
+                        mapID = m or 0,
+                        x = x or 0,
+                        y = y or 0,
+                        layerId = myLid or 0,
+                        layerNum = myLnum or 0,
+                        at = time(),
+                    })
                 end
             end
         end
@@ -473,6 +503,35 @@ function Tracker.Start()
     end)
     BM.On("PLAYER_TARGET_CHANGED", function() InspectUnit("target") end)
     BM.On("UPDATE_MOUSEOVER_UNIT", function() InspectUnit("mouseover") end)
+    BM.On("UNIT_TARGET", function(u)
+        if u == "player" or u == "party1" or u == "target" then
+            TryDetectLayerFromUnit(u .. "target")
+        end
+    end)
+    BM.On("PLAYER_ENTERING_WORLD", function()
+        C_Timer.After(1.2, function()
+            TryDetectLayerFromUnit("target")
+            TryDetectLayerFromUnit("mouseover")
+            if C_NamePlate and C_NamePlate.GetNamePlates then
+                for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+                    if plate and plate.namePlateUnitToken then
+                        TryDetectLayerFromUnit(plate.namePlateUnitToken)
+                    end
+                end
+            end
+        end)
+    end)
+    BM.On("ZONE_CHANGED_NEW_AREA", function()
+        C_Timer.After(1.0, function()
+            if C_NamePlate and C_NamePlate.GetNamePlates then
+                for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+                    if plate and plate.namePlateUnitToken then
+                        TryDetectLayerFromUnit(plate.namePlateUnitToken)
+                    end
+                end
+            end
+        end)
+    end)
     BM.On("GROUP_ROSTER_UPDATE", function()
         BM.Debounce("group_check", 1.5, CheckGroupForMarkedPlayers)
     end)

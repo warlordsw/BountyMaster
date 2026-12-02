@@ -104,6 +104,20 @@ function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
     typeof r.proof_image === "string" && r.proof_image.startsWith("r2:")
       ? r.proof_image.slice(3)
       : undefined;
+  const seen =
+    (r.seen_at || 0) > 0
+      ? {
+          by: r.seen_by || "Bounty Hunter",
+          zone: r.seen_zone || r.zone || "",
+          sub: r.seen_sub || "",
+          m: r.map_id || 0,
+          x: r.seen_x || 0,
+          y: r.seen_y || 0,
+          layerID: r.layer_id || 0,
+          layerNum: r.layer_num || 0,
+          t: r.seen_at,
+        }
+      : undefined;
   return {
     key: r.key,
     id: r.id,
@@ -120,6 +134,9 @@ function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
     note: r.note || "",
     zone: r.zone || "",
     mapID: r.map_id || 0,
+    layerId: r.layer_id || 0,
+    layerNum: r.layer_num || 0,
+    seen,
     created: r.created,
     expires: r.expires,
     state: r.state,
@@ -133,11 +150,36 @@ function serializeContract(r, now = Math.floor(Date.now() / 1000)) {
   };
 }
 
+async function upsertLayerScout(db, name, faction, layerId, layerNum, now) {
+  const cleanName = cleanStr(name, 40);
+  const lid = Math.max(0, Math.floor(Number(layerId) || 0));
+  const lnum = Math.max(0, Math.min(500, Math.floor(Number(layerNum) || 0)));
+  if (!cleanName || (lid <= 0 && lnum <= 0)) return;
+  try {
+    await db
+      .prepare(
+        `INSERT INTO layer_scouts (player_lower, name, faction, layer_id, layer_num, updated)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(player_lower) DO UPDATE SET
+           name = excluded.name,
+           faction = CASE WHEN excluded.faction != 'Unknown' THEN excluded.faction ELSE layer_scouts.faction END,
+           layer_id = CASE WHEN excluded.layer_id > 0 THEN excluded.layer_id ELSE layer_scouts.layer_id END,
+           layer_num = CASE WHEN excluded.layer_num > 0 THEN excluded.layer_num ELSE layer_scouts.layer_num END,
+           updated = excluded.updated`
+      )
+      .bind(cleanName.toLowerCase(), cleanName, normFaction(faction), lid, lnum, now)
+      .run();
+  } catch {
+    // Non-fatal
+  }
+}
+
 async function publishBoardSnapshot(db, bucket, now) {
   if (!bucket) return false;
   const cutoff14d = now - 14 * DAY_SEC;
+  const scoutCutoff = now - 1800; // active layer scouts from last 30 minutes
 
-  const [openRows, compRows, lbRows] = await Promise.all([
+  const [openRows, compRows, lbRows, scoutRows] = await Promise.all([
     db
       .prepare(
         `SELECT * FROM contracts
@@ -160,11 +202,19 @@ async function publishBoardSnapshot(db, bucket, now) {
          FROM leaderboard ORDER BY rep DESC, kills DESC LIMIT 100`
       )
       .all(),
+    db
+      .prepare(
+        `SELECT name, faction, layer_id, layer_num, updated
+         FROM layer_scouts WHERE updated >= ? ORDER BY updated DESC LIMIT 120`
+      )
+      .bind(scoutCutoff)
+      .all()
+      .catch(() => ({ results: [] })),
   ]);
 
   const snapshot = {
     ok: true,
-    version: 1,
+    version: 2,
     updatedAt: now,
     contracts: (openRows.results || []).map((r) => serializeContract(r, now)),
     completed: (compRows.results || []).map((r) => serializeContract(r, now)),
@@ -178,6 +228,13 @@ async function publishBoardSnapshot(db, bucket, now) {
       doubleKills: r.double_kills || 0,
       paid: r.paid || 0,
       strikes: r.strikes || 0,
+      updated: r.updated,
+    })),
+    layerScouts: (scoutRows.results || []).map((r) => ({
+      name: r.name,
+      faction: r.faction,
+      layerId: r.layer_id || 0,
+      layerNum: r.layer_num || 0,
       updated: r.updated,
     })),
   };
@@ -312,16 +369,21 @@ async function handlePostEvent(db, ev, now) {
   // Permanent bounties (expires = 0) stay active until fulfilled or withdrawn by poster
   const expires = 0;
 
+  const layerId = Math.max(0, Math.floor(Number(d.layerId || d.layerID) || 0));
+  const layerNum = Math.max(0, Math.min(500, Math.floor(Number(d.layerNum) || 0)));
+
   await db
     .prepare(
       `INSERT INTO contracts
-       (key, id, poster, poster_lower, poster_faction, target, target_lower, target_faction, side, guid, class, race, level, reward, note, zone, map_id, realm, created, expires, state, updated)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'o', ?)
+       (key, id, poster, poster_lower, poster_faction, target, target_lower, target_faction, side, guid, class, race, level, reward, note, zone, map_id, layer_id, layer_num, realm, created, expires, state, updated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'o', ?)
        ON CONFLICT(key) DO UPDATE SET
          reward = excluded.reward,
          note = excluded.note,
          zone = excluded.zone,
          map_id = excluded.map_id,
+         layer_id = CASE WHEN excluded.layer_id > 0 THEN excluded.layer_id ELSE contracts.layer_id END,
+         layer_num = CASE WHEN excluded.layer_num > 0 THEN excluded.layer_num ELSE contracts.layer_num END,
          expires = excluded.expires,
          updated = excluded.updated
        WHERE contracts.state = 'o'`
@@ -344,6 +406,8 @@ async function handlePostEvent(db, ev, now) {
       cleanStr(d.note || "", 80),
       cleanStr(d.zone || "", 48),
       Math.max(0, Number(d.mapID) || 0),
+      layerId,
+      layerNum,
       cleanStr(ev.realm || "", 40),
       created,
       expires,
@@ -351,7 +415,56 @@ async function handlePostEvent(db, ev, now) {
     )
     .run();
 
+  if (layerId > 0 || layerNum > 0) {
+    await upsertLayerScout(db, poster, posterFaction, layerId, layerNum, now);
+  }
+
   return { ok: true, key, targetFaction, routedToHuntersOf: oppositeFaction(targetFaction) };
+}
+
+async function handleSightingEvent(db, ev, now) {
+  const d = ev.data || {};
+  const key = cleanStr(d.key, 64);
+  const by = cleanStr(d.by || ev.player, 40);
+  if (!key || !by) return { ok: false, error: "missing_sighting_fields" };
+
+  const c = await db.prepare("SELECT key, state, seen_at FROM contracts WHERE key = ? AND state = 'o'").bind(key).first();
+  if (!c) return { ok: false, error: "contract_not_open" };
+
+  const at = Math.min(now + 30, Math.max(now - 600, Math.floor(Number(d.at) || now)));
+  if ((c.seen_at || 0) >= at) return { ok: true, skippedStale: true };
+
+  const zone = cleanStr(d.zone || "", 48);
+  const sub = cleanStr(d.sub || "", 48);
+  const mapId = Math.max(0, Math.floor(Number(d.mapID) || 0));
+  const x = Math.max(0, Math.min(1000, Math.floor(Number(d.x) || 0)));
+  const y = Math.max(0, Math.min(1000, Math.floor(Number(d.y) || 0)));
+  const layerId = Math.max(0, Math.floor(Number(d.layerId || d.layerID) || 0));
+  const layerNum = Math.max(0, Math.min(500, Math.floor(Number(d.layerNum) || 0)));
+
+  await db
+    .prepare(
+      `UPDATE contracts
+       SET zone = CASE WHEN ? != '' THEN ? ELSE zone END,
+           map_id = CASE WHEN ? > 0 THEN ? ELSE map_id END,
+           layer_id = CASE WHEN ? > 0 THEN ? ELSE layer_id END,
+           layer_num = CASE WHEN ? > 0 THEN ? ELSE layer_num END,
+           seen_zone = ?,
+           seen_sub = ?,
+           seen_x = ?,
+           seen_y = ?,
+           seen_by = ?,
+           seen_at = ?,
+           updated = ?
+       WHERE key = ? AND state = 'o'`
+    )
+    .bind(zone, zone, mapId, mapId, layerId, layerId, layerNum, layerNum, zone, sub, x, y, by, at, now, key)
+    .run();
+
+  if (layerId > 0 || layerNum > 0) {
+    await upsertLayerScout(db, by, ev.faction, layerId, layerNum, now);
+  }
+  return { ok: true, key, layerId, layerNum };
 }
 
 async function handleTakeJobEvent(db, ev, now) {
@@ -715,6 +828,7 @@ export default {
           let res;
           if (ev?.type === "POST") res = await handlePostEvent(db, ev, now);
           else if (ev?.type === "TAKE_JOB") res = await handleTakeJobEvent(db, ev, now);
+          else if (ev?.type === "SIGHTING") res = await handleSightingEvent(db, ev, now);
           else if (ev?.type === "FULFILL") res = await handleFulfillEvent(db, bucket, ev, now);
           else if (ev?.type === "PAID") res = await handlePaidEvent(db, ev, now);
           else if (ev?.type === "WITHDRAW") res = await handleWithdrawEvent(db, ev, now);

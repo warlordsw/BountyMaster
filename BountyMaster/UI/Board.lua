@@ -5,6 +5,7 @@ local T = BM.Theme
 local win
 local activeTab = "global"   -- "profile" | "global" | "leaderboard" | "zone" | "mine" | "history" | "settings"
 local sideFilter = "all"     -- "all" | "enemy" | "friendly"
+local myLayerOnly = false
 local sortBy = "gold"        -- "gold" | "newest" | "spotted"
 local searchQuery = ""
 local expandedKey = nil      -- Accordion-expanded contract key
@@ -14,7 +15,7 @@ local lbPool = {}
 local W, H = 890, 636
 local HEADER_H = 60
 local RAIL_W = 208
-local CARD_H = 122
+local CARD_H = 126
 local CARD_GAP = 10
 local LB_ROW_H = 72
 local LB_GAP = 8
@@ -138,6 +139,12 @@ local function AcquireCard(parent, idx)
 
     c.btnSecondary = T.Button(c, "Whisper", 74, 26, "ghost")
     c.btnSecondary:SetPoint("TOPRIGHT", -14, -70)
+
+    -- 1-Click Layer Hop / SAME LAYER badge cleanly anchored right below action buttons (zero overlap!)
+    c.hopBtn = T.Button(c, "Hop Layer", 154, 20, "ghost")
+    c.hopBtn:SetPoint("TOPRIGHT", -14, -99)
+    T.Font(c.hopBtn.label, 9, T.C.goldBright)
+    c.hopBtn:Hide()
 
     -- ==================== ACCORDION DETAILS DRAWER (CLICK CARD TO EXPAND) ====================
     c.drawer = CreateFrame("Frame", nil, c)
@@ -649,6 +656,38 @@ local function PopulateCard(card, data)
         card.btnSecondary:Hide()
     end
 
+    -- ==================== LAYER BADGE / 1-CLICK HOP LAYER BUTTON ====================
+    local tLid, tLnum = 0, 0
+    if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(data) end
+    local tLayerLabel = BM.FormatLayerLabel and BM.FormatLayerLabel(tLid, tLnum) or nil
+    local onSameLayer = BM.IsOnSameLayer and BM.IsOnSameLayer(data) or false
+    if data.state == "o" and tLayerLabel then
+        if onSameLayer then
+            card.hopBtn:SetLabel(BM.L("PILL_SAME_LAYER") .. " (" .. tLayerLabel .. ")")
+            card.hopBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
+            T.SetBorderColor(card.hopBtn, T.C.emerald)
+            card.hopBtn.label:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+            card.hopBtn:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                BM.Print("|cFF38B27ATarget is on YOUR current layer (" .. tLayerLabel .. ")!|r")
+            end)
+        else
+            card.hopBtn:SetLabel(BM.L("BTN_HOP_LAYER", tLayerLabel))
+            card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
+            T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
+            card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
+            card.hopBtn:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                if BM.Sync and BM.Sync.RequestLayerHop then
+                    BM.Sync.RequestLayerHop(data)
+                end
+            end)
+        end
+        card.hopBtn:Show()
+    else
+        card.hopBtn:Hide()
+    end
+
     -- ==================== COMPLETED CARD ACTION BARS (ALWAYS VISIBLE!) ====================
     local baseH = CARD_H
     local isCompleted = (data.state == "d" or data.state == "p")
@@ -767,6 +806,9 @@ local function PopulateCard(card, data)
             spotTxt = BM.L("DRAWER_NOT_SPOTTED", zLabel)
         end
         local metaParts = { spotTxt }
+        if tLayerLabel then
+            metaParts[#metaParts + 1] = onSameLayer and ("|cFF38B27A[" .. BM.L("PILL_SAME_LAYER") .. ": " .. tLayerLabel .. "]|r") or ("|cFF7AC0FF[" .. tLayerLabel .. "]|r")
+        end
         if data.guid and data.guid:find("^Player%-") then
             metaParts[#metaParts + 1] = BM.L("DRAWER_GUID_OK")
         end
@@ -1218,6 +1260,7 @@ local function BuildSettingsPane(parent)
 
     local opts = {
         { key = "autoOpenOnDeath",   lk = "OPT_AUTOOPEN_L",  dk = "OPT_AUTOOPEN_D" },
+        { key = "allowLayerHop",     lk = "OPT_LAYERHOP_L",  dk = "OPT_LAYERHOP_D" },
         { key = "autoJoinChannel",   lk = "OPT_AUTOJOIN_L",  dk = "OPT_AUTOJOIN_D" },
         { key = "channelAnnounce",   lk = "OPT_ANNOUNCE_L",  dk = "OPT_ANNOUNCE_D" },
         { key = "showChannelInChat", lk = "OPT_SHOWCHAT_L",  dk = "OPT_SHOWCHAT_D" },
@@ -1229,7 +1272,7 @@ local function BuildSettingsPane(parent)
         { key = "sound",             lk = "OPT_SOUND_L",     dk = "OPT_SOUND_D" },
     }
     if BM.ALLOW_SAME_FACTION then
-        table.insert(opts, 8, { key = "alertGroup", lk = "OPT_ALERTGRP_L", dk = "OPT_ALERTGRP_D" })
+        table.insert(opts, 9, { key = "alertGroup", lk = "OPT_ALERTGRP_L", dk = "OPT_ALERTGRP_D" })
     end
 
     p.rows = {}
@@ -1247,14 +1290,14 @@ local function BuildSettingsPane(parent)
                 if BM.RefreshMapPins then BM.RefreshMapPins() end
             end
         end)
-        row:SetHeight(36)
+        row:SetHeight(34)
         row:SetPoint("TOPLEFT", 16, y)
         row:SetPoint("RIGHT", -16, 0)
         row._key = opt.key
         row._lk = opt.lk
         row._dk = opt.dk
         p.rows[i] = row
-        y = y - 39
+        y = y - 36
     end
 
     p.testBtn = T.Button(p, BM.L("BTN_TEST_ALERT"), 150, 30, "dark", function()
@@ -1587,21 +1630,21 @@ local function BuildBoard()
     f.toolbar:SetPoint("TOPLEFT", 12, -10)
     f.toolbar:SetPoint("TOPRIGHT", -12, -10)
 
-    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 200 or 360, 30, 40, "Search target, poster, zone, note...")
+    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 142 or 280, 30, 40, "Search target, zone, note...")
     f.searchBox:SetPoint("LEFT", 0, 0)
     f.searchBox._onChange = function(_, text)
         searchQuery = text or ""
         BM.RefreshBoard()
     end
 
-    -- Side filter chips (All / Enemy / Same Faction)
+    -- Side filter chips (All / Enemy / Same Faction) + My Layer toggle
     local sideDefs = {
-        { id = "all",      label = "All",          w = 46 },
-        { id = "enemy",    label = "Enemy",        w = 64 },
-        { id = "friendly", label = "Same Faction", w = 102 },
+        { id = "all",      label = "All",          w = 36 },
+        { id = "enemy",    label = "Enemy",        w = 54 },
+        { id = "friendly", label = "Same Faction", w = 94 },
     }
     f.sideBtns = {}
-    local fx = 208
+    local fx = 148
     for _, sd in ipairs(sideDefs) do
         local fb = T.Button(f.toolbar, sd.label, sd.w, 28, "ghost", function()
             sideFilter = sd.id
@@ -1613,10 +1656,16 @@ local function BuildBoard()
         fx = fx + sd.w + 4
     end
 
+    f.layerFilterBtn = T.Button(f.toolbar, BM.L("FILTER_MY_LAYER"), 80, 28, "ghost", function()
+        myLayerOnly = not myLayerOnly
+        BM.RefreshBoard()
+    end)
+    f.layerFilterBtn:SetPoint("LEFT", fx + 2, 0)
+
     local sortDefs = {
-        { id = "gold",    label = "Gold",    w = 60 },
-        { id = "newest",  label = "Newest",  w = 74 },
-        { id = "spotted", label = "Spotted", w = 78 },
+        { id = "gold",    label = "Gold",    w = 50 },
+        { id = "newest",  label = "Newest",  w = 64 },
+        { id = "spotted", label = "Spotted", w = 70 },
     }
     f.sortBtns = {}
     local sx = 0
@@ -1715,8 +1764,16 @@ function BM.RefreshBoard()
         win.demoBtn:SetLabel(BM.L("BTN_PREVIEW_DEMO"))
         win.postBtn:SetLabel(BM.L("BTN_BANNED"))
     else
-        local pTxt = peerCount > 0 and ("Mesh: " .. peerCount .. " peers") or (allCount .. " Active")
-        win.peerPill:SetPill(pTxt, T.C.inset, peerCount > 0 and T.C.goldBright or T.C.muted, peerCount > 0 and T.C.goldDim or T.C.border)
+        local myLid, myLnum = 0, 0
+        if BM.GetMyLayer then myLid, myLnum = BM.GetMyLayer() end
+        local myLLbl = BM.FormatLayerLabel and BM.FormatLayerLabel(myLid, myLnum) or nil
+        local pTxt
+        if myLLbl then
+            pTxt = myLLbl .. " • " .. allCount .. " Active"
+        else
+            pTxt = peerCount > 0 and ("Mesh: " .. peerCount .. " peers") or (allCount .. " Active")
+        end
+        win.peerPill:SetPill(pTxt, T.C.inset, (myLLbl or peerCount > 0) and T.C.goldBright or T.C.muted, (myLLbl or peerCount > 0) and T.C.goldDim or T.C.border)
         win.demoBtn:SetLabel(BM.L("BTN_PREVIEW_DEMO"))
         win.postBtn:SetLabel(BM.L("BTN_POST_BOUNTY"))
     end
@@ -1829,6 +1886,19 @@ function BM.RefreshBoard()
     -- Hide faction filter pills when same-faction marks are disabled or on Leaderboard
     for _, fb in pairs(win.sideBtns) do fb:SetShown(BM.ALLOW_SAME_FACTION and not isLB) end
     for _, sb in pairs(win.sortBtns) do sb:SetShown(not isLB) end
+    if win.layerFilterBtn then
+        win.layerFilterBtn:SetShown(not isLB and (activeTab == "global" or activeTab == "zone"))
+        win.layerFilterBtn:SetLabel(BM.L("FILTER_MY_LAYER"))
+        if myLayerOnly then
+            win.layerFilterBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
+            T.SetBorderColor(win.layerFilterBtn, T.C.emerald)
+            win.layerFilterBtn.label:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+        else
+            win.layerFilterBtn._bg:SetColorTexture(0.11, 0.10, 0.14, 0.45)
+            T.SetBorderColor(win.layerFilterBtn, T.C.border)
+            win.layerFilterBtn.label:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
+        end
+    end
 
     for i = 1, #cardPool do cardPool[i]:Hide() end
     for i = 1, #lbPool do lbPool[i]:Hide() end
@@ -1891,7 +1961,7 @@ function BM.RefreshBoard()
         end
     end
 
-    local list = BM.GetContracts({ tab = activeTab, side = sideFilter, sortBy = sortBy, search = searchQuery })
+    local list = BM.GetContracts({ tab = activeTab, side = sideFilter, sortBy = sortBy, search = searchQuery, myLayerOnly = myLayerOnly and (activeTab == "global" or activeTab == "zone") })
     for i = 1, #cardPool do cardPool[i]:Hide() end
 
     if #list == 0 then
@@ -1947,6 +2017,7 @@ function BM.StartBoard()
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)
     BM.Listen("LANG_CHANGED", BM.RefreshBoard)
+    BM.Listen("LAYER_CHANGED", BM.RefreshBoard)
     BM.Listen("CONTRACT_FULFILLED", function(c, isLocalKill)
         local me = BM.Me()
         local isMyPosted = c and me and BM.SamePlayer(c.poster, me) and not isLocalKill

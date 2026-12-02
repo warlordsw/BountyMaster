@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -1787,6 +1787,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     inbound_contracts = []
     bounties_on_me = []
     inbound_lb = []
+    inbound_scouts = []
 
     # Auto-attach real WoW corpse proof screenshot to FULFILL events & cache locally (zero TGA slots / zero /reload!)
     proof_cache = load_proof_cache()
@@ -1870,8 +1871,16 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
         all_open = cdn_snap.get("contracts") or []
         all_comp = cdn_snap.get("completed") or []
         inbound_lb = cdn_snap.get("leaderboard") or []
+        raw_scouts = cdn_snap.get("layerScouts") or []
         p_low = player_name.lower()
         pf_low = player_faction.lower()
+
+        for sc in raw_scouts:
+            if not isinstance(sc, dict) or not sc.get("name"):
+                continue
+            sf_low = str(sc.get("faction") or "Unknown").lower()
+            if pf_low not in ("alliance", "horde") or sf_low == pf_low or sf_low == "unknown":
+                inbound_scouts.append(sc)
 
         merged = {}
         for c in all_open:
@@ -1970,6 +1979,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 "contracts": inbound_contracts,
                 "bountiesOnMe": bounties_on_me,
                 "leaderboard": inbound_lb,
+                "layerScouts": inbound_scouts,
                 "proofKeys": proof_keys_map,
                 "latestProof": proof_cache.get("latestProof"),
             }

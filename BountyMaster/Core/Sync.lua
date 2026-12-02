@@ -215,14 +215,22 @@ end
 -- ---------------------------------------------------------------------------
 -- Peer tracking
 -- ---------------------------------------------------------------------------
-local function NotePeer(name, zone)
+local function NotePeer(name, zone, layerID, layerNum)
     if not name or BM.IsMe(name) then return end
     local plain = BM.PlainName(name)
     if not plain or plain == "" then return end
     local isNew = (peers[plain] == nil)
+    local prev = peers[plain]
+    local lid = tonumber(layerID) or (prev and prev.layerID) or 0
+    local lnum = tonumber(layerNum) or (prev and prev.layerNum) or 0
+    if lid > 0 and lnum > 0 and BM.db and BM.db.layerMap then
+        BM.db.layerMap[lid] = lnum
+    end
     peers[plain] = {
         t = GetTime(),
-        zone = (type(zone) == "string" and zone ~= "") and zone or (peers[plain] and peers[plain].zone) or "",
+        zone = (type(zone) == "string" and zone ~= "") and zone or (prev and prev.zone) or "",
+        layerID = lid,
+        layerNum = lnum,
     }
     if isNew then BM.Fire("PEERS_CHANGED") end
 end
@@ -401,13 +409,144 @@ function Sync.BroadcastReputation()
     BroadcastMesh(msg)
 end
 
-function Sync.BroadcastSighting(c, mapID, x, y, subzone, zoneName)
+function Sync.BroadcastSighting(c, mapID, x, y, subzone, zoneName, layerID, layerNum)
+    local myLid, myLnum = BM.GetMyLayer()
+    local lid = tonumber(layerID) or myLid or 0
+    local lnum = tonumber(layerNum) or myLnum or 0
     local msg = table.concat({
         "S", PROTO, BM.Sanitize(c.poster, 26), tostring(c.id),
         tostring(mapID or 0), tostring(x or 0), tostring(y or 0),
         BM.Sanitize(subzone or "", 24), BM.Sanitize(zoneName or "", 26),
+        tostring(lid), tostring(lnum),
     }, ";")
     BroadcastMesh(msg)
+end
+
+local lastLayerHopReq = 0
+
+local function FindLayerChatChannelID()
+    if not GetChannelList then return nil, nil end
+    local list = { GetChannelList() }
+    local preferred = { layer = 1, layers = 2, autolayer = 3, world = 4, lfg = 5, lookingforgroup = 6 }
+    local bestID, bestName, bestRank = nil, nil, 99
+    for i = 1, #list, 3 do
+        local id, name, disabled = list[i], list[i + 1], list[i + 2]
+        if id and not disabled and type(name) == "string" then
+            local rank = preferred[name:lower()]
+            if rank and rank < bestRank then
+                bestID, bestName, bestRank = id, name, rank
+            end
+        end
+    end
+    return bestID, bestName
+end
+
+function Sync.FindScoutsOnLayer(targetLayerID, targetLayerNum)
+    local matches = {}
+    local seenNames = {}
+    local nowGt = GetTime()
+    local nowEp = time()
+    targetLayerID = tonumber(targetLayerID) or 0
+    targetLayerNum = tonumber(targetLayerNum) or 0
+    if targetLayerID <= 0 and targetLayerNum <= 0 then return matches end
+
+    local function consider(name, lid, lnum)
+        if not name or name == "" or BM.IsMe(name) then return end
+        local plain = BM.PlainName(name)
+        if not plain or seenNames[plain:lower()] then return end
+        lid = tonumber(lid) or 0
+        lnum = tonumber(lnum) or 0
+        local hit = (targetLayerID > 0 and lid == targetLayerID) or (targetLayerNum > 0 and lnum == targetLayerNum)
+        if hit then
+            seenNames[plain:lower()] = true
+            matches[#matches + 1] = plain
+        end
+    end
+
+    for pName, info in pairs(peers) do
+        if info and (nowGt - (info.t or 0)) <= PEER_TTL then
+            consider(pName, info.layerID, info.layerNum)
+        end
+    end
+    if type(BM.globalLayerScouts) == "table" then
+        for _, sc in ipairs(BM.globalLayerScouts) do
+            if type(sc) == "table" and (nowEp - (tonumber(sc.updated) or 0)) <= 1800 then
+                consider(sc.name, sc.layerId or sc.layerID, sc.layerNum)
+            end
+        end
+    end
+    return matches
+end
+
+-- 1-Click Layer Hop: pings BountyMaster volunteers (+2 Rep) AND falls back to #layer / AutoLayer channel!
+function Sync.RequestLayerHop(contract)
+    if not contract then return false end
+    if BM.demoMode then
+        BM.Print("|cFF38B27A(Demo)|r Layer Hop invite request sent! In live play, volunteers on that layer get a 1-click [+2 Rep Invite] popup, or AutoLayer (#layer) invites you automatically.")
+        return true
+    end
+    if BM.IsOnSameLayer(contract) then
+        BM.Print("|cFF38B27AYou are already on this target's layer!|r Head to " .. tostring(contract.zone or "their zone") .. " to hunt them.")
+        return true
+    end
+    local now = GetTime()
+    if now - lastLayerHopReq < 8 then
+        BM.Print(("Wait %ds before sending another Layer Hop request."):format(math.ceil(8 - (now - lastLayerHopReq))))
+        return false
+    end
+    lastLayerHopReq = now
+
+    local tLid, tLnum = BM.ContractLayer(contract)
+    local label = BM.FormatLayerLabel(tLid, tLnum) or "target's layer"
+    if tLid <= 0 and tLnum <= 0 then
+        BM.Print("Target's layer is unknown yet — once any BountyMaster player sees them, their layer will appear here automatically.")
+        return false
+    end
+
+    -- 1) Ping up to 3 same-faction BountyMaster volunteers currently on that layer (+2 Rep assist!)
+    local scouts = Sync.FindScoutsOnLayer(tLid, tLnum)
+    local pingedCount = 0
+    if #scouts > 0 then
+        local payload = table.concat({
+            "LH", PROTO, tostring(tLid), tostring(tLnum),
+            BM.Sanitize(contract.target or "Target", 26),
+            BM.Sanitize(contract.zone or "", 26),
+        }, ";")
+        for i = 1, math.min(3, #scouts) do
+            if SendAddon(payload, "WHISPER", scouts[i]) then
+                pingedCount = pingedCount + 1
+            end
+        end
+    end
+
+    -- 2) If no BountyMaster volunteer is on that layer (or if canonical layer # is known), also use #layer / AutoLayer!
+    local sentAutoLayer = false
+    if pingedCount == 0 then
+        local chID, chName = FindLayerChatChannelID()
+        if not chID and JoinPermanentChannel then
+            pcall(JoinPermanentChannel, "layer")
+            BM.Print(("Joining |cFFF2CE74#layer|r channel for AutoLayer hop to |cFF38B27A%s|r — click |cFFF2CE74Hop Layer|r again in 2 seconds!"):format(label))
+            return true
+        end
+        if chID then
+            local sendFn = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+            if sendFn then
+                local msg = (tLnum > 0) and ("inv layer " .. tostring(tLnum)) or "layer"
+                local ok = pcall(sendFn, msg, "CHANNEL", nil, chID)
+                if ok then
+                    sentAutoLayer = true
+                    BM.Print(("|cFF38B27ALayer Hop sent to #%s:|r |cFFF2CE74\"%s\"|r (AutoLayer / community inviter will invite you to %s!)"):format(chName or "layer", msg, label))
+                end
+            end
+        end
+    end
+
+    if pingedCount > 0 then
+        BM.Print(("|cFF38B27ALayer Hop request sent to %d BountyMaster scout(s) on %s!|r Accept their party invite to hop instantly."):format(pingedCount, label))
+    elseif not sentAutoLayer then
+        BM.Print(("No online volunteer found on %s yet. Type |cFFF2CE74/join layer|r and ask for %s to hop!"):format(label, label))
+    end
+    return true
 end
 
 function Sync.RequestGlobalSync(manual)
@@ -415,8 +554,8 @@ function Sync.RequestGlobalSync(manual)
     if not manual and now - lastGlobalSync < 15 then return false end
     lastGlobalSync = now
     local zone = BM.CurrentZone()
-    local msg = table.concat({ "Q", PROTO, BM.Sanitize(zone, 30) }, ";")
-    -- Broadcast strictly over YELL / GROUP / GUILD — never blind-whispers players so zero "No player named X" errors!
+    local lid, lnum = BM.GetMyLayer()
+    local msg = table.concat({ "Q", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum) }, ";")
     BroadcastMesh(msg)
     BM.Fire("SYNC_PULSE")
     return true
@@ -449,7 +588,8 @@ local function SendGlobalBundleTo(requester)
     lastPeerReply[requester] = now
 
     local zone = BM.CurrentZone()
-    SendAddon(table.concat({ "A", PROTO, BM.Sanitize(zone, 30) }, ";"), "WHISPER", requester)
+    local lid, lnum = BM.GetMyLayer()
+    SendAddon(table.concat({ "A", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum) }, ";"), "WHISPER", requester)
 
     local list = {}
     local tsNow = time()
@@ -693,23 +833,43 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
         local mapID, x, y = tonumber(f[5]), tonumber(f[6]), tonumber(f[7])
         local sub = BM.Sanitize(f[8] or "", 32)
         local z = BM.Sanitize(f[9] or "", 48)
+        local lid = tonumber(f[10]) or 0
+        local lnum = tonumber(f[11]) or 0
         if poster and id and mapID and x and y then
-            NotePeer(sender, z)
+            NotePeer(sender, z, lid, lnum)
             local c = BM.db.contracts[poster .. "#" .. id]
             if c and c.state == "o" then
-                BM.ApplySighting(c, sender, (z ~= "" and z) or c.zone, sub, mapID, x, y, time())
+                BM.ApplySighting(c, sender, (z ~= "" and z) or c.zone, sub, mapID, x, y, time(), lid, lnum)
+            end
+        end
+
+    elseif kind == "LH" then
+        -- 1-Click Layer Hop Request from a same-faction bounty hunter!
+        if BM.db and BM.db.allowLayerHop ~= false then
+            local reqLid = tonumber(f[3]) or 0
+            local reqLnum = tonumber(f[4]) or 0
+            local reqTarget = BM.Sanitize(f[5] or "Target", 32)
+            local reqZone = BM.Sanitize(f[6] or "", 32)
+            local myLid, myLnum = BM.GetMyLayer()
+            local onReqLayer = (reqLid > 0 and myLid == reqLid) or (reqLnum > 0 and myLnum == reqLnum)
+            if onReqLayer and not BM.IsMe(sender) then
+                NotePeer(sender)
+                BM.Fire("LAYER_HOP_REQUEST", rawSender, sender, reqLid, reqLnum, reqTarget, reqZone)
             end
         end
 
     elseif kind == "Q" or kind == "P" then
         local pZone = BM.Sanitize(f[3] or "", 48)
-        NotePeer(sender, pZone)
-        -- Reply via YELL/GROUP/GUILD or directly to the exact rawSender string WoW verified!
+        local pLid = tonumber(f[4]) or 0
+        local pLnum = tonumber(f[5]) or 0
+        NotePeer(sender, pZone, pLid, pLnum)
         SendGlobalBundleTo(rawSender)
 
     elseif kind == "A" then
         local pZone = BM.Sanitize(f[3] or "", 48)
-        NotePeer(sender, pZone)
+        local pLid = tonumber(f[4]) or 0
+        local pLnum = tonumber(f[5]) or 0
+        NotePeer(sender, pZone, pLid, pLnum)
     end
 end
 

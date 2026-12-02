@@ -15,6 +15,7 @@ BM.OWED_LOCK = OWED_LOCK
 BM.MAX_HUNTERS = 10            -- First 10 hunters can accept a bounty job simultaneously
 BM.JOB_DURATION = 3600         -- 1 hour to complete once taken (else FAILED for that hunter)
 BM.JOB_RETRY_CD = 900          -- 15-minute cooldown before a timed-out hunter can re-take the same job
+BM.REP_LAYER_HOP = 2           -- +2 Reputation for helping a same-faction bounty hunter hop to your layer
 
 local DB_DEFAULTS = {
     version = 1,
@@ -27,6 +28,7 @@ local DB_DEFAULTS = {
     showChannelInChat = true,     -- Show #BountyMaster announcements in the BountyMaster chat tab
     autoSync = true,              -- Sync silently on login, zone change, and group join
     peerDiscovery = true,         -- Silently exchange global bounties with friendly players you pass by
+    allowLayerHop = true,         -- Receive 1-click Layer Hop invite requests (+2 Rep) from same-faction hunters
     alertNew = true,              -- Show alert toast for newly received global bounties
     alertNear = true,             -- Show alert toast when a wanted target (enemy or same-faction) is nearby
     alertGroup = true,            -- Warn if a marked same-faction player joins your party/raid
@@ -122,8 +124,13 @@ function BM.InitStore()
     BM.db.proofKeys = BM.db.proofKeys or {}
     BM.db.bountiesOnMe = BM.db.bountiesOnMe or {}
     BM.db.seenOnMeKeys = BM.db.seenOnMeKeys or {}
+    BM.db.layerMap = BM.db.layerMap or {}
+    BM.globalLayerScouts = BM.globalLayerScouts or {}
+    BM.myLayerID = BM.myLayerID or 0
+    BM.myLayerNum = BM.myLayerNum or 0
     BM.char.repTargetCooldown = BM.char.repTargetCooldown or {}
     BM.char.repPayerCooldown = BM.char.repPayerCooldown or {}
+    BM.char.repLayerCooldown = BM.char.repLayerCooldown or {}
     -- Save active player identity for zero-config Companion auto-detection
     local _, myCls = UnitClass and UnitClass("player")
     BM.db.companionPlayer = {
@@ -409,6 +416,15 @@ function BM.IngestCompanionData()
     if ext and type(ext.latestProof) == "table" and ext.latestProof.key then
         BM.db.latestProof = ext.latestProof
     end
+    if ext and type(ext.layerScouts) == "table" then
+        BM.globalLayerScouts = ext.layerScouts
+        for i = 1, #ext.layerScouts do
+            local sc = ext.layerScouts[i]
+            if type(sc) == "table" and tonumber(sc.layerId) and tonumber(sc.layerId) > 0 and tonumber(sc.layerNum) and tonumber(sc.layerNum) > 0 then
+                BM.db.layerMap[tonumber(sc.layerId)] = tonumber(sc.layerNum)
+            end
+        end
+    end
 
     local onMe = (ext and type(ext.bountiesOnMe) == "table" and #ext.bountiesOnMe > 0) and ext.bountiesOnMe or BM.db.bountiesOnMe
     if type(onMe) == "table" and #onMe > 0 then
@@ -555,6 +571,9 @@ function BM.GetContracts(filter)
             local cSide = BM.ValidSide(c.side)
             if cSide ~= sideFilter then pass = false end
         end
+        if pass and filter.myLayerOnly and c.state == "o" then
+            if not BM.IsOnSameLayer(c) then pass = false end
+        end
 
         if pass and q ~= "" then
             local hay = ((c.target or "") .. " " .. (c.poster or "") .. " " .. (c.zone or "") .. " " .. (c.note or "") .. " " .. (c.class or "") .. " " .. (c.side or "")):lower()
@@ -568,6 +587,12 @@ function BM.GetContracts(filter)
     table.sort(list, function(a, b)
         if filter.tab == "history" then
             return (a.closedAt or a.doneAt or a.created or 0) > (b.closedAt or b.doneAt or b.created or 0)
+        end
+        -- Prioritize targets on YOUR current layer to the top of open boards!
+        if filter.tab == "global" or filter.tab == "zone" then
+            local la = BM.IsOnSameLayer(a) and 1 or 0
+            local lb = BM.IsOnSameLayer(b) and 1 or 0
+            if la ~= lb then return la > lb end
         end
         if sortBy == "newest" then
             return (a.created or 0) > (b.created or 0)
@@ -680,6 +705,16 @@ function BM.UpsertRemote(data, fromSync)
             if data.side then existing.side = BM.ValidSide(data.side) end
             if data.zone and data.zone ~= "" then existing.zone = data.zone end
             if data.mapID and data.mapID > 0 then existing.mapID = data.mapID end
+            local inLid = tonumber(data.layerID or data.layerId) or 0
+            local inLnum = tonumber(data.layerNum) or 0
+            if inLid > 0 then existing.layerID = inLid end
+            if inLnum > 0 then
+                existing.layerNum = inLnum
+                if inLid > 0 and BM.db and BM.db.layerMap then BM.db.layerMap[inLid] = inLnum end
+            end
+            if type(data.seen) == "table" and (tonumber(data.seen.t) or 0) > (existing.seen and existing.seen.t or 0) then
+                existing.seen = CopyTable(data.seen)
+            end
             if newRank > curRank then
                 local wasWaitingMe = (existing.state == "d") and (data.state == "p")
                     and existing.doneBy and BM.IsMe(existing.doneBy) and (existing.reward or 0) > 0
@@ -737,6 +772,9 @@ function BM.UpsertRemote(data, fromSync)
         note = BM.Sanitize(data.note or "", 80),
         zone = BM.Sanitize(data.zone or "", 48),
         mapID = tonumber(data.mapID) or 0,
+        layerID = tonumber(data.layerID or data.layerId) or 0,
+        layerNum = tonumber(data.layerNum) or 0,
+        seen = (type(data.seen) == "table") and CopyTable(data.seen) or nil,
         created = created,
         expires = expires,
         state = data.state or "o",
@@ -782,6 +820,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
     local now = time()
     local map = BM.ActiveMap()
 
+    local myLid, myLnum = BM.GetMyLayer()
     local myOpen = 0
     for _, c in pairs(map) do
         if c.state == "o" and BM.SamePlayer(c.poster, me) then
@@ -791,6 +830,8 @@ function BM.PostContract(targetInfo, copper, note, opts)
                 c.side = side
                 c.zone = zoneName
                 c.mapID = mapID
+                if myLid > 0 then c.layerID = myLid end
+                if myLnum > 0 then c.layerNum = myLnum end
                 c.expires = 0 -- Permanent until fulfilled or withdrawn by poster
                 c.class = targetInfo.class or c.class
                 c.race = targetInfo.race or c.race
@@ -803,7 +844,9 @@ function BM.PostContract(targetInfo, copper, note, opts)
                         key = c.key, id = c.id, poster = c.poster, target = c.target,
                         side = c.side, guid = c.guid, class = c.class, race = c.race,
                         level = c.level, reward = c.reward, note = c.note,
-                        zone = c.zone, mapID = c.mapID, created = c.created, expires = c.expires,
+                        zone = c.zone, mapID = c.mapID,
+                        layerId = c.layerID or 0, layerNum = c.layerNum or 0,
+                        created = c.created, expires = c.expires,
                     })
                     if BM.Sync then
                         BM.Sync.BroadcastContract(c, opts.channelAnnounce)
@@ -853,6 +896,8 @@ function BM.PostContract(targetInfo, copper, note, opts)
         note = note,
         zone = zoneName,
         mapID = mapID,
+        layerID = myLid,
+        layerNum = myLnum,
         created = now,
         expires = 0, -- Permanent until fulfilled or withdrawn by poster
         state = "o",
@@ -866,7 +911,9 @@ function BM.PostContract(targetInfo, copper, note, opts)
             key = c.key, id = c.id, poster = c.poster, target = c.target,
             side = c.side, guid = c.guid, class = c.class, race = c.race,
             level = c.level, reward = c.reward, note = c.note,
-            zone = c.zone, mapID = c.mapID, created = c.created, expires = c.expires,
+            zone = c.zone, mapID = c.mapID,
+            layerId = c.layerID or 0, layerNum = c.layerNum or 0,
+            created = c.created, expires = c.expires,
         })
         BM.ExpireContracts()
         if BM.Sync then
@@ -1536,10 +1583,140 @@ function BM.RecordPayout(toName, copper)
     return paidAny
 end
 
-function BM.ApplySighting(c, by, zone, subzone, mapID, x, y, ts)
+-- ---------------------------------------------------------------------------
+-- Automatic Layer / Shard Detection (100% ToS-safe NPC GUID zoneUID + NWB/AutoLayer)
+-- ---------------------------------------------------------------------------
+function BM.ExtractZoneUID(guid)
+    if type(guid) ~= "string" or BM.IsSecret(guid) then return 0 end
+    local unitType, _, _, _, zoneUID = strsplit("-", guid)
+    if unitType == "Creature" or unitType == "Vehicle" or unitType == "Pet" or unitType == "GameObject" then
+        local z = tonumber(zoneUID)
+        if z and z > 0 then return z end
+    end
+    return 0
+end
+
+function BM.DetectExternalLayerNum(zoneUID)
+    -- 1) NovaWorldBuffs (if user has NWB installed, use canonical server layer # directly!)
+    local nwb = _G.NWB
+    if type(nwb) == "table" then
+        local cur = tonumber(nwb.currentLayer) or tonumber(_G.NWB_CurrentLayer)
+        if cur and cur > 0 and cur < 500 then return cur end
+    end
+    local nwbCur = tonumber(_G.NWB_CurrentLayer)
+    if nwbCur and nwbCur > 0 and nwbCur < 500 then return nwbCur end
+    -- 2) AutoLayer global (if present)
+    local al = _G.AutoLayer
+    if type(al) == "table" then
+        local cur = tonumber(al.currentLayer) or tonumber(al.layer)
+        if cur and cur > 0 and cur < 500 then return cur end
+    end
+    -- 3) Previously learned canonical mapping zoneUID -> layerNum
+    if zoneUID and zoneUID > 0 and BM.db and type(BM.db.layerMap) == "table" then
+        local mapped = tonumber(BM.db.layerMap[zoneUID])
+        if mapped and mapped > 0 then return mapped end
+    end
+    return 0
+end
+
+function BM.GetMyLayer()
+    local lid = tonumber(BM.myLayerID) or 0
+    local lnum = tonumber(BM.myLayerNum) or 0
+    if lnum == 0 then
+        lnum = BM.DetectExternalLayerNum(lid)
+        if lnum > 0 then BM.myLayerNum = lnum end
+    end
+    return lid, lnum
+end
+
+function BM.SetMyLayer(zoneUID, explicitNum)
+    zoneUID = tonumber(zoneUID) or 0
+    if zoneUID <= 0 then return false end
+    local lnum = tonumber(explicitNum) or 0
+    if lnum <= 0 then
+        lnum = BM.DetectExternalLayerNum(zoneUID)
+    end
+    if lnum > 0 and BM.db and BM.db.layerMap then
+        BM.db.layerMap[zoneUID] = lnum
+    end
+    local changed = (zoneUID ~= (BM.myLayerID or 0)) or (lnum > 0 and lnum ~= (BM.myLayerNum or 0))
+    BM.myLayerID = zoneUID
+    if lnum > 0 then
+        BM.myLayerNum = lnum
+    elseif changed then
+        BM.myLayerNum = BM.DetectExternalLayerNum(zoneUID)
+    end
+    if BM.db and BM.db.companionPlayer then
+        BM.db.companionPlayer.layerId = BM.myLayerID
+        BM.db.companionPlayer.layerNum = BM.myLayerNum
+    end
+    if changed then
+        BM.Fire("LAYER_CHANGED", BM.myLayerID, BM.myLayerNum)
+    end
+    return changed
+end
+
+function BM.ContractLayer(c)
+    if type(c) ~= "table" then return 0, 0 end
+    local lid = (c.seen and tonumber(c.seen.layerID)) or tonumber(c.layerID) or tonumber(c.layerId) or 0
+    local lnum = (c.seen and tonumber(c.seen.layerNum)) or tonumber(c.layerNum) or 0
+    if lnum == 0 and lid > 0 and BM.db and type(BM.db.layerMap) == "table" then
+        lnum = tonumber(BM.db.layerMap[lid]) or 0
+    end
+    return lid, lnum
+end
+
+function BM.FormatLayerLabel(layerID, layerNum)
+    layerID = tonumber(layerID) or 0
+    layerNum = tonumber(layerNum) or 0
+    if layerNum == 0 and layerID > 0 and BM.db and type(BM.db.layerMap) == "table" then
+        layerNum = tonumber(BM.db.layerMap[layerID]) or 0
+    end
+    if layerNum > 0 then
+        return "Layer " .. tostring(layerNum)
+    elseif layerID > 0 then
+        return "Shard #" .. tostring(layerID % 10000)
+    end
+    return nil
+end
+
+function BM.IsOnSameLayer(c)
+    local myID, myNum = BM.GetMyLayer()
+    local cID, cNum = BM.ContractLayer(c)
+    if myID > 0 and cID > 0 then
+        return myID == cID
+    end
+    if myNum > 0 and cNum > 0 then
+        return myNum == cNum
+    end
+    return false
+end
+
+function BM.AwardLayerScoutRep(requester)
+    if BM.demoMode or not (BM.char and requester) then return false end
+    local rk = (BM.PlainName(requester) or tostring(requester)):lower()
+    if rk == "" or BM.IsMe(requester) then return false end
+    BM.char.repLayerCooldown = BM.char.repLayerCooldown or {}
+    local now = time()
+    if (now - (BM.char.repLayerCooldown[rk] or 0)) < 300 then
+        return false
+    end
+    BM.char.repLayerCooldown[rk] = now
+    BM.AddReputation(BM.REP_LAYER_HOP or 2, "Layer Hop Scout Assist")
+    return true
+end
+
+function BM.ApplySighting(c, by, zone, subzone, mapID, x, y, ts, layerID, layerNum)
     if not (c and c.state == "o") then return end
     ts = tonumber(ts) or time()
     if c.seen and (c.seen.t or 0) >= ts then return end
+    local lid = tonumber(layerID) or 0
+    local lnum = tonumber(layerNum) or 0
+    if lid > 0 then c.layerID = lid end
+    if lnum > 0 then
+        c.layerNum = lnum
+        if lid > 0 and BM.db and BM.db.layerMap then BM.db.layerMap[lid] = lnum end
+    end
     c.seen = {
         by = BM.Sanitize(by or "Bounty Hunter", 40),
         zone = BM.Sanitize(zone or c.zone or "", 48),
@@ -1547,6 +1724,8 @@ function BM.ApplySighting(c, by, zone, subzone, mapID, x, y, ts)
         m = tonumber(mapID) or 0,
         x = tonumber(x),
         y = tonumber(y),
+        layerID = lid > 0 and lid or (c.layerID or 0),
+        layerNum = lnum > 0 and lnum or (c.layerNum or 0),
         t = ts,
     }
     Touch()
@@ -1564,25 +1743,29 @@ function BM.ToggleDemoMode(force)
         local bx, by = px or 480, py or 520
         local me = BM.Me() or "Caner"
         local now = time()
+        local myLid, myLnum = BM.GetMyLayer()
+        local demoSameLid = (myLid and myLid > 0) and myLid or 14811
+        local demoSameLnum = (myLnum and myLnum > 0) and myLnum or 11
+        if (BM.myLayerID or 0) == 0 then BM.myLayerID = demoSameLid; BM.myLayerNum = demoSameLnum end
         local samples = {
             {
                 key = "Kaelen#1", id = 1, poster = "Kaelen Voss", target = "Vexblade", side = "enemy",
                 class = "ROGUE", race = "Undead", level = 60, reward = 25 * 10000,
                 note = "Camping flight master! Click Take Job (3/10 slots) -> 1h hunt timer starts.",
-                zone = zone, mapID = mapID, created = now - 420, expires = 0,
+                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 420, expires = 0,
                 state = "o", pot = { ["Tharok Iron"] = 10 * 10000, ["Lyra Dawn"] = 5 * 10000 },
                 hunters = {
                     ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 720,  expiresAt = now + 2880, state = "active" },
                     ["tharok iron"] = { name = "Tharok Iron", class = "WARRIOR", level = 60, takenAt = now - 480,  expiresAt = now + 3120, state = "active" },
                     ["mira storm"]  = { name = "Mira Storm",  class = "MAGE",    level = 60, takenAt = now - 180,  expiresAt = now + 3420, state = "active" },
                 },
-                seen = { by = "Lyra Dawn", zone = zone, sub = "Main Road", m = mapID, x = math.min(920, bx + 45), y = math.max(80, by - 35), t = now - 95 },
+                seen = { by = "Lyra Dawn", zone = zone, sub = "Main Road", m = mapID, x = math.min(920, bx + 45), y = math.max(80, by - 35), layerID = demoSameLid, layerNum = demoSameLnum, t = now - 95 },
             },
             {
                 key = "Mira#2", id = 2, poster = "Mira Storm", target = "Grommashor", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 0,
                 note = "FULL (10/10 bounty hunters active) — visible on board, locked until a slot frees up!",
-                zone = zone, mapID = mapID, created = now - 1600, expires = 0,
+                zone = zone, mapID = mapID, layerID = 14838, layerNum = 38, created = now - 1600, expires = 0,
                 state = "o", pot = {},
                 hunters = {
                     ["hunter 1"]  = { name = "Aeloria",     class = "HUNTER",  level = 60, takenAt = now - 1500, expiresAt = now + 2100, state = "active" },

@@ -13,7 +13,7 @@ local showing = false
 local function EnsureBanner()
     if banner then return banner end
     local f = CreateFrame("Frame", "BountyMasterAlertBanner", UIParent)
-    f:SetSize(496, 94)
+    f:SetSize(520, 100)
     f:SetPoint("TOP", UIParent, "TOP", 0, -110)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -36,28 +36,28 @@ local function EnsureBanner()
     f.kicker = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.kicker, 10, T.C.goldBright)
     f.kicker:SetPoint("TOPLEFT", f.avatar, "TOPRIGHT", 12, 4)
-    f.kicker:SetWidth(296)
+    f.kicker:SetWidth(308)
     f.kicker:SetJustifyH("LEFT")
     f.kicker:SetWordWrap(false)
 
     f.title = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.ivory)
     f.title:SetPoint("TOPLEFT", f.kicker, "BOTTOMLEFT", 0, -3)
-    f.title:SetWidth(296)
+    f.title:SetWidth(308)
     f.title:SetJustifyH("LEFT")
     f.title:SetWordWrap(false)
 
     f.sub = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.sub, 10, T.C.muted)
     f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
-    f.sub:SetWidth(296)
+    f.sub:SetWidth(308)
     f.sub:SetJustifyH("LEFT")
     f.sub:SetWordWrap(false)
 
     f.goldPill = T.Pill(f, "", T.C.inset, T.C.goldBright, T.C.goldDim)
     f.goldPill:SetPoint("TOPRIGHT", -30, -12)
 
-    f.actionBtn = T.Button(f, "Announce", 108, 26, "gold", function()
+    f.actionBtn = T.Button(f, "Take Job", 122, 28, "gold", function()
         if f._onAction then f._onAction() end
         Alerts.Dismiss()
     end)
@@ -183,6 +183,16 @@ function Alerts.Start()
         local loc = (subzone and subzone ~= "") and subzone or (c.zone or "Nearby")
         if x and y then loc = ("%s (%d, %d)"):format(loc, math.floor(x / 10), math.floor(y / 10)) end
         local isF = (c.side == "friendly")
+        local me = BM.Me()
+        local isMine = me and BM.SamePlayer(c.poster, me)
+        local myJob = me and BM.GetMyJob and BM.GetMyJob(c, me)
+        local iHaveJob = myJob and myJob.state == "active" and (myJob.expiresAt or 0) > time()
+        local hCount = 0
+        if BM.GetActiveHunters then
+            local _, cnt = BM.GetActiveHunters(c)
+            hCount = cnt or 0
+        end
+        local canTake = (c.state == "o") and (not isMine) and (not iHaveJob) and (hCount < (BM.MAX_HUNTERS or 10))
         Alerts.Push({
             kind = isF and "friendly" or "near",
             kicker = isF and "MARKED SAME-FACTION PLAYER NEARBY!" or "WANTED TARGET NEARBY!",
@@ -191,7 +201,46 @@ function Alerts.Start()
             gold = BM.MoneyPlain(BM.TotalPot(c)),
             class = c.class,
             level = c.level,
-            duration = 7.5,
+            duration = canTake and 9.5 or 7.5,
+            actionLabel = canTake and BM.L("BTN_TAKE_JOB") or nil,
+            onAction = canTake and function()
+                local ok, err = BM.TakeJob(c)
+                if not ok and err then BM.Print("|cFFE5484D" .. tostring(err) .. "|r") end
+            end or nil,
+        })
+    end)
+
+    BM.Listen("LAYER_HOP_REQUEST", function(rawSender, sender, reqLid, reqLnum, reqTarget, reqZone)
+        local lLabel = BM.FormatLayerLabel(reqLid, reqLnum) or "your layer"
+        Alerts.Push({
+            kind = "claim",
+            kicker = BM.L("ALERT_LAYER_HOP_K"),
+            title = BM.ShortDisplay(sender or rawSender) .. " -> " .. lLabel,
+            sub = ("Hunting %s%s — click Invite to help them hop!"):format(
+                tostring(reqTarget or "target"),
+                (reqZone and reqZone ~= "") and (" in " .. reqZone) or ""
+            ),
+            gold = "+2 REP",
+            duration = 12.0,
+            actionLabel = BM.L("BTN_INVITE_REP"),
+            onAction = function()
+                local invTarget = rawSender or sender
+                if invTarget and invTarget ~= "" then
+                    if C_PartyInfo and C_PartyInfo.InviteUnit then
+                        pcall(C_PartyInfo.InviteUnit, invTarget)
+                    elseif InviteUnit then
+                        pcall(InviteUnit, invTarget)
+                    end
+                    local awarded = BM.AwardLayerScoutRep and BM.AwardLayerScoutRep(sender or rawSender)
+                    if awarded then
+                        BM.Print(("|cFF38B27A+%d Reputation!|r Invited %s to %s for a bounty hunt."):format(
+                            BM.REP_LAYER_HOP or 2, BM.ShortDisplay(sender or rawSender), lLabel
+                        ))
+                    else
+                        BM.Print(("Invited %s to %s for a bounty hunt."):format(BM.ShortDisplay(sender or rawSender), lLabel))
+                    end
+                end
+            end,
         })
     end)
 
