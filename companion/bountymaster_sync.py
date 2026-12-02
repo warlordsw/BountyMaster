@@ -766,13 +766,7 @@ class CompanionApp:
         tk.Button(
             btn_row, text="Sync Now", command=self.trigger_sync,
             bg="#d4a84b", fg="#140f08", font=("Segoe UI", 9, "bold"),
-            relief="flat", padx=12, pady=6, cursor="hand2",
-        ).pack(side="left", padx=(0, 8))
-
-        tk.Button(
-            btn_row, text="Test 'WANTED!' Alert", command=self.test_overlay,
-            bg="#9f2228", fg="#fff6f2", font=("Segoe UI", 9, "bold"),
-            relief="flat", padx=12, pady=6, cursor="hand2",
+            relief="flat", padx=14, pady=6, cursor="hand2",
         ).pack(side="left", padx=(0, 8))
 
         self.btn_folder = tk.Button(
@@ -808,7 +802,6 @@ class CompanionApp:
             menu = pystray.Menu(
                 pystray.MenuItem("Open Bounty Master Status", lambda _i, _m: self.show_window(), default=True),
                 pystray.MenuItem("Sync Now", lambda _i, _m: self.trigger_sync()),
-                pystray.MenuItem("Test 'WANTED!' Overlay", lambda _i, _m: self.test_overlay()),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Quit Companion", lambda _i, _m: self.quit_app()),
             )

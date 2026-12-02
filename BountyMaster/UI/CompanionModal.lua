@@ -23,11 +23,11 @@ local function RefreshCompanionTexts(f)
     f.dlTitle:SetText(L("COMP_DL_TITLE"))
     f.dlHint:SetText(L("COMP_DL_HINT"))
     f.copyBtn:SetLabel(L("COMP_BTN_COPY"))
-    f.copyFeedback:SetText(L("COMP_SRC_LINE", BM.REPO_URL or "https://github.com/warlordsw/BountyMaster"))
+    f.copyFeedback:SetText(L("COMP_SRC_LINE"))
     if f.dontShow and f.dontShow.title then
         f.dontShow.title:SetText(L("COMP_DONT_SHOW"))
     end
-    f.testWantedBtn:SetLabel(L("COMP_BTN_TEST"))
+    f.reloadBtn:SetLabel(L("COMP_BTN_RELOAD"))
 
     local isTr = BM.GetLang and BM.GetLang() == "tr"
     f.langBtn:SetLabel(isTr and "|cFF9A92A6EN|r / |cFFF2CE74TR|r" or "|cFFF2CE74EN|r / |cFF9A92A6TR|r")
@@ -237,12 +237,14 @@ local function BuildCompanionModal()
         T.Font(f.dontShow.title, 10, T.C.muted)
     end
 
-    f.testWantedBtn = T.Button(f, "Preview 'Wanted' Alert", 158, 28, "dark", function()
-        if BM.Alerts and BM.Alerts.TestBountyOnYou then
-            BM.Alerts.TestBountyOnYou()
+    f.reloadBtn = T.Button(f, "Reload UI & Connect", 172, 28, "emerald", function()
+        if C_UI and C_UI.Reload then
+            C_UI.Reload()
+        elseif ReloadUI then
+            ReloadUI()
         end
     end)
-    f.testWantedBtn:SetPoint("BOTTOMRIGHT", -202, 14)
+    f.reloadBtn:SetPoint("BOTTOMRIGHT", -202, 14)
 
     f.skipBtn = T.Button(f, "Continue Addon-Only", 176, 28, "ghost", function()
         FinishAndProceed(f)
