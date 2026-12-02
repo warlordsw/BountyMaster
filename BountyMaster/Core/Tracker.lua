@@ -1,0 +1,480 @@
+-- Bounty Master - Dual-faction player sightings (Enemy & Same-Faction), PARTY_KILL claims,
+-- Nameplate badges, Tooltips, Group-Join warnings, and Right-Click unit menus
+local ADDON, BM = ...
+
+local Tracker = {}
+BM.Tracker = Tracker
+
+local SEEN_TTL = 15 * 60
+local ALERT_GAP = 90
+local SHARE_GAP = 120
+local GROUP_WARN_GAP = 300
+local MAX_SEEN = 180
+
+local seen = {}           -- [name] = { name, guid, side, class, race, level, t, zone }
+local seenByGuid = {}
+local alertedAt = {}      -- [contractKey] = GetTime()
+local sharedAt = {}       -- [contractKey] = GetTime()
+local groupWarnedAt = {}  -- [contractKey] = GetTime()
+local activePlates = {}   -- [unit] = true
+local plateBadges = {}    -- [plateFrame] = badgeFrame
+local lastKiller = nil    -- { name, guid, side, class, race, level, t }
+local lastRecapId = nil
+
+function Tracker.LastKiller()
+    if lastKiller and (GetTime() - (lastKiller.t or 0)) <= 30 * 60 then
+        return lastKiller
+    end
+    return nil
+end
+
+local function MatchSeenPlayer(rawName, rawGuid)
+    if rawGuid and seenByGuid[rawGuid] then return seenByGuid[rawGuid] end
+    if type(rawName) ~= "string" or rawName == "" then return nil end
+    local clean = BM.PlainName(rawName)
+    if not clean then return nil end
+    if seen[clean] then return seen[clean] end
+    for _, s in pairs(seen) do
+        if BM.SamePlayer(s.name, clean) then return s end
+    end
+    return nil
+end
+
+local function ResolveKillerFromDeath()
+    if not BM.InOpenWorld() then return end
+    local foundName, foundGuid
+
+    -- 1. Try Blizzard Death Recap events
+    if C_DeathRecap and C_DeathRecap.GetRecapEvents then
+        for _, tryId in ipairs({ lastRecapId, false }) do
+            local ok, events = pcall(C_DeathRecap.GetRecapEvents, tryId or nil)
+            if ok and type(events) == "table" and not BM.IsSecret(events) then
+                for i = #events, 1, -1 do
+                    local ev = events[i]
+                    if type(ev) == "table" then
+                        local src = ev.sourceName
+                        local g = ev.sourceGUID
+                        if type(g) ~= "string" or BM.IsSecret(g) then g = nil end
+                        if type(src) == "string" and not BM.IsSecret(src) and src ~= "" then
+                            local matched = MatchSeenPlayer(src, g)
+                            if matched then
+                                foundName, foundGuid = matched.name, matched.guid
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            if foundName then break end
+        end
+    end
+
+    -- 2. Fallback: Blizzard built-in Damage Meter (readable out of combat right after death)
+    if not foundName and C_DamageMeter and C_DamageMeter.GetCombatSessionSourceFromType and Enum and Enum.DamageMeterType and Enum.DamageMeterSessionType then
+        local ok, src = pcall(C_DamageMeter.GetCombatSessionSourceFromType, Enum.DamageMeterSessionType.Current, Enum.DamageMeterType.DamageTaken, UnitGUID("player"))
+        if ok and type(src) == "table" and not BM.IsSecret(src) and type(src.combatSpells) == "table" then
+            for _, sp in ipairs(src.combatSpells) do
+                if type(sp) == "table" then
+                    local det = type(sp.combatSpellDetails) == "table" and sp.combatSpellDetails or nil
+                    local who = (det and type(det.unitName) == "string" and not BM.IsSecret(det.unitName) and det.unitName)
+                        or (type(sp.creatureName) == "string" and not BM.IsSecret(sp.creatureName) and sp.creatureName) or nil
+                    if who then
+                        local matched = MatchSeenPlayer(who, nil)
+                        if matched then
+                            foundName, foundGuid = matched.name, matched.guid
+                            if not BM.IsSecret(sp.isDeadly) and sp.isDeadly then break end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 3. Final fallback: if our current target at death was a hostile player, use them
+    if not foundName then
+        local tInfo = Tracker.ReadPlayerUnit("target")
+        if tInfo and tInfo.side == "enemy" and tInfo.guid then
+            foundName, foundGuid = tInfo.name, tInfo.guid
+        end
+    end
+
+    local matched = MatchSeenPlayer(foundName, foundGuid)
+    if matched and matched.guid then
+        lastKiller = {
+            name = matched.name,
+            guid = matched.guid,
+            side = matched.side or "enemy",
+            class = matched.class,
+            race = matched.race,
+            level = matched.level,
+            t = GetTime(),
+        }
+        BM.Fire("SLAIN_BY_PLAYER", lastKiller)
+    end
+    lastRecapId = nil
+end
+
+-- Reads ANY player unit (enemy faction OR same faction — excludes self)
+function Tracker.ReadPlayerUnit(unit)
+    if not UnitExists(unit) then return nil end
+    if UnitIsUnit(unit, "player") then return nil end
+    local ok, isPlayer = pcall(UnitIsPlayer, unit)
+    if not ok or BM.IsSecret(isPlayer) or not isPlayer then return nil end
+
+    local name = BM.UnitKey(unit)
+    if not name or BM.IsMe(name) then return nil end
+
+    local myFac, theirFac = UnitFactionGroup("player"), UnitFactionGroup(unit)
+    local side = "enemy"
+    if not BM.IsSecret(theirFac) and myFac and theirFac and theirFac == myFac then
+        side = "friendly"
+    end
+
+    local guid = UnitGUID(unit)
+    if BM.IsSecret(guid) or type(guid) ~= "string" then guid = nil end
+    local clsName, clsToken = UnitClass(unit)
+    local clsBase = UnitClassBase and UnitClassBase(unit) or nil
+    local detectedClass = BM.ValidClass(clsToken) or BM.ValidClass(clsBase) or BM.ValidClass(clsName)
+    local race = UnitRace(unit)
+    local lvl = UnitLevel(unit)
+    return {
+        name = name,
+        guid = guid,
+        side = side,
+        class = detectedClass,
+        race = (not BM.IsSecret(race) and type(race) == "string") and BM.Sanitize(race, 24) or nil,
+        level = BM.ValidLevel(lvl),
+    }
+end
+
+function Tracker.RecentPlayers(maxCount)
+    local now = GetTime()
+    local list = {}
+    for k, s in pairs(seen) do
+        if now - s.t > SEEN_TTL then
+            if s.guid and seenByGuid[s.guid] == s then seenByGuid[s.guid] = nil end
+            seen[k] = nil
+        else
+            list[#list + 1] = s
+        end
+    end
+    table.sort(list, function(a, b) return a.t > b.t end)
+    if maxCount and #list > maxCount then
+        for i = #list, maxCount + 1, -1 do list[i] = nil end
+    end
+    return list
+end
+
+-- ---------------------------------------------------------------------------
+-- Nameplate Bounty Badges (supports BOTH enemy crimson & same-faction amber-violet)
+-- ---------------------------------------------------------------------------
+local function GetPlate(unit)
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        return C_NamePlate.GetNamePlateForUnit(unit)
+    end
+    return nil
+end
+
+local function HideBadge(unit)
+    local plate = GetPlate(unit)
+    if plate and plateBadges[plate] then
+        plateBadges[plate]:Hide()
+    end
+end
+
+local function ShowBadge(unit, contract)
+    if not (BM.db and BM.db.plateBadges) then
+        HideBadge(unit)
+        return
+    end
+    local plate = GetPlate(unit)
+    if not plate then return end
+    local badge = plateBadges[plate]
+    if not badge then
+        badge = CreateFrame("Frame", nil, plate)
+        badge:SetSize(96, 24)
+        badge:EnableMouse(false)
+        badge:SetPoint("BOTTOM", plate, "TOP", 0, 2)
+
+        badge.bg = badge:CreateTexture(nil, "BACKGROUND")
+        badge.bg:SetAllPoints()
+        badge.bg:SetColorTexture(0.08, 0.06, 0.09, 0.90)
+
+        badge.topLine = badge:CreateTexture(nil, "BORDER")
+        badge.topLine:SetHeight(1)
+        badge.topLine:SetPoint("TOPLEFT", 0, 0)
+        badge.topLine:SetPoint("TOPRIGHT", 0, 0)
+
+        badge.botLine = badge:CreateTexture(nil, "BORDER")
+        badge.botLine:SetHeight(1)
+        badge.botLine:SetPoint("BOTTOMLEFT", 0, 0)
+        badge.botLine:SetPoint("BOTTOMRIGHT", 0, 0)
+
+        badge.icon = badge:CreateTexture(nil, "ARTWORK")
+        badge.icon:SetSize(20, 20)
+        badge.icon:SetPoint("LEFT", 3, 0)
+
+        badge.text = badge:CreateFontString(nil, "OVERLAY")
+        badge.text:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        badge.text:SetPoint("LEFT", badge.icon, "RIGHT", 4, 0)
+        badge.text:SetPoint("RIGHT", -4, 0)
+        badge.text:SetJustifyH("LEFT")
+
+        plateBadges[plate] = badge
+    end
+
+    local isFriendly = (contract.side == "friendly")
+    if isFriendly then
+        badge.icon:SetTexture(BM.MEDIA .. "mark_friendly")
+        badge.topLine:SetColorTexture(0.95, 0.70, 0.26, 0.95)
+        badge.botLine:SetColorTexture(0.58, 0.28, 0.78, 0.95)
+    else
+        badge.icon:SetTexture(BM.MEDIA .. "mark_enemy")
+        badge.topLine:SetColorTexture(0.83, 0.66, 0.29, 0.95)
+        badge.botLine:SetColorTexture(0.78, 0.20, 0.22, 0.95)
+    end
+
+    local pot = BM.TotalPot(contract)
+    local label = pot > 0 and BM.MoneyPlain(pot) or (isFriendly and "MARKED" or "WANTED")
+    badge.text:SetText((isFriendly and "|cFFE8B8FF" or "|cFFF2CE74") .. label .. "|r")
+    local w = math.max(74, math.min(132, 32 + (badge.text:GetStringWidth() or 40)))
+    badge:SetWidth(w)
+    badge:SetFrameLevel((plate:GetFrameLevel() or 1) + 25)
+    badge:Show()
+end
+
+function Tracker.RefreshAllPlates()
+    for unit in pairs(activePlates) do
+        local info = Tracker.ReadPlayerUnit(unit)
+        local c = info and BM.TopContractOn(info.name, info.guid) or nil
+        if c then ShowBadge(unit, c) else HideBadge(unit) end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Sighting pipeline (Tracks BOTH enemies & same-faction players!)
+-- ---------------------------------------------------------------------------
+local function InspectUnit(unit)
+    if not BM.db or not BM.InOpenWorld() then return end
+
+    local info = Tracker.ReadPlayerUnit(unit)
+    if not info then return end
+
+    -- 1. If same-faction player, silently ping for global mesh sync
+    if info.side == "friendly" and BM.Sync then
+        BM.Sync.PingFriendlyUnit(unit)
+    end
+
+    -- 2. Record sighting in recent players cache (so user can post bounty on ANY passerby!)
+    local now = GetTime()
+    local zone, mapID, sub = BM.CurrentZone()
+    local rec = seen[info.name]
+    if not rec then
+        local n, oldestKey, oldestT = 0, nil, math.huge
+        for k, v in pairs(seen) do
+            n = n + 1
+            if v.t < oldestT then oldestKey, oldestT = k, v.t end
+        end
+        if n >= MAX_SEEN and oldestKey then seen[oldestKey] = nil end
+        rec = { name = info.name }
+        seen[info.name] = rec
+    end
+    rec.guid = info.guid or rec.guid
+    rec.side = info.side
+    rec.class = info.class or rec.class
+    rec.race = info.race or rec.race
+    rec.level = info.level or rec.level
+    rec.zone = zone
+    rec.t = now
+    if rec.guid then seenByGuid[rec.guid] = rec end
+
+    -- 3. Check if this player has an active bounty
+    local contract = BM.TopContractOn(info.name, info.guid)
+    if activePlates[unit] then
+        if contract then ShowBadge(unit, contract) else HideBadge(unit) end
+    end
+
+    if contract then
+        if info.guid and not contract.guid then contract.guid = info.guid end
+        if info.class and not contract.class then contract.class = info.class end
+        if info.level and (not contract.level or contract.level == 0) then contract.level = info.level end
+
+        local m, x, y = BM.PlayerCoords()
+        if m and x and y then
+            BM.ApplySighting(contract, BM.Me() or "You", zone, sub, m, x, y, time())
+            if not sharedAt[contract.key] or now - sharedAt[contract.key] >= SHARE_GAP then
+                sharedAt[contract.key] = now
+                if BM.Sync then
+                    BM.Sync.BroadcastSighting(contract, m, x, y, sub, zone)
+                end
+            end
+        end
+
+        if BM.db.alertNear and (not alertedAt[contract.key] or now - alertedAt[contract.key] >= ALERT_GAP) then
+            alertedAt[contract.key] = now
+            BM.Fire("TARGET_SPOTTED_NEAR", contract, sub, x, y)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Group-Join Warning: alerts if a marked same-faction player joins your party/raid!
+-- ---------------------------------------------------------------------------
+local function CheckGroupForMarkedPlayers()
+    if not (BM.db and BM.db.alertGroup) then return end
+    if not (IsInGroup and IsInGroup()) then return end
+    local raid = IsInRaid and IsInRaid()
+    local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+    local now = GetTime()
+    for i = 1, raid and n or (n - 1) do
+        local unit = (raid and "raid" or "party") .. i
+        local info = Tracker.ReadPlayerUnit(unit)
+        if info then
+            local c = BM.TopContractOn(info.name, info.guid)
+            if c and (not groupWarnedAt[c.key] or now - groupWarnedAt[c.key] >= GROUP_WARN_GAP) then
+                groupWarnedAt[c.key] = now
+                BM.Fire("GROUP_BOUNTY_WARNING", c)
+            end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Kill detection via PARTY_KILL (open world & FFA arenas)
+-- ---------------------------------------------------------------------------
+local function IsMyKill(killerGUID)
+    if BM.IsSecret(killerGUID) or type(killerGUID) ~= "string" then return false end
+    if killerGUID == UnitGUID("player") then return true end
+    if UnitExists("pet") and killerGUID == UnitGUID("pet") then return true end
+    return false
+end
+
+local function OnPartyKill(killerGUID, victimGUID)
+    if not BM.db or not BM.InOpenWorld() then return end
+    if not IsMyKill(killerGUID) then return end
+    if BM.IsSecret(victimGUID) or type(victimGUID) ~= "string" then return end
+
+    local s = seenByGuid[victimGUID]
+    local victimName = s and s.name or nil
+    if not victimName and GetPlayerInfoByGUID then
+        local ok, _, _, _, _, _, name = pcall(GetPlayerInfoByGUID, victimGUID)
+        if ok and not BM.IsSecret(name) and type(name) == "string" and name ~= "" then
+            victimName = BM.PlainName(name)
+        end
+    end
+    if not victimName then return end
+
+    local contracts = BM.ContractsOn(victimName, victimGUID)
+    if #contracts == 0 then return end
+    local zone = BM.CurrentZone()
+    local me = BM.Me() or "You"
+    local myLvl = UnitLevel and UnitLevel("player") or 0
+    for i = 1, #contracts do
+        BM.FulfilContract(contracts[i], me, zone, true, { victimGUID = victimGUID, killerLevel = myLvl })
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Tooltip integration (Enemy AND Same-Faction players!)
+-- ---------------------------------------------------------------------------
+local function AddBountyTooltip(tooltip)
+    if not (BM.db and BM.db.tooltips) then return end
+    if not tooltip or not tooltip.GetUnit then return end
+    local ok, _, unit = pcall(tooltip.GetUnit, tooltip)
+    if not ok or BM.IsSecret(unit) or not unit then return end
+    local info = Tracker.ReadPlayerUnit(unit)
+    if not info then return end
+    local c = BM.TopContractOn(info.name, info.guid)
+    if not c then return end
+
+    local pot, backers = BM.TotalPot(c)
+    local isFriendly = (c.side == "friendly")
+    tooltip:AddLine(" ")
+    if isFriendly then
+        tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFD088FF• MARKED (SAME FACTION)|r")
+    else
+        tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFE5484D• WANTED TARGET|r")
+    end
+    local backerTxt = backers > 0 and (" (+" .. backers .. " backers)") or ""
+    tooltip:AddDoubleLine(
+        "Reward: " .. BM.MoneyText(pot) .. backerTxt,
+        "|cFF9A92A6by " .. BM.ShortDisplay(c.poster) .. "|r"
+    )
+    if c.note and c.note ~= "" then
+        tooltip:AddLine('"' .. c.note .. '"', 0.90, 0.85, 0.72, true)
+    end
+    tooltip:Show()
+end
+
+-- ---------------------------------------------------------------------------
+-- Right-click unit popup menu on BOTH enemy & friendly player frames!
+-- ---------------------------------------------------------------------------
+local function HookUnitMenu()
+    if not (Menu and Menu.ModifyMenu) then return end
+    local menuTags = {
+        "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_PLAYER",
+        "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER", "MENU_UNIT_FRIEND",
+    }
+    for _, tag in ipairs(menuTags) do
+        pcall(Menu.ModifyMenu, tag, function(_, rootDescription, contextData)
+            local info
+            if contextData and contextData.unit then
+                info = Tracker.ReadPlayerUnit(contextData.unit)
+            elseif contextData and type(contextData.name) == "string" and contextData.name ~= "" then
+                local plain = BM.PlainName(contextData.name)
+                if plain and not BM.IsMe(plain) then
+                    local s = MatchSeenPlayer(plain, nil)
+                    if s and s.guid then info = s end
+                end
+            end
+            if not (info and info.guid) then return end
+            if not BM.ALLOW_SAME_FACTION and info.side == "friendly" then return end
+            rootDescription:CreateDivider()
+            rootDescription:CreateButton("|cFFD4A84BPost Bounty (Bounty Master)|r", function()
+                if BM.OpenPostModal then BM.OpenPostModal(info) end
+            end)
+        end)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Start
+-- ---------------------------------------------------------------------------
+function Tracker.Start()
+    BM.On("NAME_PLATE_UNIT_ADDED", function(unit)
+        if type(unit) ~= "string" then return end
+        activePlates[unit] = true
+        InspectUnit(unit)
+    end)
+    BM.On("NAME_PLATE_UNIT_REMOVED", function(unit)
+        if type(unit) ~= "string" then return end
+        activePlates[unit] = nil
+        HideBadge(unit)
+    end)
+    BM.On("PLAYER_TARGET_CHANGED", function() InspectUnit("target") end)
+    BM.On("UPDATE_MOUSEOVER_UNIT", function() InspectUnit("mouseover") end)
+    BM.On("GROUP_ROSTER_UPDATE", function()
+        BM.Debounce("group_check", 1.5, CheckGroupForMarkedPlayers)
+    end)
+    BM.On("CHAT_MSG_SYSTEM", function(msg)
+        if type(msg) == "string" and not BM.IsSecret(msg) then
+            local id = msg:match("|Hdeathrecap:(%d+)")
+            if id then lastRecapId = tonumber(id) end
+        end
+    end)
+    BM.On("PLAYER_DEAD", function()
+        C_Timer.After(0.45, ResolveKillerFromDeath)
+    end)
+    BM.On("PARTY_KILL", OnPartyKill)
+    BM.Listen("CONTRACTS_CHANGED", Tracker.RefreshAllPlates)
+
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+        pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Unit, function(tooltip)
+            if tooltip == GameTooltip then AddBountyTooltip(tooltip) end
+        end)
+    elseif GameTooltip and GameTooltip.HookScript then
+        GameTooltip:HookScript("OnTooltipSetUnit", AddBountyTooltip)
+    end
+
+    HookUnitMenu()
+end

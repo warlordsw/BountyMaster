@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bounty Master — Global World PvP Bounty Board for WoW: Forever</title>
+  <meta name="description" content="Open-source, guildless World PvP bounty board for World of Warcraft: Forever. Verified GUID kills, 1-click Mailbox payouts, 2-strike anti-scam protection, Reputation Leaderboard & Live Sync Cross-Faction contracts." />
+  <link rel="icon" type="image/png" href="assets/emblem.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="assets/emblem.png" alt="Bounty Master Emblem" />
+        <span class="brand-title font-display">BOUNTY <span>MASTER</span></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#compare" data-i18n="nav_compare">Addon vs Live Sync</a>
+        <a href="#download" data-i18n="nav_download">Download</a>
+        <a href="#features" data-i18n="nav_features">Features</a>
+        <a href="#security" data-i18n="nav_security">Open Source & Safety</a>
+        <a href="#install" data-i18n="nav_install">Install Guide</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="langBtn" class="lang-toggle" type="button">TR / EN</button>
+        <a class="btn btn-gold btn-sm" href="#download" data-i18n="nav_cta">Download Free</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero" style="border-top:none;">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill"><span class="dot"></span> <span data-i18n="hero_pill">WoW: Forever 1.60.1 • 100% Free & Open Source</span></div>
+          <h1 class="font-display">
+            <span data-i18n="hero_h1_a">Hunt Anyone.</span><br />
+            <span class="accent" data-i18n="hero_h1_b">Get Paid. Build Legend.</span>
+          </h1>
+          <p class="lead" data-i18n="hero_lead">
+            The guildless global World PvP bounty board for WoW: Forever. Post GUID-verified contracts on rival players, collect gold with 1-click Mailbox verification, climb the Global Reputation Leaderboard, and unlock Cross-Faction betrayal hunts with Live Sync.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-gold" href="#download" data-i18n="hero_btn_dl">Download AddOn & Live Sync</a>
+            <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="hero_btn_gh">View Source on GitHub</a>
+          </div>
+          <div class="trust-row">
+            <span><span class="ok">✓</span> <span data-i18n="trust_1">No Guild Required</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_2">GUID Anti-Cheat & 2-Strike Ban</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_3">Zero Memory Reading (ToS Safe)</span></span>
+          </div>
+        </div>
+
+        <!-- Interactive Wanted Contract Preview -->
+        <div class="bounty-stage">
+          <div class="stage-top">
+            <span class="font-display" data-i18n="stage_title">LIVE CONTRACT PREVIEW</span>
+            <span class="stage-badge" data-i18n="stage_badge">GUID VERIFIED</span>
+          </div>
+
+          <div id="demoCard" class="wanted-card">
+            <div class="portrait-wrap">
+              <div class="portrait-core">R</div>
+              <img class="portrait-frame" src="assets/wanted_frame.png" alt="Wanted Frame" />
+              <img class="slash-overlay" src="assets/slash_x.png" alt="Slain X" />
+            </div>
+            <img class="dagger-fx" src="assets/dagger.png" alt="Assassin Dagger" />
+            <div class="wanted-info">
+              <div class="wanted-name">Skullbreaker</div>
+              <div class="wanted-meta">Level 60 Orc Rogue • Stranglethorn Vale</div>
+              <div class="wanted-note">"Ganked our questing group twice near Nesingwary's Camp!"</div>
+            </div>
+            <div class="wanted-reward">
+              <small>BOUNTY</small>
+              <strong>25g 00s</strong>
+              <span class="rep-tag">+10 REP • 2x HONOR</span>
+            </div>
+          </div>
+
+          <div id="fulfilledBanner" class="fulfilled-banner" data-i18n="stage_fulfilled">
+            CONTRACT FULFILLED! Hunter verified via Player-GUID • Poster alerted at Mailbox (+15 Trust Rep).
+          </div>
+
+          <div class="stage-controls">
+            <span class="stage-hint" data-i18n="stage_hint">Click to preview the in-game Kill FX:</span>
+            <button id="simKillBtn" class="btn btn-crimson btn-sm" type="button" data-i18n="stage_btn">Simulate Kill!</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPARISON: ADDON-ONLY VS LIVE SYNC -->
+    <section id="compare">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="font-display" data-i18n="cmp_title">Addon-Only vs. Live Sync Companion</h2>
+          <p data-i18n="cmp_sub">
+            Bounty Master works right out of the box as a pure WoW addon. Because Blizzard isolates factions and limits in-game addon channels, installing the tiny open-source Live Sync Companion unlocks the full global experience.
+          </p>
+        </div>
+
+        <div class="compare-grid">
+          <div class="compare-card limits">
+            <h3>
+              <span class="font-display" data-i18n="cmp_left_h">Addon-Only Mode</span>
+              <span class="dl-tag" style="background:var(--crimson-soft);color:#ff8a90;margin:0;" data-i18n="cmp_left_tag">LIMITATIONS</span>
+            </h3>
+            <p class="compare-sub" data-i18n="cmp_left_sub">Zero external software — runs purely inside WoW using #BountyMaster and silent peer mesh.</p>
+            <ul class="compare-list">
+              <li>
+                <span class="ico good">✓</span>
+                <div><strong data-i18n="cl_1_t">Global #BountyMaster Board, Mailbox Payouts & Leaderboard</strong><span class="desc" data-i18n="cl_1_d">Works immediately with online players of your faction.</span></div>
+              </li>
+              <li>
+                <span class="ico bad">×</span>
+                <div><strong data-i18n="cl_2_t">Online-Only Synchronization</strong><span class="desc" data-i18n="cl_2_d">Bounties only propagate while other addon users are online in your faction.</span></div>
+              </li>
+              <li>
+                <span class="ico bad">×</span>
+                <div><strong data-i18n="cl_3_t">No "Bounty Placed On Your Head!" Alert</strong><span class="desc" data-i18n="cl_3_d">Blizzard strictly blocks Alliance ↔ Horde addon messages, so you cannot be notified when an enemy targets you.</span></div>
+              </li>
+              <li>
+                <span class="ico bad">×</span>
+                <div><strong data-i18n="cl_4_t">No Cross-Faction Betrayal Contracts</strong><span class="desc" data-i18n="cl_4_d">You cannot place a bounty on a same-faction player to have enemy-faction hunters take them out for 2× Reputation.</span></div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="compare-card live">
+            <h3>
+              <span class="font-display" data-i18n="cmp_right_h">With Live Sync Companion</span>
+              <span class="dl-tag emerald" style="margin:0;" data-i18n="cmp_right_tag">FULL EXPERIENCE</span>
+            </h3>
+            <p class="compare-sub" data-i18n="cmp_right_sub">Silent background tray app (like Raider.IO / TSM). Reads only SavedVariables — zero extra windows after 1-time setup.</p>
+            <ul class="compare-list">
+              <li>
+                <span class="ico good">✓</span>
+                <div><strong data-i18n="cr_1_t">24/7 Offline-Persistent Global Board</strong><span class="desc" data-i18n="cr_1_d">Every bounty stays alive on the global server even if posters log off or are across the world.</span></div>
+              </li>
+              <li>
+                <span class="ico good">✓</span>
+                <div><strong data-i18n="cr_2_t">Instant "WANTED: BOUNTY ON YOUR HEAD!" Overlay</strong><span class="desc" data-i18n="cr_2_d">Get an immediate transparent desktop alert the second someone places a bounty on you — showing who posted it and for how much.</span></div>
+              </li>
+              <li>
+                <span class="ico good">✓</span>
+                <div><strong data-i18n="cr_3_t">Cross-Faction Betrayal Bounties (2× Reputation)</strong><span class="desc" data-i18n="cr_3_d">Mark a griefer in your own faction; the server routes the contract to enemy-faction hunters who earn +20 Rep (2×) on verified kill!</span></div>
+              </li>
+              <li>
+                <span class="ico good">✓</span>
+                <div><strong data-i18n="cr_4_t">100% Open Source & Auto-Configured</strong><span class="desc" data-i18n="cr_4_d">Auto-detects your WoW _forever_ folder, sits silently in the system tray, and syncs automatically.</span></div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD HUB -->
+    <section id="download">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="font-display" data-i18n="dl_title">Download Bounty Master</h2>
+          <p data-i18n="dl_sub">100% free, open-source MIT license. All files are built directly from public source code via GitHub Actions.</p>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card featured">
+            <div>
+              <span class="dl-tag gold" data-i18n="dl1_tag">STEP 1 • REQUIRED</span>
+              <h3 class="font-display">Bounty Master AddOn (v1.0.0)</h3>
+              <p data-i18n="dl1_desc">The complete WoW: Forever 1.60.1 addon with custom forged textures, global #BountyMaster network, Mailbox payout automation, 2-strike protection, and Reputation Leaderboard.</p>
+              <div class="dl-meta">Interface: 16001 • Extract to <code>_forever_\Interface\AddOns\BountyMaster</code></div>
+            </div>
+            <div class="dl-actions">
+              <a class="btn btn-gold" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Addon.zip" data-i18n="dl1_btn">Download AddOn (.zip)</a>
+              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener" data-i18n="dl_releases">All Releases</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div>
+              <span class="dl-tag emerald" data-i18n="dl2_tag">STEP 2 • RECOMMENDED FOR FULL SYNC</span>
+              <h3 class="font-display">Live Sync Companion (Open Source)</h3>
+              <p data-i18n="dl2_desc">Unlocks 24/7 offline global sync, instant "Bounty On Your Head!" alerts, and Cross-Faction 2× Rep betrayal bounties. Prefer running directly from Python source instead of an .exe? Both options are right here!</p>
+              <div class="dl-meta" data-i18n="dl2_meta">Windows 10/11 • Transparent GitHub Actions build + raw .py source</div>
+            </div>
+            <div class="dl-actions">
+              <a class="btn btn-crimson" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Companion.exe" data-i18n="dl2_btn_exe">Download Companion (.exe)</a>
+              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/tree/main/companion" target="_blank" rel="noopener" data-i18n="dl2_btn_src">Inspect / Run Python Source</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="font-display" data-i18n="feat_title">Forged for World PvP</h2>
+          <p data-i18n="feat_sub">Built from scratch specifically for World of Warcraft: Forever 1.60.1 — no guild dependency, no chat spam, no fake kills.</p>
+        </div>
+
+        <div class="feat-grid">
+          <div class="feat-card">
+            <div class="feat-ico">⚔️</div>
+            <h4 data-i18n="f1_t">Zero-Typing GUID Targets</h4>
+            <p data-i18n="f1_d">Every bounty requires a real verified Player-GUID (from live target, nearby sighting, or automatic Death Recap killer capture). Zero fake names.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico">📬</div>
+            <h4 data-i18n="f2_t">1-Click Mailbox Payouts</h4>
+            <p data-i18n="f2_d">When your bounty is claimed, opening any Mailbox pops up a dedicated Payout Due panel that auto-fills recipient, gold, and contract subject in 1 click.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico">⚖️</div>
+            <h4 data-i18n="f3_t">2-Strike Anti-Scam Law</h4>
+            <p data-i18n="f3_d">Unpaid bounties over 3 days trigger Strike 1 (posting locked + -50 Rep). A 2nd offense triggers a Permanent Ban synchronized across the network.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico">🏆</div>
+            <h4 data-i18n="f4_t">Reputation & Leaderboard</h4>
+            <p data-i18n="f4_d">Earn +10 Rep per bounty kill, +20 Rep (2×) for Honor/Cross-Faction kills, and +15 Trust Rep for prompt payouts — protected by 24h anti-farming cooldowns.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico">🗡️</div>
+            <h4 data-i18n="f5_t">Cinematic Kill FX</h4>
+            <p data-i18n="f5_d">Fulfilling a contract triggers a custom animated dagger-slam & crimson slash banner featuring live Hunter vs. Slain Target portraits.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico">🗺️</div>
+            <h4 data-i18n="f6_t">Map Pins & Nameplate Badges</h4>
+            <p data-i18n="f6_d">Track last-known coordinates on the World Map and spot wanted targets immediately via floating nameplate badges and tooltip tags.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPEN SOURCE & SECURITY -->
+    <section id="security">
+      <div class="container">
+        <div class="trust-box">
+          <div>
+            <h3 class="font-display" data-i18n="sec_title">100% Open Source & Blizzard ToS Compliant</h3>
+            <p data-i18n="sec_p1">
+              We know downloading an external app for WoW can feel risky. That's why every single line of Bounty Master — the Lua addon, the Companion sync script, and the backend API — is 100% public on GitHub under the MIT License.
+            </p>
+            <p data-i18n="sec_p2">
+              Just like TradeSkillMaster and Raider.IO, the Companion NEVER injects DLLs, NEVER reads WoW process memory, and NEVER automates gameplay. It only reads/writes your standard <code>SavedVariables\BountyMaster.lua</code> file.
+            </p>
+            <a class="btn btn-outline btn-sm" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="sec_btn">Audit Code on GitHub →</a>
+          </div>
+          <div class="code-box">
+            <span class="cm"># How Live Sync works (100% ToS-Safe)</span><br/>
+            <span class="kw">WoW Addon</span> &lt;--&gt; <span class="ok">SavedVariables/BountyMaster.lua</span><br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;^<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="cm">(Standard File Watch)</span><br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;v<br/>
+            <span class="kw">Open-Source Companion</span> &lt;--&gt; <span class="ok">Global Sync API</span><br/>
+            <span class="cm"># Zero Memory Read • Zero Injection • Zero Automation</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSTALL STEPS -->
+    <section id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="font-display" data-i18n="ins_title">Quick 3-Step Setup</h2>
+          <p data-i18n="ins_sub">Up and hunting in under 30 seconds.</p>
+        </div>
+        <div class="steps-grid">
+          <div class="step">
+            <div class="step-num">1</div>
+            <h4 data-i18n="s1_t">Install the AddOn</h4>
+            <p data-i18n="s1_d">Download <code>BountyMaster-Addon.zip</code> and extract the <code>BountyMaster</code> folder into <code>World of Warcraft\_forever_\Interface\AddOns\</code>.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <h4 data-i18n="s2_t">Start Live Sync (Optional)</h4>
+            <p data-i18n="s2_d">Run <code>BountyMaster-Companion.exe</code> (or <code>python bountymaster_sync.py</code>). It auto-detects WoW and minimizes silently to your system tray.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <h4 data-i18n="s3_t">Type /bm In-Game</h4>
+            <p data-i18n="s3_d">Open the Global Bounty Board with <code>/bm</code>, try <code>/bm demo</code> to preview animations, or target an enemy and right-click → <strong>Post Bounty</strong>!</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="links">
+        <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/warlordsw/BountyMaster/issues" target="_blank" rel="noopener">Report a Bug</a>
+      </div>
+      <p>Bounty Master is an independent, free, open-source community project by <a href="https://github.com/warlordsw" target="_blank" rel="noopener">@warlordsw</a>. Not affiliated with Blizzard Entertainment.</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

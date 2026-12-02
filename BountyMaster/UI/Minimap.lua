@@ -1,0 +1,178 @@
+-- Bounty Master - Draggable Minimap Medallion, Slash Commands, and Addon Bootstrap
+local ADDON, BM = ...
+local T = BM.Theme
+
+local miniBtn
+
+local function UpdateMinimapPos()
+    if not miniBtn then return end
+    local angle = math.rad((BM.db and BM.db.minimapAngle) or 215)
+    local radius = 82
+    local x = math.cos(angle) * radius
+    local y = math.sin(angle) * radius
+    miniBtn:ClearAllPoints()
+    miniBtn:SetPoint("CENTER", Minimap, "CENTER", x, y)
+end
+
+local function UpdateMinimapBadge()
+    if not miniBtn then return end
+    local n = BM.CountAllActive()
+    if n > 0 then
+        miniBtn.badgeText:SetText(n > 99 and "99+" or tostring(n))
+        miniBtn.badge:Show()
+    else
+        miniBtn.badge:Hide()
+    end
+end
+
+local function BuildMinimapButton()
+    if miniBtn or not Minimap then return end
+    local b = CreateFrame("Button", "BountyMasterMinimapButton", Minimap)
+    b:SetSize(32, 32)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(26, 26)
+    b.icon:SetPoint("CENTER")
+    b.icon:SetTexture(BM.MEDIA .. "emblem")
+
+    b.ring = b:CreateTexture(nil, "OVERLAY")
+    b.ring:SetAllPoints()
+    b.ring:SetTexture(BM.MEDIA .. "ring")
+
+    b.badge = CreateFrame("Frame", nil, b)
+    b.badge:SetSize(18, 15)
+    b.badge:SetPoint("TOPRIGHT", 4, 4)
+    b.badge:SetFrameLevel(b:GetFrameLevel() + 4)
+    T.Box(b.badge, T.C.crimson, T.C.goldBright)
+    b.badgeText = b.badge:CreateFontString(nil, "OVERLAY")
+    T.Font(b.badgeText, 9, T.C.ivory)
+    b.badgeText:SetPoint("CENTER", 0, 0)
+    b.badge:Hide()
+
+    b:SetScript("OnDragStart", function(self)
+        self._dragging = true
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local scale = Minimap:GetEffectiveScale()
+            cx, cy = cx / scale, cy / scale
+            local deg = math.deg(math.atan2(cy - my, cx - mx))
+            if BM.db then BM.db.minimapAngle = deg end
+            UpdateMinimapPos()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self)
+        self._dragging = false
+        self:SetScript("OnUpdate", nil)
+    end)
+
+    b:SetScript("OnClick", function(_, btn)
+        BM.PlaySFX("click")
+        if btn == "RightButton" then
+            BM.OpenPostModal()
+        else
+            BM.ToggleBoard()
+        end
+    end)
+
+    b:SetScript("OnEnter", function(self)
+        local zone = BM.CurrentZone()
+        local zn = BM.CountZoneActive()
+        local an = BM.CountAllActive()
+        local peers = BM.Sync and BM.Sync.PeerCount() or 0
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("|cFFD4A84BBounty|r |cFFEFE8DAMaster|r  |cFF9A92A6v" .. BM.VERSION .. "|r")
+        GameTooltip:AddDoubleLine("Global Active Bounties:", "|cFFF2CE74" .. an .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddDoubleLine("In " .. zone .. ":", "|cFFEFE8DA" .. zn .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddDoubleLine("Silent Mesh Peers:", "|cFF38B27A" .. peers .. "|r", 0.7, 0.7, 0.75)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("|cFFF2CE74Left-Click:|r Open Global Bounty Board", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("|cFFF2CE74Right-Click:|r Post Bounty (Enemy or Same-Faction)", 0.85, 0.85, 0.85)
+        GameTooltip:AddLine("|cFF9A92A6Drag:|r Move icon around minimap", 0.6, 0.6, 0.65)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    miniBtn = b
+    UpdateMinimapPos()
+    UpdateMinimapBadge()
+end
+
+-- ---------------------------------------------------------------------------
+-- Slash commands: /bm, /bounty, /bountymaster
+-- ---------------------------------------------------------------------------
+SLASH_BOUNTYMASTER1 = "/bm"
+SLASH_BOUNTYMASTER2 = "/bounty"
+SLASH_BOUNTYMASTER3 = "/bountymaster"
+
+SlashCmdList["BOUNTYMASTER"] = function(raw)
+    local cmd = strtrim(tostring(raw or "")):lower()
+    if cmd == "" or cmd == "open" or cmd == "board" then
+        BM.ToggleBoard()
+    elseif cmd == "post" or cmd == "new" then
+        BM.OpenPostModal()
+    elseif cmd == "join" then
+        if BM.Sync then BM.Sync.JoinBountyChannel(true) end
+    elseif cmd == "payout" or cmd == "mail" then
+        if BM.Payout then BM.Payout.TogglePreview() end
+    elseif cmd == "fx" or cmd == "killfx" or cmd == "anim" then
+        if BM.KillFX then BM.KillFX.PlayDemo() end
+    elseif cmd == "wanted" then
+        if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
+    elseif cmd == "companion" or cmd == "livesync" or cmd == "download" then
+        if BM.OpenCompanionModal then BM.OpenCompanionModal() end
+    elseif cmd == "lb" or cmd == "top" or cmd == "rep" or cmd == "leaderboard" then
+        BM.OpenBoard("leaderboard")
+    elseif cmd == "profile" or cmd == "me" then
+        BM.OpenBoard("profile")
+    elseif cmd == "sync" then
+        if BM.Sync then
+            BM.Sync.RequestGlobalSync(true)
+            BM.Print("Global sync pulse sent.")
+        end
+    elseif cmd == "demo" then
+        local on = BM.ToggleDemoMode()
+        BM.OpenBoard("global")
+        BM.Print(on and "Demo mode ON." or "Demo mode OFF.")
+    elseif cmd == "settings" or cmd == "options" then
+        BM.OpenBoard("settings")
+    elseif cmd == "debug" then
+        BM.debug = not BM.debug
+        BM.Print("Debug logging: " .. (BM.debug and "ON" or "OFF"))
+    else
+        BM.Print("Commands: |cFFF2CE74/bm|r (board), |cFFF2CE74/bm post|r (new bounty), |cFFF2CE74/bm join|r (join #BountyMaster), |cFFF2CE74/bm sync|r (sync), |cFFF2CE74/bm demo|r (preview)")
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Bootstrap on PLAYER_LOGIN
+-- ---------------------------------------------------------------------------
+BM.On("PLAYER_LOGIN", function()
+    BM.InitStore()
+    BM.Sync.Start()
+    BM.Tracker.Start()
+    BM.Alerts.Start()
+    BM.KillFX.Start()
+    BM.StartBoard()
+    BM.Payout.Start()
+    BM.StartMapPins()
+    BuildMinimapButton()
+
+    BM.Listen("CONTRACTS_CHANGED", UpdateMinimapBadge)
+    BM.Listen("ZONE_CHANGED", UpdateMinimapBadge)
+
+    BM.Print(("v%s loaded (Silent Global Network). Type |cFFF2CE74/bm|r or |cFFF2CE74/bm companion|r for Live Sync info."):format(BM.VERSION))
+
+    -- Show Live Sync welcome & limitations modal once on login if Companion isn't connected yet
+    if BM.db and not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
+        C_Timer.After(5.0, function()
+            if BM.OpenCompanionModal and BM.db and not BM.db.hideCompanionPrompt and not BM.IsCompanionConnected() then
+                BM.OpenCompanionModal()
+            end
+        end)
+    end
+end)

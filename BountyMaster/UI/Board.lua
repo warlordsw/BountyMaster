@@ -1,0 +1,1341 @@
+-- Bounty Master - Main Global Obsidian & Burnished Gold Bounty Board Window
+local ADDON, BM = ...
+local T = BM.Theme
+
+local win
+local activeTab = "global"   -- "profile" | "global" | "leaderboard" | "zone" | "mine" | "history" | "settings"
+local sideFilter = "all"     -- "all" | "enemy" | "friendly"
+local sortBy = "gold"        -- "gold" | "newest" | "spotted"
+local searchQuery = ""
+local cardPool = {}
+local lbPool = {}
+
+local W, H = 824, 588
+local HEADER_H = 56
+local RAIL_W = 186
+local CARD_H = 104
+local CARD_GAP = 10
+local LB_ROW_H = 66
+local LB_GAP = 8
+
+local function OpenWhisper(playerName)
+    if not playerName or playerName == "" then return end
+    local target = BM.WhisperTarget(playerName)
+    if ChatFrame_OpenChat then
+        ChatFrame_OpenChat("/w " .. target .. " ")
+    elseif DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox then
+        local eb = DEFAULT_CHAT_FRAME.editBox
+        eb:SetAttribute("chatType", "WHISPER")
+        eb:SetAttribute("tellTarget", target)
+        eb:Show()
+        eb:SetFocus()
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Contract Card Builder (recycled pool)
+-- ---------------------------------------------------------------------------
+local function AcquireCard(parent, idx)
+    local c = cardPool[idx]
+    if c then return c end
+
+    c = CreateFrame("Frame", nil, parent)
+    c:SetHeight(CARD_H)
+    T.SkinTexture(c, "card_parchment", T.C.goldDim, T.C.gold)
+
+    c.strip = c:CreateTexture(nil, "ARTWORK")
+    c.strip:SetWidth(4)
+    c.strip:SetPoint("TOPLEFT", 1, -1)
+    c.strip:SetPoint("BOTTOMLEFT", 1, 1)
+
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+        self._bg:SetVertexColor(1.18, 1.13, 1.06, 1)
+        T.SetBorderColor(self, T.C.gold, T.C.goldBright)
+    end)
+    c:SetScript("OnLeave", function(self)
+        self._bg:SetVertexColor(1, 1, 1, 1)
+        T.SetBorderColor(self, T.C.goldDim, T.C.gold)
+    end)
+
+    c.avatar = T.ClassAvatar(c, 46)
+    c.avatar:SetPoint("TOPLEFT", 14, -14)
+
+    c.name = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.name, 14, T.C.ivory)
+    c.name:SetPoint("TOPLEFT", c.avatar, "TOPRIGHT", 12, 1)
+    c.name:SetJustifyH("LEFT")
+
+    c.meta = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.meta, 10, T.C.muted)
+    c.meta:SetPoint("LEFT", c.name, "RIGHT", 8, -1)
+
+    c.sidePill = T.Pill(c, "ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+    c.sidePill:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
+
+    c.zonePill = T.Pill(c, "", T.C.inset, T.C.ivory, T.C.border)
+    c.zonePill:SetPoint("LEFT", c.sidePill, "RIGHT", 6, 0)
+
+    c.seenPill = T.Pill(c, "", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+    c.seenPill:SetPoint("LEFT", c.zonePill, "RIGHT", 6, 0)
+
+    c.quoteBox = CreateFrame("Frame", nil, c)
+    c.quoteBox:SetHeight(24)
+    c.quoteBox:SetPoint("TOPLEFT", c.sidePill, "BOTTOMLEFT", 0, -6)
+    c.quoteBox:SetPoint("RIGHT", c, "RIGHT", -168, 0)
+    T.Box(c.quoteBox, T.C.inset, { 0.16, 0.14, 0.20, 0.85 })
+
+    c.quote = c.quoteBox:CreateFontString(nil, "OVERLAY")
+    T.Font(c.quote, 10, { 0.88, 0.84, 0.74, 1 })
+    c.quote:SetPoint("LEFT", 8, 0)
+    c.quote:SetPoint("RIGHT", -8, 0)
+    c.quote:SetJustifyH("LEFT")
+    c.quote:SetWordWrap(false)
+
+    c.footer = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.footer, 10, T.C.dim)
+    c.footer:SetPoint("BOTTOMLEFT", 16, 7)
+    c.footer:SetPoint("RIGHT", c, "RIGHT", -168, 0)
+    c.footer:SetJustifyH("LEFT")
+    c.footer:SetWordWrap(false)
+
+    c.goldPlate = CreateFrame("Frame", nil, c)
+    c.goldPlate:SetSize(144, 46)
+    c.goldPlate:SetPoint("TOPRIGHT", -12, -10)
+    T.Box(c.goldPlate, T.C.rail, T.C.goldDim, T.C.gold)
+
+    c.goldLbl = c.goldPlate:CreateFontString(nil, "OVERLAY")
+    T.Font(c.goldLbl, 9, T.C.muted)
+    c.goldLbl:SetPoint("TOP", 0, -5)
+    c.goldLbl:SetText("BOUNTY REWARD")
+
+    c.goldVal = c.goldPlate:CreateFontString(nil, "OVERLAY")
+    T.Font(c.goldVal, 15, T.C.goldBright)
+    c.goldVal:SetPoint("BOTTOM", 0, 6)
+
+    c.btnPrimary = T.Button(c, "+ Pot", 70, 24, "dark")
+    c.btnPrimary:SetPoint("BOTTOMRIGHT", -86, 10)
+
+    c.btnSecondary = T.Button(c, "Whisper", 70, 24, "ghost")
+    c.btnSecondary:SetPoint("BOTTOMRIGHT", -12, 10)
+
+    cardPool[idx] = c
+    return c
+end
+
+local function PopulateCard(card, data)
+    local curZone, curMap = BM.CurrentZone()
+    local sameZone = BM.IsSameZone(data, curZone, curMap)
+    local pot, backers = BM.TotalPot(data)
+    local me = BM.Me()
+    local isMine = me and BM.SamePlayer(data.poster, me)
+    local isHunter = me and data.doneBy and BM.SamePlayer(data.doneBy, me)
+    local isFriendly = (data.side == "friendly")
+
+    -- Strip color by state & faction
+    if data.state == "p" or data.state == "d" then
+        card.strip:SetColorTexture(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+    elseif data.state == "x" or data.state == "e" then
+        card.strip:SetColorTexture(T.C.dim[1], T.C.dim[2], T.C.dim[3], 1)
+    elseif isFriendly then
+        card.strip:SetColorTexture(T.C.violet[1], T.C.violet[2], T.C.violet[3], 1)
+    elseif pot >= 10 * 10000 then
+        card.strip:SetColorTexture(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+    else
+        card.strip:SetColorTexture(T.C.crimson[1], T.C.crimson[2], T.C.crimson[3], 1)
+    end
+
+    card.avatar:SetClass(data.class, data.level)
+    card.name:SetText(BM.ColorName(data.target, data.class))
+
+    local clsTxt = data.class and BM.CLASSES[data.class] or ""
+    local raceTxt = data.race and (data.race .. " ") or ""
+    card.meta:SetText(raceTxt .. clsTxt)
+
+    -- Faction side pill
+    if isFriendly then
+        card.sidePill:SetPill("SAME FACTION", T.C.violetSoft, T.C.violet, T.C.violet)
+    else
+        card.sidePill:SetPill("ENEMY", T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+    end
+
+    -- Zone pill
+    local zLabel = (data.seen and data.seen.zone and data.seen.zone ~= "") and data.seen.zone
+        or ((data.zone and data.zone ~= "") and data.zone or "Global")
+    if sameZone and data.state == "o" then
+        card.zonePill:SetPill("● " .. zLabel, T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+    else
+        card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
+    end
+
+    -- State or Sighting pill
+    if data.state == "d" then
+        card.seenPill:SetPill("CLAIMED • " .. BM.ShortDisplay(data.doneBy), T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        card.seenPill:Show()
+    elseif data.state == "p" then
+        card.seenPill:SetPill("RESOLVED • " .. BM.ShortDisplay(data.doneBy or data.poster), T.C.emeraldSoft, T.C.goldBright, T.C.goldDim)
+        card.seenPill:Show()
+    elseif data.state == "x" then
+        card.seenPill:SetPill("WITHDRAWN", T.C.inset, T.C.dim, T.C.border)
+        card.seenPill:Show()
+    elseif data.state == "e" then
+        card.seenPill:SetPill("EXPIRED", T.C.inset, T.C.dim, T.C.border)
+        card.seenPill:Show()
+    elseif data.seen and (time() - (data.seen.t or 0)) <= 20 * 60 then
+        local where = (data.seen.sub and data.seen.sub ~= "") and data.seen.sub or "Spotted"
+        local coords = (data.seen.x and data.seen.y) and (" (%d,%d)"):format(math.floor(data.seen.x / 10), math.floor(data.seen.y / 10)) or ""
+        card.seenPill:SetPill(where .. coords .. " • " .. BM.TimeAgo(data.seen.t), T.C.inset, T.C.goldBright, T.C.goldDim)
+        card.seenPill:Show()
+    else
+        card.seenPill:Hide()
+    end
+
+    if data.note and data.note ~= "" then
+        card.quote:SetText('"' .. data.note .. '"')
+        card.quote:SetTextColor(0.90, 0.86, 0.76, 1)
+    else
+        card.quote:SetText("No additional intel provided.")
+        card.quote:SetTextColor(0.45, 0.42, 0.50, 1)
+    end
+
+    local backerStr = backers > 0 and ("  •  |cFFF2CE74+" .. backers .. " backer" .. (backers == 1 and "" or "s") .. "|r") or ""
+    local rep = BM.PosterReputation(data.poster)
+    local pRepScore = BM.PlayerReputation(data.poster)
+    local pStrikes = BM.StrikeCount(data.poster)
+    local repStr = ""
+    if BM.IsBanned(data.poster) then
+        repStr = "  •  |cFFE5484D[BANNED]|r"
+    elseif pStrikes >= 1 or rep.overdue > 0 or rep.disputed > 0 then
+        repStr = ("  •  |cFFE5484D[!] Strike %d/2|r"):format(math.max(1, pStrikes))
+    elseif pRepScore > 0 then
+        local rankName = BM.ReputationRank(pRepScore, data.poster)
+        repStr = ("  •  |cFF38B27A[%s • %d Rep]|r"):format(rankName, pRepScore)
+    elseif rep.verified > 0 then
+        repStr = ("  •  |cFF38B27A[Verified Payer: %d]|r"):format(rep.verified)
+    elseif rep.paid > 0 then
+        repStr = ("  •  |cFF38B27A[Paid: %d]|r"):format(rep.paid)
+    end
+    local timeStr = (data.state == "o") and BM.TimeLeft(data.expires) or BM.TimeAgo(data.closedAt or data.doneAt or data.created)
+    card.footer:SetText(("Posted by %s%s  •  %s%s"):format(BM.ShortDisplay(data.poster), repStr, timeStr, backerStr))
+
+    if isFriendly then
+        card.goldLbl:SetText("SAME-FACTION MARK")
+        card.goldVal:SetText("|cFFD088FF2x REP (+20)|r")
+        T.SetBorderColor(card.goldPlate, T.C.violet, T.C.goldBright)
+    else
+        card.goldLbl:SetText(backers > 0 and ("TOTAL POT (+" .. backers .. ")") or "BOUNTY REWARD")
+        card.goldVal:SetText(pot > 0 and BM.MoneyText(pot, true) or "|cFF38B27A2x REP (+20)|r")
+        if pot >= 10 * 10000 then
+            T.SetBorderColor(card.goldPlate, T.C.gold, T.C.goldBright)
+        else
+            T.SetBorderColor(card.goldPlate, T.C.goldDim, T.C.gold)
+        end
+    end
+
+    card.btnPrimary:Show()
+    card.btnSecondary:Show()
+
+    if data.state == "o" then
+        if BM.demoMode then
+            -- Demo Preview: 1-click "Simulate Kill" lets you watch the full fulfillment lifecycle live!
+            card.btnPrimary:SetLabel("Sim Kill!")
+            card.btnPrimary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                local isMyOwn = me and BM.SamePlayer(data.poster, me)
+                local hunter = isMyOwn and "Lyra Dawn" or (me or "You")
+                local isLocal = not isMyOwn
+                local zone = data.zone or BM.CurrentZone()
+                BM.FulfilContract(data, hunter, zone, isLocal, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
+                -- In demo mode, update demo leaderboard rep live so user sees Reputation climb too!
+                if isLocal and BM.KillFX then
+                    local repGain = (BM.TotalPot(data) == 0) and BM.REP_DOUBLE or BM.REP_KILL
+                    BM.Print(("|cFF38B27A(Demo) +%d Reputation!|r You fulfilled %s's bounty on %s."):format(
+                        repGain, BM.ShortDisplay(data.poster), BM.ColorName(data.target, data.class)))
+                elseif isMyOwn and BM.Payout then
+                    BM.Print(("(Demo) %s fulfilled YOUR bounty on %s! Previewing Mailbox Payout window in 3s..."):format(
+                        hunter, BM.ColorName(data.target, data.class)))
+                    C_Timer.After(3.0, function()
+                        if BM.demoMode and BM.Payout then BM.Payout.TogglePreview() end
+                    end)
+                end
+            end)
+            card.btnSecondary:SetLabel(isMine and "Withdraw" or "+ Pot")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                if isMine then BM.WithdrawContract(data) else BM.OpenPotModal(data) end
+            end)
+        elseif isMine then
+            if isFriendly then
+                card.btnPrimary:SetLabel("Resolve")
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    BM.MarkPaid(data)
+                end)
+            else
+                card.btnPrimary:SetLabel("Edit")
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    BM.OpenPostModal({
+                        name = data.target, guid = data.guid, side = data.side, class = data.class,
+                        race = data.race, level = data.level, reward = data.reward, note = data.note,
+                    })
+                end)
+            end
+            card.btnSecondary:SetLabel("Withdraw")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                BM.WithdrawContract(data)
+            end)
+        else
+            if isFriendly then
+                card.btnPrimary:Hide()
+            else
+                card.btnPrimary:SetLabel("+ Pot")
+                card.btnPrimary:SetScript("OnClick", function()
+                    BM.PlaySFX("click")
+                    BM.OpenPotModal(data)
+                end)
+            end
+            card.btnSecondary:SetLabel("Whisper")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(data.poster)
+            end)
+        end
+    elseif data.state == "d" then
+        if isMine then
+            card.btnPrimary:SetLabel("Mark Paid")
+            card.btnPrimary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                BM.MarkPaid(data)
+            end)
+            card.btnSecondary:SetLabel("Whisper")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(data.doneBy)
+            end)
+        elseif isHunter then
+            card.btnPrimary:SetLabel("Announce")
+            card.btnPrimary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                if BM.Sync then
+                    local ok, info = BM.Sync.SendToBountyChannel(BM.Sync.FormatChannelClaim(data))
+                    if ok then BM.Print("Claim announced in " .. tostring(info or "#BountyMaster") .. ".")
+                    elseif info then BM.Print(info) end
+                end
+            end)
+            card.btnSecondary:SetLabel("Whisper")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(data.poster)
+            end)
+        else
+            card.btnPrimary:Hide()
+            card.btnSecondary:SetLabel("Whisper")
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(data.doneBy or data.poster)
+            end)
+        end
+    else
+        card.btnPrimary:Hide()
+        card.btnSecondary:Hide()
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Global Reputation Leaderboard Row Builder (recycled pool)
+-- ---------------------------------------------------------------------------
+local function AcquireLeaderRow(parent, idx)
+    local r = lbPool[idx]
+    if r then return r end
+
+    r = CreateFrame("Frame", nil, parent)
+    r:SetHeight(LB_ROW_H)
+    T.SkinTexture(r, "card_parchment", T.C.goldDim, T.C.gold)
+
+    r.rankBox = CreateFrame("Frame", nil, r)
+    r.rankBox:SetSize(38, 38)
+    r.rankBox:SetPoint("LEFT", 12, 0)
+    T.Box(r.rankBox, T.C.rail, T.C.gold)
+
+    r.rankText = r.rankBox:CreateFontString(nil, "OVERLAY")
+    T.Font(r.rankText, 15, T.C.goldBright, "OUTLINE")
+    r.rankText:SetPoint("CENTER", 0, 0)
+
+    r.avatar = T.ClassAvatar(r, 44)
+    r.avatar:SetPoint("LEFT", r.rankBox, "RIGHT", 10, 0)
+
+    r.name = r:CreateFontString(nil, "OVERLAY")
+    T.Font(r.name, 14, T.C.ivory, "OUTLINE")
+    r.name:SetPoint("TOPLEFT", r.avatar, "TOPRIGHT", 10, -4)
+
+    r.tierPill = T.Pill(r, "Initiate", T.C.inset, T.C.goldBright, T.C.goldDim)
+    r.tierPill:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
+
+    r.stats = r:CreateFontString(nil, "OVERLAY")
+    T.Font(r.stats, 10, T.C.muted)
+    r.stats:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -5)
+
+    r.repPlate = CreateFrame("Frame", nil, r)
+    r.repPlate:SetSize(116, 44)
+    r.repPlate:SetPoint("RIGHT", -12, 0)
+    T.Box(r.repPlate, T.C.rail, T.C.goldDim, T.C.gold)
+
+    r.repLbl = r.repPlate:CreateFontString(nil, "OVERLAY")
+    T.Font(r.repLbl, 8, T.C.muted)
+    r.repLbl:SetPoint("TOP", 0, -5)
+    r.repLbl:SetText("REPUTATION")
+
+    r.repVal = r.repPlate:CreateFontString(nil, "OVERLAY")
+    T.Font(r.repVal, 16, T.C.goldBright, "OUTLINE")
+    r.repVal:SetPoint("BOTTOM", 0, 5)
+
+    lbPool[idx] = r
+    return r
+end
+
+local function PopulateLeaderRow(r, rankIdx, data)
+    local isMe = BM.IsMe(data.name)
+    r.rankText:SetText("#" .. rankIdx)
+    if rankIdx == 1 then
+        T.SetBorderColor(r.rankBox, T.C.goldBright, T.C.goldBright)
+        r.rankText:SetTextColor(1.0, 0.85, 0.35, 1)
+    elseif rankIdx == 2 then
+        T.SetBorderColor(r.rankBox, { 0.80, 0.84, 0.90, 1 })
+        r.rankText:SetTextColor(0.84, 0.88, 0.94, 1)
+    elseif rankIdx == 3 then
+        T.SetBorderColor(r.rankBox, { 0.82, 0.54, 0.32, 1 })
+        r.rankText:SetTextColor(0.88, 0.60, 0.36, 1)
+    else
+        T.SetBorderColor(r.rankBox, T.C.border)
+        r.rankText:SetTextColor(0.65, 0.62, 0.70, 1)
+    end
+
+    if isMe then
+        T.SetBorderColor(r, T.C.emerald, T.C.goldBright)
+    else
+        T.SetBorderColor(r, T.C.goldDim, T.C.gold)
+    end
+
+    r.avatar:SetClass(data.class, data.level)
+    r.name:SetText(BM.ColorName(data.name, data.class) .. (isMe and " |cFF38B27A(You)|r" or ""))
+
+    local tierTitle, tierCol = BM.ReputationRank(data.rep, data.name)
+    r.tierPill:SetPill(tierTitle, T.C.inset, tierCol, tierCol)
+
+    r.stats:SetText(("Bounties: |cFFEFE8DA%d|r  •  2x Honor/Special: |cFFD088FF%d|r  •  Verified Payouts: |cFF38B27A%d|r"):format(
+        data.kills or 0, data.doubleKills or 0, data.paid or 0
+    ))
+
+    r.repVal:SetText(tostring(data.rep or 0) .. " |cFFD4A84BRep|r")
+end
+
+-- ---------------------------------------------------------------------------
+-- My Profile & Reputation View
+-- ---------------------------------------------------------------------------
+local function NextTierInfo(rep)
+    rep = tonumber(rep) or 0
+    if rep < 30  then return 0,   30,  "Trusted Hunter" end
+    if rep < 80  then return 30,  80,  "Iron Vanguard" end
+    if rep < 180 then return 80,  180, "Shadow Warden" end
+    if rep < 350 then return 180, 350, "Grand Bounty Master" end
+    return 350, 350, "MAX RANK"
+end
+
+local function BuildProfilePane(parent)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetAllPoints()
+
+    -- Top Hero Profile Card
+    p.hero = CreateFrame("Frame", nil, p)
+    p.hero:SetHeight(148)
+    p.hero:SetPoint("TOPLEFT", 16, -14)
+    p.hero:SetPoint("TOPRIGHT", -16, -14)
+    T.SkinTexture(p.hero, "card_parchment", T.C.gold, T.C.goldBright)
+
+    -- Ornate 84x84 live 3D portrait
+    p.portBox = CreateFrame("Frame", nil, p.hero)
+    p.portBox:SetSize(86, 86)
+    p.portBox:SetPoint("TOPLEFT", 16, -16)
+
+    p.portTex = p.portBox:CreateTexture(nil, "ARTWORK", nil, 1)
+    p.portTex:SetSize(68, 68)
+    p.portTex:SetPoint("CENTER")
+    local mask = p.portBox:CreateMaskTexture()
+    mask:SetTexture(T.PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(p.portTex)
+    p.portTex:AddMaskTexture(mask)
+
+    p.portRing = p.portBox:CreateTexture(nil, "OVERLAY")
+    p.portRing:SetAllPoints()
+    p.portRing:SetTexture(BM.MEDIA .. "wanted_frame")
+
+    p.name = p.hero:CreateFontString(nil, "OVERLAY")
+    T.Font(p.name, 18, T.C.ivory, "OUTLINE")
+    p.name:SetPoint("TOPLEFT", p.portBox, "TOPRIGHT", 14, -4)
+
+    p.sub = p.hero:CreateFontString(nil, "OVERLAY")
+    T.Font(p.sub, 11, T.C.muted)
+    p.sub:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -4)
+
+    p.tierPill = T.Pill(p.hero, "Initiate", T.C.inset, T.C.goldBright, T.C.gold)
+    p.tierPill:SetPoint("TOPLEFT", p.sub, "BOTTOMLEFT", 0, -8)
+
+    p.standPill = T.Pill(p.hero, "Clean Standing", T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+    p.standPill:SetPoint("LEFT", p.tierPill, "RIGHT", 8, 0)
+
+    -- Right side: Big Reputation Score Plate
+    p.repBox = CreateFrame("Frame", nil, p.hero)
+    p.repBox:SetSize(134, 72)
+    p.repBox:SetPoint("TOPRIGHT", -16, -16)
+    T.Box(p.repBox, T.C.rail, T.C.gold, T.C.goldBright)
+
+    local rl = p.repBox:CreateFontString(nil, "OVERLAY")
+    T.Font(rl, 9, T.C.muted)
+    rl:SetPoint("TOP", 0, -7)
+    rl:SetText("GLOBAL REPUTATION")
+
+    p.repVal = p.repBox:CreateFontString(nil, "OVERLAY")
+    T.Font(p.repVal, 22, T.C.goldBright, "OUTLINE")
+    p.repVal:SetPoint("CENTER", 0, -2)
+
+    p.rankVal = p.repBox:CreateFontString(nil, "OVERLAY")
+    T.Font(p.rankVal, 9, T.C.emerald)
+    p.rankVal:SetPoint("BOTTOM", 0, 6)
+
+    -- Progress bar toward next reputation rank
+    p.barBg = CreateFrame("Frame", nil, p.hero)
+    p.barBg:SetHeight(16)
+    p.barBg:SetPoint("BOTTOMLEFT", 16, 14)
+    p.barBg:SetPoint("BOTTOMRIGHT", -16, 14)
+    T.Box(p.barBg, T.C.rail, T.C.goldDim)
+
+    p.barFill = p.barBg:CreateTexture(nil, "ARTWORK")
+    p.barFill:SetPoint("TOPLEFT", 2, -2)
+    p.barFill:SetPoint("BOTTOMLEFT", 2, 2)
+    p.barFill:SetWidth(10)
+    p.barFill:SetColorTexture(0.85, 0.67, 0.28, 0.92)
+
+    p.barText = p.barBg:CreateFontString(nil, "OVERLAY")
+    T.Font(p.barText, 9, T.C.ivory, "OUTLINE")
+    p.barText:SetPoint("CENTER", 0, 0)
+
+    -- 4 Forged Stat Tiles (2x2 grid)
+    local function StatTile(xOff, yOff, titleTxt)
+        local tile = CreateFrame("Frame", nil, p)
+        tile:SetSize(294, 84)
+        tile:SetPoint("TOPLEFT", xOff, yOff)
+        T.SkinTexture(tile, "card_parchment", T.C.goldDim, T.C.gold)
+
+        tile.kicker = tile:CreateFontString(nil, "OVERLAY")
+        T.Font(tile.kicker, 9, T.C.gold)
+        tile.kicker:SetPoint("TOPLEFT", 14, -12)
+        tile.kicker:SetText(titleTxt)
+
+        tile.big = tile:CreateFontString(nil, "OVERLAY")
+        T.Font(tile.big, 20, T.C.ivory, "OUTLINE")
+        tile.big:SetPoint("TOPLEFT", 14, -30)
+
+        tile.note = tile:CreateFontString(nil, "OVERLAY")
+        T.Font(tile.note, 10, T.C.muted)
+        tile.note:SetPoint("BOTTOMLEFT", 14, 12)
+        return tile
+    end
+
+    p.tileKills   = StatTile(16,  -176, "BOUNTIES COMPLETED")
+    p.tileGold    = StatTile(322, -176, "GOLD EARNED")
+    p.tilePayouts = StatTile(16,  -272, "VERIFIED PAYOUTS (TRUST)")
+    p.tileIssued  = StatTile(322, -272, "CONTRACTS ISSUED & OWED")
+
+    -- Reputation Rules Reference Box
+    p.rulesBox = CreateFrame("Frame", nil, p)
+    p.rulesBox:SetHeight(86)
+    p.rulesBox:SetPoint("TOPLEFT", 16, -370)
+    p.rulesBox:SetPoint("TOPRIGHT", -16, -370)
+    T.Box(p.rulesBox, T.C.inset, T.C.goldDim, T.C.gold)
+
+    local rHead = p.rulesBox:CreateFontString(nil, "OVERLAY")
+    T.Font(rHead, 10, T.C.goldBright)
+    rHead:SetPoint("TOPLEFT", 14, -10)
+    rHead:SetText("HOW REPUTATION & TRUST SCORE WORKS")
+
+    local rBody = p.rulesBox:CreateFontString(nil, "OVERLAY")
+    T.Font(rBody, 10, T.C.ivory)
+    rBody:SetPoint("TOPLEFT", rHead, "BOTTOMLEFT", 0, -6)
+    rBody:SetPoint("RIGHT", -14, 0)
+    rBody:SetJustifyH("LEFT")
+    rBody:SetSpacing(3)
+    rBody:SetText(
+        "|cFF38B27A+10 Rep|r Gold Bounty Kill   •   |cFFF2CE74+20 Rep (2x)|r Honor (No-Gold) Bounty Kill   •   |cFF38B27A+15 Rep|r Verified Bounty Payout\n"
+        .. "|cFFE5484D-50 Rep + Lock|r 1st Unpaid Bounty (>3 days)   •   |cFFE5484DPERMANENT BAN|r 2nd Unpaid Offense"
+    )
+
+    -- Bottom quick action buttons
+    p.goLB = T.Button(p, "Open Global Leaderboard", 174, 30, "gold", function()
+        activeTab = "leaderboard"
+        BM.RefreshBoard()
+    end)
+    p.goLB:SetPoint("BOTTOMLEFT", 16, 16)
+
+    p.syncBtn = T.Button(p, "Broadcast My Reputation", 168, 30, "dark", function()
+        if BM.Sync and BM.Sync.BroadcastReputation then
+            BM.Sync.BroadcastReputation()
+            BM.Print("Broadcasted your Reputation profile to the Bounty Master network.")
+        end
+    end)
+    p.syncBtn:SetPoint("LEFT", p.goLB, "RIGHT", 10, 0)
+
+    function p:Refresh()
+        local me = BM.Me() or "You"
+        local _, myCls = UnitClass("player")
+        local myRace = UnitRace and UnitRace("player") or ""
+        local myLvl = UnitLevel and UnitLevel("player") or 0
+        if SetPortraitTexture then
+            pcall(SetPortraitTexture, self.portTex, "player")
+        end
+
+        local myRep, kills, dblKills, paid, earned, issued
+        if BM.demoMode then
+            local rows = BM.GetLeaderboard()
+            local found
+            for idx, r in ipairs(rows) do
+                if BM.IsMe(r.name) then found = r; found._rank = idx break end
+            end
+            myRep = found and found.rep or 165
+            kills = found and found.kills or 8
+            dblKills = found and found.doubleKills or 4
+            paid = found and found.paid or 3
+            earned = 62 * 10000
+            issued = 5
+            self.rankVal:SetText(found and ("Rank #" .. found._rank .. " Globally (Demo)") or "Demo Preview")
+        else
+            BM.UpdateMyLeaderboardRow()
+            myRep = (BM.char and BM.char.rep) or 0
+            kills = (BM.char and BM.char.killsClaimed) or 0
+            dblKills = (BM.char and BM.char.doubleKills) or 0
+            paid = (BM.char and BM.char.paidCount) or 0
+            earned = (BM.char and BM.char.goldEarned) or 0
+            issued = (BM.char and BM.char.postedCount) or 0
+            local rankIdx
+            for idx, r in ipairs(BM.GetLeaderboard()) do
+                if BM.IsMe(r.name) then rankIdx = idx break end
+            end
+            self.rankVal:SetText(rankIdx and ("Rank #" .. rankIdx .. " Globally") or "Unranked")
+        end
+
+        self.name:SetText(BM.ColorName(me, myCls))
+        self.sub:SetText(("Level %d %s %s"):format(myLvl, myRace, (myCls and BM.CLASSES[myCls]) or ""))
+
+        local tierTitle, tierCol = BM.ReputationRank(myRep, me)
+        self.tierPill:SetPill(tierTitle, T.C.inset, tierCol, tierCol)
+
+        local strikes = BM.StrikeCount(me)
+        if BM.IsBanned(me) then
+            self.standPill:SetPill("PERMANENTLY BANNED (2/2)", T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        elseif strikes >= 1 then
+            self.standPill:SetPill("WARNING: STRIKE 1/2", T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
+        else
+            self.standPill:SetPill("Clean Standing (0/2 Strikes)", T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        end
+
+        self.repVal:SetText(tostring(myRep))
+
+        local lo, hi, nextTitle = NextTierInfo(myRep)
+        local maxBarW = math.max(100, (self.barBg:GetWidth() or 560) - 4)
+        if hi == lo then
+            self.barFill:SetWidth(maxBarW)
+            self.barText:SetText("MAX REPUTATION TIER REACHED — GRAND BOUNTY MASTER!")
+        else
+            local frac = math.max(0.02, math.min(1, (myRep - lo) / (hi - lo)))
+            self.barFill:SetWidth(math.floor(maxBarW * frac))
+            self.barText:SetText(("%d / %d Rep  ->  Next Rank: %s (%d Rep needed)"):format(myRep, hi, nextTitle, hi - myRep))
+        end
+
+        self.tileKills.big:SetText(tostring(kills))
+        self.tileKills.note:SetText(("Includes %d Honor (2x Rep) kills"):format(dblKills))
+
+        self.tileGold.big:SetText(BM.MoneyText(earned, true))
+        self.tileGold.note:SetText("Total bounty rewards claimed")
+
+        self.tilePayouts.big:SetText(tostring(paid))
+        self.tilePayouts.note:SetText(("+%d Trust Rep earned from reliable payouts"):format(paid * BM.REP_PAID))
+
+        local owedCount = #BM.OwedByMe()
+        self.tileIssued.big:SetText(tostring(issued))
+        self.tileIssued.note:SetText(owedCount > 0 and ("|cFFE5484D%d unpaid payout(s) awaiting at Mailbox!|r"):format(owedCount) or "No unpaid payouts owed")
+    end
+
+    p:Hide()
+    return p
+end
+
+-- ---------------------------------------------------------------------------
+-- Settings View
+-- ---------------------------------------------------------------------------
+local function BuildSettingsPane(parent)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetAllPoints()
+
+    local title = p:CreateFontString(nil, "OVERLAY")
+    T.Font(title, 15, T.C.goldBright)
+    title:SetPoint("TOPLEFT", 16, -14)
+    title:SetText("BOUNTY MASTER SETTINGS")
+
+    local sub = p:CreateFontString(nil, "OVERLAY")
+    T.Font(sub, 10, T.C.muted)
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    sub:SetText("Dedicated #BountyMaster global channel + silent peer mesh — never posts in General (/1) or Trade (/2).")
+
+    local opts = {
+        { key = "autoJoinChannel",   label = "Auto-join global #BountyMaster channel on login", desc = "Joins /join BountyMaster 6 seconds after login (never shifts /1 General or /2 Trade)" },
+        { key = "channelAnnounce",   label = "Announce bounties in #BountyMaster channel", desc = "Sends clean bounty updates ONLY to #BountyMaster so everyone in the channel gets them live" },
+        { key = "showChannelInChat", label = "Show #BountyMaster announcements in chat window", desc = "Turn OFF to hide #BountyMaster chat lines while the board still receives every bounty" },
+        { key = "autoSync",          label = "Auto-sync global bounties via silent mesh", desc = "Silently syncs backlog via YELL, group, guild, and friends on login/zone change" },
+        { key = "createChatTab",     label = "Create dedicated BountyMaster chat tab (bottom-left)", desc = "Keeps #BountyMaster announcements cleanly separated from your General chat window" },
+        { key = "alertNew",          label = "Alert banner when a fresh global bounty arrives", desc = "Shows a non-intrusive top-screen banner for newly posted bounties" },
+        { key = "alertNear",         label = "Proximity alert when a wanted target is nearby", desc = "Fires an alert banner & audio cue when their nameplate or target appears" },
+        { key = "plateBadges",       label = "Nameplate badges, Map Pins & Tooltips", desc = "Shows bounty badges above wanted enemy nameplates, world map pins, and tooltips" },
+        { key = "sound",             label = "Audio cues on alerts & claims", desc = "Plays crisp WoW sound effects for alerts and completed contracts" },
+    }
+    if BM.ALLOW_SAME_FACTION then
+        table.insert(opts, 8, { key = "alertGroup", label = "Warn if a marked same-faction player joins my party/raid", desc = "Immediately alerts you when a marked player enters your group" })
+    end
+
+    p.rows = {}
+    local y = -50
+    for i, opt in ipairs(opts) do
+        local row = T.ToggleRow(p, opt.label, opt.desc, BM.db and BM.db[opt.key], function(val)
+            if BM.db then BM.db[opt.key] = val end
+            if opt.key == "autoJoinChannel" and BM.Sync then
+                if val then BM.Sync.JoinBountyChannel(true) else BM.Sync.LeaveBountyChannel() end
+            elseif opt.key == "showChannelInChat" and BM.Sync then
+                BM.Sync.SyncChatVisibility()
+            elseif opt.key == "plateBadges" then
+                if BM.db then BM.db.mapPins = val; BM.db.tooltips = val end
+                if BM.Tracker then BM.Tracker.RefreshAllPlates() end
+                if BM.RefreshMapPins then BM.RefreshMapPins() end
+            end
+        end)
+        row:SetHeight(34)
+        row:SetPoint("TOPLEFT", 16, y)
+        row:SetPoint("RIGHT", -16, 0)
+        row._key = opt.key
+        p.rows[i] = row
+        y = y - 37
+    end
+
+    local testBtn = T.Button(p, "Test Alert Banner", 142, 26, "dark", function()
+        local zone = BM.CurrentZone()
+        BM.Alerts.Push({
+            kind = "near",
+            kicker = "WANTED TARGET NEARBY!",
+            title = BM.ColorName("Vexblade", "ROGUE"),
+            sub = "Spotted at " .. zone .. " (52, 48) • by Kaelen Voss",
+            gold = "25g",
+            class = "ROGUE",
+            level = 60,
+            duration = 6,
+        })
+    end)
+    testBtn:SetPoint("BOTTOMLEFT", 16, 12)
+
+    local testFxBtn = T.Button(p, "Test Kill Animation!", 156, 26, "gold", function()
+        if BM.KillFX then BM.KillFX.PlayDemo() end
+    end)
+    local testWantedBtn = T.Button(p, "Test 'Wanted' Alert", 142, 26, "crimson", function()
+        if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
+    end)
+    if BM.ALLOW_SAME_FACTION then
+        local testGrpBtn = T.Button(p, "Test Same-Faction", 132, 26, "violet", function()
+            BM.Alerts.Push({
+                kind = "group",
+                kicker = "BOUNTY TARGET IN YOUR GROUP!",
+                title = BM.ColorName("Greedfang", "HUNTER"),
+                sub = '"Ninja-looted dungeon drop and left group"',
+                gold = "2x REP",
+                class = "HUNTER",
+                level = 60,
+                duration = 6,
+            })
+        end)
+        testGrpBtn:SetPoint("LEFT", testBtn, "RIGHT", 6, 0)
+        testFxBtn:SetPoint("LEFT", testGrpBtn, "RIGHT", 6, 0)
+        testWantedBtn:SetPoint("LEFT", testFxBtn, "RIGHT", 6, 0)
+    else
+        testFxBtn:SetPoint("LEFT", testBtn, "RIGHT", 8, 0)
+        testWantedBtn:SetPoint("LEFT", testFxBtn, "RIGHT", 8, 0)
+    end
+
+    function p:SyncFromDB()
+        if not BM.db then return end
+        for _, row in ipairs(self.rows) do
+            row:SetChecked(BM.db[row._key])
+        end
+    end
+
+    p:Hide()
+    return p
+end
+
+-- ---------------------------------------------------------------------------
+-- Main Window Construction
+-- ---------------------------------------------------------------------------
+local function BuildBoard()
+    if win then return win end
+    local f = CreateFrame("Frame", "BountyMasterBoardFrame", UIParent)
+    f:SetSize(W, H)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    tinsert(UISpecialFrames, "BountyMasterBoardFrame")
+
+    T.SkinTexture(f, "board_bg", T.C.gold, T.C.goldBright)
+    T.AddCornerFiligree(f, 18, T.C.goldBright)
+
+    -- ==================== TOP FORGED HEADER ====================
+    f.header = CreateFrame("Frame", nil, f)
+    f.header:SetHeight(HEADER_H)
+    f.header:SetPoint("TOPLEFT", 1, -1)
+    f.header:SetPoint("TOPRIGHT", -1, -1)
+    T.SkinTexture(f.header, "header_plate", T.C.goldDim, T.C.goldBright)
+
+    f.emblem = f.header:CreateTexture(nil, "ARTWORK")
+    f.emblem:SetSize(34, 34)
+    f.emblem:SetPoint("LEFT", 14, 0)
+    f.emblem:SetTexture(BM.MEDIA .. "emblem")
+
+    f.brand = f.header:CreateFontString(nil, "OVERLAY")
+    T.Font(f.brand, 16, T.C.goldBright)
+    f.brand:SetPoint("LEFT", f.emblem, "RIGHT", 10, 6)
+    f.brand:SetText("BOUNTY |cFFEFE8DAMASTER|r")
+
+    f.brandSub = f.header:CreateFontString(nil, "OVERLAY")
+    T.Font(f.brandSub, 9, T.C.muted)
+    f.brandSub:SetPoint("TOPLEFT", f.brand, "BOTTOMLEFT", 0, -2)
+    f.brandSub:SetText("#BOUNTYMASTER GLOBAL NETWORK  •  GUILDLESS")
+
+    f.chanBtn = CreateFrame("Button", nil, f.header)
+    f.chanBtn:SetHeight(20)
+    f.chanBtn:SetPoint("LEFT", 262, 0)
+    T.Box(f.chanBtn, T.C.emeraldSoft, T.C.emerald)
+    f.chanBtn.text = f.chanBtn:CreateFontString(nil, "OVERLAY")
+    T.Font(f.chanBtn.text, 10, T.C.emerald)
+    f.chanBtn.text:SetPoint("CENTER", 0, 0)
+    f.chanBtn:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        if BM.Sync then BM.Sync.JoinBountyChannel(true) end
+    end)
+
+    f.peerPill = T.Pill(f.header, "Mesh Ready", T.C.inset, T.C.muted, T.C.border)
+    f.peerPill:SetPoint("LEFT", f.chanBtn, "RIGHT", 8, 0)
+
+    f.closeBtn = T.Button(f.header, "×", 28, 28, "ghost", function() f:Hide() end)
+    f.closeBtn:SetPoint("RIGHT", -12, 0)
+
+    f.postBtn = T.Button(f.header, "+ Post Bounty", 112, 30, "gold", function()
+        BM.OpenPostModal()
+    end)
+    f.postBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -8, 0)
+
+    f.syncBtn = T.Button(f.header, "Sync Now", 80, 30, "dark", function()
+        if BM.Sync then
+            BM.Sync.RequestGlobalSync(true)
+            f.peerPill:SetPill("Syncing...", T.C.inset, T.C.goldBright, T.C.gold)
+            C_Timer.After(1.4, function() if win and win:IsShown() then BM.RefreshBoard() end end)
+        end
+    end)
+    f.syncBtn:SetPoint("RIGHT", f.postBtn, "LEFT", -8, 0)
+
+    -- ==================== LEFT NAVIGATION RAIL ====================
+    f.rail = CreateFrame("Frame", nil, f)
+    f.rail:SetWidth(RAIL_W)
+    f.rail:SetPoint("TOPLEFT", 1, -HEADER_H)
+    f.rail:SetPoint("BOTTOMLEFT", 1, 1)
+    T.SkinTexture(f.rail, "rail_bg", T.C.goldDim, T.C.goldDim)
+
+    -- ==================== CLICKABLE HERO MINI-PROFILE CARD (TOP OF RAIL) ====================
+    f.miniProfile = CreateFrame("Button", nil, f.rail)
+    f.miniProfile:SetSize(RAIL_W - 18, 86)
+    f.miniProfile:SetPoint("TOPLEFT", 9, -10)
+    T.SkinTexture(f.miniProfile, "card_parchment", T.C.gold, T.C.goldBright)
+
+    f.mpPortBox = CreateFrame("Frame", nil, f.miniProfile)
+    f.mpPortBox:SetSize(44, 44)
+    f.mpPortBox:SetPoint("TOPLEFT", 8, -10)
+    f.mpPortTex = f.mpPortBox:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.mpPortTex:SetSize(35, 35)
+    f.mpPortTex:SetPoint("CENTER")
+    local mpMask = f.mpPortBox:CreateMaskTexture()
+    mpMask:SetTexture(T.PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mpMask:SetAllPoints(f.mpPortTex)
+    f.mpPortTex:AddMaskTexture(mpMask)
+    f.mpPortRing = f.mpPortBox:CreateTexture(nil, "OVERLAY")
+    f.mpPortRing:SetAllPoints()
+    f.mpPortRing:SetTexture(BM.MEDIA .. "wanted_frame")
+
+    f.mpName = f.miniProfile:CreateFontString(nil, "OVERLAY")
+    T.Font(f.mpName, 11, T.C.ivory, "OUTLINE")
+    f.mpName:SetPoint("TOPLEFT", f.mpPortBox, "TOPRIGHT", 7, -3)
+    f.mpName:SetWidth(104)
+    f.mpName:SetJustifyH("LEFT")
+    f.mpName:SetWordWrap(false)
+
+    f.mpRep = f.miniProfile:CreateFontString(nil, "OVERLAY")
+    T.Font(f.mpRep, 11, T.C.goldBright)
+    f.mpRep:SetPoint("TOPLEFT", f.mpName, "BOTTOMLEFT", 0, -2)
+
+    f.mpRank = f.miniProfile:CreateFontString(nil, "OVERLAY")
+    T.Font(f.mpRank, 9, T.C.emerald)
+    f.mpRank:SetPoint("TOPLEFT", f.mpRep, "BOTTOMLEFT", 0, -2)
+    f.mpRank:SetWidth(104)
+    f.mpRank:SetJustifyH("LEFT")
+    f.mpRank:SetWordWrap(false)
+
+    f.mpHint = f.miniProfile:CreateFontString(nil, "OVERLAY")
+    T.Font(f.mpHint, 9, T.C.gold)
+    f.mpHint:SetPoint("BOTTOM", 0, 7)
+    f.mpHint:SetText("My Profile & Reputation  >")
+
+    f.miniProfile:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        activeTab = "profile"
+        BM.RefreshBoard()
+    end)
+    f.miniProfile:SetScript("OnEnter", function(self)
+        self._bg:SetVertexColor(1.18, 1.13, 1.06, 1)
+        T.SetBorderColor(self, T.C.goldBright, T.C.goldBright)
+    end)
+    f.miniProfile:SetScript("OnLeave", function(self)
+        self._bg:SetVertexColor(1, 1, 1, 1)
+        T.SetBorderColor(self, activeTab == "profile" and T.C.goldBright or T.C.gold, T.C.goldBright)
+    end)
+
+    local navItems = {
+        { id = "global",      label = "Global Board",   sub = "All active bounties" },
+        { id = "leaderboard", label = "★ Leaderboard",  sub = "Global Rep rankings" },
+        { id = "zone",        label = "Current Zone",   sub = "Local filter" },
+        { id = "mine",        label = "My Contracts",   sub = "Posted & backed" },
+        { id = "history",     label = "History",        sub = "Claimed & closed" },
+        { id = "settings",    label = "Settings",       sub = "Sync & alerts" },
+    }
+    f.navBtns = {}
+    local ny = -106
+    for _, item in ipairs(navItems) do
+        local nb = CreateFrame("Button", nil, f.rail)
+        nb:SetSize(RAIL_W - 18, 42)
+        nb:SetPoint("TOPLEFT", 9, ny)
+        T.Box(nb, T.C.rail, { 0, 0, 0, 0 })
+
+        nb.bar = nb:CreateTexture(nil, "ARTWORK")
+        nb.bar:SetSize(3, 28)
+        nb.bar:SetPoint("LEFT", 1, 0)
+        nb.bar:SetColorTexture(T.C.gold[1], T.C.gold[2], T.C.gold[3], 1)
+        nb.bar:Hide()
+
+        nb.title = nb:CreateFontString(nil, "OVERLAY")
+        T.Font(nb.title, 12, item.id == "leaderboard" and T.C.goldBright or T.C.ivory)
+        nb.title:SetPoint("TOPLEFT", 12, -7)
+        nb.title:SetText(item.label)
+
+        nb.sub = nb:CreateFontString(nil, "OVERLAY")
+        T.Font(nb.sub, 9, T.C.dim)
+        nb.sub:SetPoint("TOPLEFT", nb.title, "BOTTOMLEFT", 0, -2)
+        nb.sub:SetText(item.sub)
+
+        nb.count = T.Pill(nb, "0", T.C.inset, T.C.goldBright, T.C.goldDim)
+        nb.count:SetPoint("RIGHT", -8, 0)
+        if item.id == "settings" then nb.count:Hide() end
+
+        nb._id = item.id
+        nb:SetScript("OnClick", function()
+            BM.PlaySFX("click")
+            activeTab = item.id
+            BM.RefreshBoard()
+        end)
+        nb:SetScript("OnEnter", function(self)
+            if activeTab ~= self._id then
+                self._bg:SetColorTexture(0.11, 0.10, 0.14, 0.85)
+            end
+        end)
+        nb:SetScript("OnLeave", function(self)
+            if activeTab ~= self._id then
+                self._bg:SetColorTexture(T.C.rail[1], T.C.rail[2], T.C.rail[3], 1)
+            end
+        end)
+
+        f.navBtns[item.id] = nb
+        ny = ny - 45
+    end
+
+    -- ==================== LIVE SYNC COMPANION CARD (LEFT RAIL) ====================
+    f.compCard = CreateFrame("Button", nil, f.rail)
+    f.compCard:SetSize(RAIL_W - 18, 48)
+    f.compCard:SetPoint("BOTTOMLEFT", 9, 48)
+    T.Box(f.compCard, T.C.crimsonSoft, T.C.crimson)
+
+    f.compTitle = f.compCard:CreateFontString(nil, "OVERLAY")
+    T.Font(f.compTitle, 10, T.C.goldBright)
+    f.compTitle:SetPoint("TOPLEFT", 9, -8)
+    f.compTitle:SetText("○ Live Sync: Offline")
+
+    f.compSub = f.compCard:CreateFontString(nil, "OVERLAY")
+    T.Font(f.compSub, 9, T.C.ivory)
+    f.compSub:SetPoint("TOPLEFT", f.compTitle, "BOTTOMLEFT", 0, -3)
+    f.compSub:SetText("Unlock Cross-Faction & Alerts >")
+
+    f.compCard:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        if BM.OpenCompanionModal then BM.OpenCompanionModal() end
+    end)
+    f.compCard:SetScript("OnEnter", function(self)
+        T.SetBorderColor(self, T.C.goldBright)
+    end)
+    f.compCard:SetScript("OnLeave", function(self)
+        local ok = BM.IsCompanionConnected and BM.IsCompanionConnected()
+        T.SetBorderColor(self, ok and T.C.emerald or T.C.crimson)
+    end)
+
+    f.demoBtn = T.Button(f.rail, "Preview Demo", RAIL_W - 18, 28, "ghost", function()
+        local on = BM.ToggleDemoMode()
+        BM.Print(on and "Demo preview enabled (sample bounties, Leaderboard & Mailbox payout!)." or "Demo preview disabled (live data restored).")
+        BM.RefreshBoard()
+    end)
+    f.demoBtn:SetPoint("BOTTOMLEFT", 9, 12)
+
+    -- ==================== MAIN CONTENT CONTAINER ====================
+    f.main = CreateFrame("Frame", nil, f)
+    f.main:SetPoint("TOPLEFT", f.rail, "TOPRIGHT", 0, 0)
+    f.main:SetPoint("BOTTOMRIGHT", -1, 1)
+
+    -- Toolbar: Search + Faction Filter chips + Sort chips
+    f.toolbar = CreateFrame("Frame", nil, f.main)
+    f.toolbar:SetHeight(42)
+    f.toolbar:SetPoint("TOPLEFT", 12, -10)
+    f.toolbar:SetPoint("TOPRIGHT", -12, -10)
+
+    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 188 or 330, 28, 40, "Search target, poster, zone, note...")
+    f.searchBox:SetPoint("LEFT", 0, 0)
+    f.searchBox._onChange = function(_, text)
+        searchQuery = text or ""
+        BM.RefreshBoard()
+    end
+
+    -- Side filter chips (All / Enemy / Same Faction)
+    local sideDefs = {
+        { id = "all",      label = "All",          w = 38 },
+        { id = "enemy",    label = "Enemy",        w = 54 },
+        { id = "friendly", label = "Same Faction", w = 86 },
+    }
+    f.sideBtns = {}
+    local fx = 196
+    for _, sd in ipairs(sideDefs) do
+        local fb = T.Button(f.toolbar, sd.label, sd.w, 26, "ghost", function()
+            sideFilter = sd.id
+            BM.RefreshBoard()
+        end)
+        fb:SetPoint("LEFT", fx, 0)
+        fb._id = sd.id
+        f.sideBtns[sd.id] = fb
+        fx = fx + sd.w + 4
+    end
+
+    local sortDefs = {
+        { id = "gold",    label = "Gold",    w = 52 },
+        { id = "newest",  label = "Newest",  w = 60 },
+        { id = "spotted", label = "Spotted", w = 62 },
+    }
+    f.sortBtns = {}
+    local sx = 0
+    for i = #sortDefs, 1, -1 do
+        local sd = sortDefs[i]
+        local sb = T.Button(f.toolbar, sd.label, sd.w, 26, "ghost", function()
+            sortBy = sd.id
+            BM.RefreshBoard()
+        end)
+        sb:SetPoint("RIGHT", -sx, 0)
+        sb._id = sd.id
+        f.sortBtns[sd.id] = sb
+        sx = sx + sd.w + 4
+    end
+
+    f.scroll = CreateFrame("ScrollFrame", "BountyMasterBoardScroll", f.main, "UIPanelScrollFrameTemplate")
+    f.scroll:SetPoint("TOPLEFT", 12, -56)
+    f.scroll:SetPoint("BOTTOMRIGHT", -28, 12)
+
+    f.content = CreateFrame("Frame", nil, f.scroll)
+    f.content:SetSize(W - RAIL_W - 44, 400)
+    f.scroll:SetScrollChild(f.content)
+
+    -- Empty state panel
+    f.empty = CreateFrame("Frame", nil, f.main)
+    f.empty:SetSize(400, 196)
+    f.empty:SetPoint("CENTER", f.main, "CENTER", 0, -12)
+    T.SkinTexture(f.empty, "card_parchment", T.C.goldDim, T.C.gold)
+
+    f.emptyIcon = f.empty:CreateTexture(nil, "ARTWORK")
+    f.emptyIcon:SetSize(44, 44)
+    f.emptyIcon:SetPoint("TOP", 0, -18)
+    f.emptyIcon:SetTexture(BM.MEDIA .. "emblem")
+
+    f.emptyTitle = f.empty:CreateFontString(nil, "OVERLAY")
+    T.Font(f.emptyTitle, 14, T.C.goldBright)
+    f.emptyTitle:SetPoint("TOP", f.emptyIcon, "BOTTOM", 0, -10)
+
+    f.emptyDesc = f.empty:CreateFontString(nil, "OVERLAY")
+    T.Font(f.emptyDesc, 11, T.C.muted)
+    f.emptyDesc:SetPoint("TOP", f.emptyTitle, "BOTTOM", 0, -6)
+    f.emptyDesc:SetWidth(350)
+    f.emptyDesc:SetJustifyH("CENTER")
+
+    f.emptyPost = T.Button(f.empty, "+ Post First Bounty", 146, 28, "gold", function()
+        BM.OpenPostModal()
+    end)
+    f.emptyPost:SetPoint("BOTTOMLEFT", 48, 16)
+
+    f.emptyDemo = T.Button(f.empty, "Preview Demo", 124, 28, "dark", function()
+        BM.ToggleDemoMode(true)
+        BM.RefreshBoard()
+    end)
+    f.emptyDemo:SetPoint("BOTTOMRIGHT", -48, 16)
+    f.empty:Hide()
+
+    f.profilePane = BuildProfilePane(f.main)
+    f.settingsPane = BuildSettingsPane(f.main)
+
+    f:Hide()
+    win = f
+    return f
+end
+
+-- ---------------------------------------------------------------------------
+-- Refresh Board State
+-- ---------------------------------------------------------------------------
+function BM.RefreshBoard()
+    if not win or not win:IsShown() then return end
+
+    local zone, mapID = BM.CurrentZone()
+    local zoneCount = BM.CountZoneActive(zone, mapID)
+    local allCount = BM.CountAllActive()
+    local peerCount = BM.Sync and BM.Sync.PeerCount() or 0
+
+    local chID = BM.Sync and BM.Sync.GetBountyChannelID()
+    if chID then
+        win.chanBtn.text:SetText("● #" .. BM.Sync.ChannelName() .. " (/" .. chID .. ")")
+        win.chanBtn.text:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+        win.chanBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], T.C.emeraldSoft[4])
+        T.SetBorderColor(win.chanBtn, T.C.emerald)
+    else
+        win.chanBtn.text:SetText("Join #" .. (BM.Sync and BM.Sync.ChannelName() or "BountyMaster"))
+        win.chanBtn.text:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+        win.chanBtn._bg:SetColorTexture(T.C.inset[1], T.C.inset[2], T.C.inset[3], T.C.inset[4])
+        T.SetBorderColor(win.chanBtn, T.C.goldDim)
+    end
+    win.chanBtn:SetWidth(math.max(112, (win.chanBtn.text:GetStringWidth() or 80) + 16))
+
+    if BM.demoMode then
+        win.peerPill:SetPill("DEMO PREVIEW", T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
+        win.demoBtn:SetLabel("Exit Demo Mode")
+        win.postBtn:SetLabel("+ Post Bounty")
+    elseif BM.Me() and BM.IsBanned(BM.Me()) then
+        win.peerPill:SetPill("BANNED (2/2 STRIKES)", T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        win.demoBtn:SetLabel("Preview Demo")
+        win.postBtn:SetLabel("BANNED")
+    else
+        local pTxt = peerCount > 0 and ("Mesh: " .. peerCount .. " peers") or (allCount .. " Active")
+        win.peerPill:SetPill(pTxt, T.C.inset, peerCount > 0 and T.C.goldBright or T.C.muted, peerCount > 0 and T.C.goldDim or T.C.border)
+        win.demoBtn:SetLabel("Preview Demo")
+        win.postBtn:SetLabel("+ Post Bounty")
+    end
+
+    for id, nb in pairs(win.navBtns) do
+        local sel = (id == activeTab)
+        nb.bar:SetShown(sel)
+        if sel then
+            nb._bg:SetColorTexture(0.145, 0.133, 0.180, 1)
+            T.SetBorderColor(nb, T.C.goldDim)
+            nb.title:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+        else
+            nb._bg:SetColorTexture(T.C.rail[1], T.C.rail[2], T.C.rail[3], 1)
+            T.SetBorderColor(nb, { 0, 0, 0, 0 })
+            nb.title:SetTextColor(T.C.ivory[1], T.C.ivory[2], T.C.ivory[3], 1)
+        end
+    end
+    -- Update Hero Mini-Profile Card in Left Rail
+    local me = BM.Me() or "You"
+    local _, myCls = UnitClass("player")
+    if SetPortraitTexture and win.mpPortTex then
+        pcall(SetPortraitTexture, win.mpPortTex, "player")
+    end
+    local myRep = BM.demoMode and BM.PlayerReputation(me) or ((BM.char and BM.char.rep) or 0)
+    local myRank, myRankCol = BM.ReputationRank(myRep, me)
+    win.mpName:SetText(BM.ColorName(me, myCls))
+    win.mpRep:SetText(tostring(myRep) .. " Rep")
+    win.mpRank:SetText(myRank)
+    win.mpRank:SetTextColor(myRankCol[1], myRankCol[2], myRankCol[3], 1)
+    T.SetBorderColor(win.miniProfile, activeTab == "profile" and T.C.goldBright or T.C.gold, T.C.goldBright)
+
+    if win.compCard then
+        local liveOn = BM.IsCompanionConnected and BM.IsCompanionConnected()
+        if liveOn then
+            win.compCard._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], T.C.emeraldSoft[4])
+            T.SetBorderColor(win.compCard, T.C.emerald)
+            win.compTitle:SetText("|cFF38B27A● Live Sync: Connected|r")
+            win.compSub:SetText("Cross-Faction & Alerts ON")
+        else
+            win.compCard._bg:SetColorTexture(T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], T.C.crimsonSoft[4])
+            T.SetBorderColor(win.compCard, T.C.crimson)
+            win.compTitle:SetText("|cFFFF7777○ Live Sync: Offline|r")
+            win.compSub:SetText("See limits & 15s setup >")
+        end
+    end
+
+    win.navBtns.global.count:SetPill(tostring(allCount))
+    win.navBtns.zone.sub:SetText(zone)
+    win.navBtns.zone.count:SetPill(tostring(zoneCount))
+    win.navBtns.leaderboard.count:SetPill(tostring(#BM.GetLeaderboard()))
+    win.navBtns.mine.count:SetPill(tostring(#BM.GetContracts({ tab = "mine" })))
+    win.navBtns.history.count:SetPill(tostring(#BM.GetContracts({ tab = "history" })))
+
+    local isProfile = (activeTab == "profile")
+    local isSettings = (activeTab == "settings")
+    local isLB = (activeTab == "leaderboard")
+    win.toolbar:SetShown(not isSettings and not isProfile)
+    win.scroll:SetShown(not isSettings and not isProfile)
+    win.profilePane:SetShown(isProfile)
+    win.settingsPane:SetShown(isSettings)
+    if isProfile then
+        win.empty:Hide()
+        win.profilePane:Refresh()
+        return
+    end
+    if isSettings then
+        win.empty:Hide()
+        win.settingsPane:SyncFromDB()
+        return
+    end
+
+    -- Hide faction filter pills when same-faction marks are disabled or on Leaderboard
+    for _, fb in pairs(win.sideBtns) do fb:SetShown(BM.ALLOW_SAME_FACTION and not isLB) end
+    for _, sb in pairs(win.sortBtns) do sb:SetShown(not isLB) end
+
+    for i = 1, #cardPool do cardPool[i]:Hide() end
+    for i = 1, #lbPool do lbPool[i]:Hide() end
+
+    if isLB then
+        local rows = BM.GetLeaderboard(searchQuery)
+        if #rows == 0 then
+            win.empty:Show()
+            win.emptyTitle:SetText("Global Reputation Leaderboard")
+            win.emptyDesc:SetText("Complete bounties (+10 Rep), 2x Honor/Special bounties (+20 Rep), or pay completed bounties (+15 Trust Rep) to climb the Global Leaderboard!")
+            return
+        end
+        win.empty:Hide()
+        local rowW = (W - RAIL_W - 44)
+        win.content:SetWidth(rowW)
+        for i, rowData in ipairs(rows) do
+            local r = AcquireLeaderRow(win.content, i)
+            r:ClearAllPoints()
+            r:SetWidth(rowW)
+            r:SetPoint("TOPLEFT", 0, -((i - 1) * (LB_ROW_H + LB_GAP)))
+            PopulateLeaderRow(r, i, rowData)
+            r:Show()
+        end
+        win.content:SetHeight(math.max(360, #rows * (LB_ROW_H + LB_GAP) + 12))
+        return
+    end
+
+    -- Faction filter highlights
+    for id, fb in pairs(win.sideBtns) do
+        if id == sideFilter then
+            if id == "friendly" then
+                fb._bg:SetColorTexture(0.30, 0.15, 0.44, 0.95)
+                T.SetBorderColor(fb, T.C.violet)
+                fb.label:SetTextColor(0.96, 0.88, 1, 1)
+            elseif id == "enemy" then
+                fb._bg:SetColorTexture(0.42, 0.12, 0.14, 0.95)
+                T.SetBorderColor(fb, T.C.crimson)
+                fb.label:SetTextColor(1, 0.92, 0.88, 1)
+            else
+                fb._bg:SetColorTexture(0.24, 0.20, 0.12, 0.95)
+                T.SetBorderColor(fb, T.C.gold)
+                fb.label:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+            end
+        else
+            fb._bg:SetColorTexture(0.11, 0.10, 0.14, 0.45)
+            T.SetBorderColor(fb, T.C.border)
+            fb.label:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
+        end
+    end
+
+    for id, sb in pairs(win.sortBtns) do
+        if id == sortBy then
+            sb._bg:SetColorTexture(0.24, 0.20, 0.12, 0.95)
+            T.SetBorderColor(sb, T.C.gold)
+            sb.label:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+        else
+            sb._bg:SetColorTexture(0.11, 0.10, 0.14, 0.45)
+            T.SetBorderColor(sb, T.C.border)
+            sb.label:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
+        end
+    end
+
+    local list = BM.GetContracts({ tab = activeTab, side = sideFilter, sortBy = sortBy, search = searchQuery })
+    for i = 1, #cardPool do cardPool[i]:Hide() end
+
+    if #list == 0 then
+        win.empty:Show()
+        if activeTab == "global" then
+            win.emptyTitle:SetText("Global Bounty Board is Empty")
+            win.emptyDesc:SetText("Post a bounty on any enemy or same-faction player — no guild needed. Bounties sync silently as you pass other Bounty Master users.")
+        elseif activeTab == "zone" then
+            win.emptyTitle:SetText("No Active Bounties in " .. zone)
+            win.emptyDesc:SetText("Switch to Global Board to see contracts across all zones, or post a new bounty right here.")
+        elseif activeTab == "mine" then
+            win.emptyTitle:SetText("No Personal Contracts Yet")
+            win.emptyDesc:SetText("Bounties you post, boost with gold, or claim will appear here.")
+        else
+            win.emptyTitle:SetText("No Matching Contracts Found")
+            win.emptyDesc:SetText("Try clearing filters, clicking Sync Now, or issuing a new bounty.")
+        end
+        return
+    end
+
+    win.empty:Hide()
+    local cardW = (W - RAIL_W - 44)
+    win.content:SetWidth(cardW)
+    for i, item in ipairs(list) do
+        local card = AcquireCard(win.content, i)
+        card:ClearAllPoints()
+        card:SetWidth(cardW)
+        card:SetPoint("TOPLEFT", 0, -((i - 1) * (CARD_H + CARD_GAP)))
+        PopulateCard(card, item)
+        card:Show()
+    end
+    win.content:SetHeight(math.max(360, #list * (CARD_H + CARD_GAP) + 12))
+end
+
+function BM.OpenBoard(tab)
+    local f = BuildBoard()
+    if tab then activeTab = tab end
+    f:Show()
+    f:Raise()
+    BM.RefreshBoard()
+end
+
+function BM.ToggleBoard()
+    local f = BuildBoard()
+    if f:IsShown() then f:Hide() else BM.OpenBoard() end
+end
+
+function BM.StartBoard()
+    BM.Listen("CONTRACTS_CHANGED", BM.RefreshBoard)
+    BM.Listen("ZONE_CHANGED", BM.RefreshBoard)
+    BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
+    BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)
+end

@@ -1,0 +1,10 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="BountyMasterMapPinTemplate" mixin="BountyMasterMapPinMixin" enableMouse="true" virtual="true">
+        <Size x="22" y="22"/>
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Texture" file="Interface\AddOns\BountyMaster\Media\pin" setAllPoints="true"/>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>

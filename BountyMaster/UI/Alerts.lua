@@ -1,0 +1,290 @@
+-- Bounty Master - Slide-in obsidian & burnished gold alert banners
+local ADDON, BM = ...
+local T = BM.Theme
+
+local Alerts = {}
+BM.Alerts = Alerts
+
+local banner
+local hideTimer
+local queue = {}
+local showing = false
+
+local function EnsureBanner()
+    if banner then return banner end
+    local f = CreateFrame("Frame", "BountyMasterAlertBanner", UIParent)
+    f:SetSize(420, 78)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    T.SkinTexture(f, "card_parchment", T.C.gold, T.C.goldBright)
+    T.AddCornerFiligree(f, 12, T.C.goldBright)
+
+    f.accent = f:CreateTexture(nil, "ARTWORK")
+    f.accent:SetWidth(4)
+    f.accent:SetPoint("TOPLEFT", 1, -1)
+    f.accent:SetPoint("BOTTOMLEFT", 1, 1)
+    f.accent:SetColorTexture(0.83, 0.66, 0.29, 1)
+
+    f.avatar = T.ClassAvatar(f, 44)
+    f.avatar:SetPoint("LEFT", 14, 0)
+
+    f.kicker = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.kicker, 10, T.C.goldBright)
+    f.kicker:SetPoint("TOPLEFT", f.avatar, "TOPRIGHT", 12, -2)
+
+    f.title = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.title, 14, T.C.ivory)
+    f.title:SetPoint("TOPLEFT", f.kicker, "BOTTOMLEFT", 0, -2)
+    f.title:SetWidth(242)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+
+    f.sub = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.sub, 10, T.C.muted)
+    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+    f.sub:SetWidth(242)
+    f.sub:SetJustifyH("LEFT")
+    f.sub:SetWordWrap(false)
+
+    f.goldPill = T.Pill(f, "", T.C.inset, T.C.goldBright, T.C.goldDim)
+    f.goldPill:SetPoint("TOPRIGHT", -26, -12)
+
+    f.actionBtn = T.Button(f, "Announce", 86, 22, "gold", function()
+        if f._onAction then f._onAction() end
+        Alerts.Dismiss()
+    end)
+    f.actionBtn:SetPoint("BOTTOMRIGHT", -12, 10)
+    f.actionBtn:Hide()
+
+    f.close = CreateFrame("Button", nil, f)
+    f.close:SetSize(18, 18)
+    f.close:SetPoint("TOPRIGHT", -5, -5)
+    f.close.txt = f.close:CreateFontString(nil, "OVERLAY")
+    T.Font(f.close.txt, 12, T.C.muted)
+    f.close.txt:SetPoint("CENTER")
+    f.close.txt:SetText("×")
+    f.close:SetScript("OnClick", function() Alerts.Dismiss() end)
+    f.close:SetScript("OnEnter", function(s) s.txt:SetTextColor(1, 0.85, 0.45, 1) end)
+    f.close:SetScript("OnLeave", function(s) s.txt:SetTextColor(0.60, 0.57, 0.65, 1) end)
+
+    f:SetScript("OnMouseUp", function(_, btn)
+        if btn == "RightButton" then
+            Alerts.Dismiss()
+        elseif btn == "LeftButton" and BM.OpenBoard then
+            BM.OpenBoard()
+        end
+    end)
+
+    f:Hide()
+    banner = f
+    return f
+end
+
+local function NextInQueue()
+    if showing or #queue == 0 then return end
+    local item = table.remove(queue, 1)
+    local f = EnsureBanner()
+    showing = true
+
+    local accentCol = T.C.gold
+    local borderCol = T.C.gold
+    if item.kind == "near" then
+        accentCol = T.C.crimson
+        borderCol = T.C.crimson
+    elseif item.kind == "group" or item.kind == "friendly" then
+        accentCol = T.C.violet
+        borderCol = T.C.violet
+    elseif item.kind == "claim" then
+        accentCol = T.C.emerald
+        borderCol = T.C.emerald
+    end
+
+    f.accent:SetColorTexture(accentCol[1], accentCol[2], accentCol[3], 1)
+    T.SetBorderColor(f, borderCol, T.C.goldBright)
+    f.avatar:SetClass(item.class, item.level)
+    f.kicker:SetText(item.kicker or "BOUNTY MASTER")
+    f.title:SetText(item.title or "")
+    f.sub:SetText(item.sub or "")
+
+    if item.gold and item.gold ~= "" then
+        f.goldPill:SetPill(item.gold, T.C.inset, T.C.goldBright, T.C.goldDim)
+        f.goldPill:Show()
+    else
+        f.goldPill:Hide()
+    end
+
+    if item.actionLabel and item.onAction then
+        f._onAction = item.onAction
+        f.actionBtn:SetLabel(item.actionLabel)
+        f.actionBtn:Show()
+    else
+        f._onAction = nil
+        f.actionBtn:Hide()
+    end
+
+    BM.PlaySFX(item.kind or "new")
+    f:SetAlpha(0)
+    f:Show()
+    if UIFrameFadeIn then
+        UIFrameFadeIn(f, 0.22, 0, 1)
+    else
+        f:SetAlpha(1)
+    end
+
+    if hideTimer then hideTimer:Cancel() end
+    hideTimer = C_Timer.NewTimer(item.duration or 6.5, function()
+        Alerts.Dismiss()
+    end)
+end
+
+function Alerts.Dismiss()
+    if hideTimer then hideTimer:Cancel(); hideTimer = nil end
+    if banner and banner:IsShown() then
+        banner:Hide()
+    end
+    showing = false
+    if #queue > 0 then
+        C_Timer.After(0.2, NextInQueue)
+    end
+end
+
+function Alerts.Push(item)
+    if #queue >= 5 then table.remove(queue, 1) end
+    queue[#queue + 1] = item
+    NextInQueue()
+end
+
+function Alerts.Start()
+    BM.Listen("NEW_BOUNTY", function(c)
+        if not (BM.db and BM.db.alertNew) then return end
+        local isF = (c.side == "friendly")
+        Alerts.Push({
+            kind = isF and "friendly" or "new",
+            kicker = (isF and "NEW SAME-FACTION MARK • " or "NEW GLOBAL BOUNTY • ") .. (c.zone or "WORLD"):upper(),
+            title = BM.ColorName(c.target, c.class),
+            sub = ("Posted by %s%s"):format(BM.ShortDisplay(c.poster), (c.note and c.note ~= "") and (" — " .. c.note) or ""),
+            gold = BM.MoneyPlain(BM.TotalPot(c)),
+            class = c.class,
+            level = c.level,
+            duration = 6.5,
+        })
+    end)
+
+    BM.Listen("TARGET_SPOTTED_NEAR", function(c, subzone, x, y)
+        local loc = (subzone and subzone ~= "") and subzone or (c.zone or "Nearby")
+        if x and y then loc = ("%s (%d, %d)"):format(loc, math.floor(x / 10), math.floor(y / 10)) end
+        local isF = (c.side == "friendly")
+        Alerts.Push({
+            kind = isF and "friendly" or "near",
+            kicker = isF and "MARKED SAME-FACTION PLAYER NEARBY!" or "WANTED TARGET NEARBY!",
+            title = BM.ColorName(c.target, c.class),
+            sub = "Spotted at " .. loc .. " • by " .. BM.ShortDisplay(c.poster),
+            gold = BM.MoneyPlain(BM.TotalPot(c)),
+            class = c.class,
+            level = c.level,
+            duration = 7.5,
+        })
+    end)
+
+    BM.Listen("GROUP_BOUNTY_WARNING", function(c)
+        Alerts.Push({
+            kind = "group",
+            kicker = "BOUNTY TARGET IN YOUR GROUP!",
+            title = BM.ColorName(c.target, c.class),
+            sub = (c.note and c.note ~= "") and ('"' .. c.note .. '"') or ("Marked by " .. BM.ShortDisplay(c.poster)),
+            gold = BM.MoneyPlain(BM.TotalPot(c)),
+            class = c.class,
+            level = c.level,
+            duration = 8.5,
+        })
+    end)
+
+    BM.Listen("SLAIN_BY_PLAYER", function(killer)
+        if not killer then return end
+        Alerts.Push({
+            kind = "near",
+            kicker = "YOU WERE SLAIN IN WORLD PVP!",
+            title = BM.ColorName(killer.name, killer.class),
+            sub = "Click Post Bounty to place a GUID-verified contract on your killer",
+            gold = "REVENGE",
+            class = killer.class,
+            level = killer.level,
+            duration = 12,
+            actionLabel = "Post Bounty",
+            onAction = function()
+                if BM.OpenPostModal then BM.OpenPostModal(killer) end
+            end,
+        })
+    end)
+
+    BM.Listen("CONTRACT_FULFILLED", function(c, isLocalKill)
+        if not (BM.db and BM.db.alertClaim) then return end
+        local pot = BM.TotalPot(c)
+        local isMyPosted = BM.Me() and BM.SamePlayer(c.poster, BM.Me()) and not isLocalKill
+        local kickerText = isLocalKill and "CONTRACT FULFILLED BY YOU!"
+            or (isMyPosted and "YOUR BOUNTY WAS FULFILLED — PAY AT MAILBOX!" or "GLOBAL BOUNTY CLAIMED")
+        local subText = isMyPosted
+            and ("Slain by %s • Open any Mailbox to pay %s in 1 click!"):format(BM.ShortDisplay(c.doneBy or "?"), BM.MoneyPlain(c.reward or pot))
+            or ("Slain by %s • Contact %s for payout"):format(BM.ShortDisplay(c.doneBy or "?"), BM.ShortDisplay(c.poster))
+        local item = {
+            kind = "claim",
+            kicker = kickerText,
+            title = BM.ColorName(c.target, c.class) .. " |cFF38B27Aslain!|r",
+            sub = subText,
+            gold = BM.MoneyPlain(pot),
+            class = c.class,
+            level = c.level,
+            duration = (isLocalKill or isMyPosted) and 12 or 6.5,
+        }
+        if isLocalKill and BM.Sync then
+            item.actionLabel = "Announce"
+            item.onAction = function()
+                local ok, info = BM.Sync.SendToBountyChannel(BM.Sync.FormatChannelClaim(c))
+                if ok then BM.Print("Kill announced in " .. tostring(info or "#BountyMaster") .. ".")
+                elseif info then BM.Print(info) end
+            end
+        end
+        Alerts.Push(item)
+    end)
+
+    BM.Listen("BOUNTY_ON_YOU", function(b)
+        if not b then return end
+        local pot = tonumber(b.reward) or 0
+        local rewardTxt = pot > 0 and BM.MoneyPlain(pot) or "2x REP"
+        local posterTxt = BM.ShortDisplay(b.poster or "Unknown")
+        local noteTxt = (b.note and b.note ~= "") and (' — "' .. b.note .. '"') or ""
+        Alerts.Push({
+            kind = "near",
+            kicker = "WANTED! BOUNTY PLACED ON YOUR HEAD!",
+            title = "|cFFFF4444HUNTED BY " .. posterTxt:upper() .. "|r",
+            sub = "Posted by " .. posterTxt .. noteTxt,
+            gold = rewardTxt,
+            class = b.class or select(2, UnitClass("player")),
+            level = b.level or UnitLevel("player"),
+            duration = 12,
+        })
+        if RaidNotice_AddMessage and RaidWarningFrame then
+            RaidNotice_AddMessage(RaidWarningFrame,
+                ("|cFFFF3333WANTED!|r |cFFF2CE74%s|r placed a |cFFFFD166%s|r bounty on your head!"):format(posterTxt, rewardTxt),
+                ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.25, b = 0.25 })
+        end
+    end)
+end
+
+function Alerts.TestBountyOnYou()
+    local _, cls = UnitClass("player")
+    BM.Fire("BOUNTY_ON_YOU", {
+        key = "demo#wanted",
+        poster = "Vexblade",
+        target = BM.Me() or "You",
+        reward = 25 * 10000,
+        note = "Camped me in Stranglethorn — finish them!",
+        class = cls,
+        level = UnitLevel("player") or 60,
+    })
+end
