@@ -369,8 +369,13 @@ local function OnPartyKill(killerGUID, victimGUID)
     local zone = BM.CurrentZone()
     local me = BM.Me() or "You"
     local myLvl = UnitLevel and UnitLevel("player") or 0
-    for i = 1, #contracts do
-        BM.FulfilContract(contracts[i], me, zone, true, { victimGUID = victimGUID, killerLevel = myLvl })
+    -- Mandatory Corpse Proof Photo: hunter must click the corpse & press "Snap Proof Photo" to complete!
+    if BM.ProofCapture and BM.ProofCapture.RequireProof then
+        BM.ProofCapture.RequireProof(contracts, victimName, victimGUID, zone, me, myLvl)
+    else
+        for i = 1, #contracts do
+            BM.FulfilContract(contracts[i], me, zone, true, { victimGUID = victimGUID, killerLevel = myLvl })
+        end
     end
 end
 

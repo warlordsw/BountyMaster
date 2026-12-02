@@ -1,0 +1,301 @@
+-- Bounty Master - Mandatory Corpse Proof Screenshot Capture + Watermark Seal
+-- After slaying a bounty target (PARTY_KILL), the hunter MUST click the target's corpse
+-- (so Target Frame + Nameplate/Name are visible) and press the 1-click "Snap Proof Photo"
+-- button. The addon stamps a verified Bounty Proof Seal, calls WoW's native Screenshot(),
+-- and only then officially fulfills the contract!
+local ADDON, BM = ...
+local T = BM.Theme
+
+local Proof = {}
+BM.ProofCapture = Proof
+
+local promptFrame
+local sealFrame
+local pending = nil   -- { contracts, victimName, victimGUID, zone, hunter, killerLevel, startedAt, expiresAt, isDemo }
+local ticker
+local snapping = false
+
+local PROOF_WINDOW_SEC = 120
+
+local function IsTargetValidCorpse()
+    if not pending then return false end
+    if not UnitExists("target") then return false end
+
+    -- In /bm proof demo mode, allow ANY targeted unit so the user can test immediately
+    if pending.isDemo then
+        return true
+    end
+
+    if not UnitIsDeadOrGhost("target") then
+        return false, "alive"
+    end
+
+    local tGuid = UnitGUID("target")
+    if not BM.IsSecret(tGuid) and type(tGuid) == "string" and pending.victimGUID and tGuid == pending.victimGUID then
+        return true
+    end
+    local tName = BM.UnitKey("target")
+    if tName and pending.victimName and BM.SamePlayer(tName, pending.victimName) then
+        return true
+    end
+    return false, "wrong"
+end
+
+local function EnsureSealFrame()
+    if sealFrame then return sealFrame end
+    local f = CreateFrame("Frame", "BountyMasterProofSealFrame", UIParent)
+    f:SetSize(490, 56)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -24)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    T.SkinTexture(f, "header_plate", T.C.goldBright, T.C.goldBright)
+
+    f.emb = f:CreateTexture(nil, "ARTWORK")
+    f.emb:SetSize(34, 34)
+    f.emb:SetPoint("LEFT", 12, 0)
+    f.emb:SetTexture(BM.MEDIA .. "emblem")
+
+    f.top = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.top, 12, T.C.goldBright, "OUTLINE")
+    f.top:SetPoint("TOPLEFT", f.emb, "TOPRIGHT", 10, -2)
+
+    f.bot = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.bot, 10, T.C.ivory, "OUTLINE")
+    f.bot:SetPoint("TOPLEFT", f.top, "BOTTOMLEFT", 0, -3)
+
+    f:Hide()
+    sealFrame = f
+    return f
+end
+
+local function RefreshPrompt()
+    if not (promptFrame and promptFrame:IsShown() and pending) then return end
+    local L = BM.L
+    local rem = math.max(0, math.floor((pending.expiresAt or time()) - time()))
+    if rem <= 0 then
+        BM.Print(L("PROOF_EXPIRED", pending.victimName or "?"))
+        Proof.Cancel()
+        return
+    end
+
+    promptFrame.title:SetText(L("PROOF_TITLE"))
+    promptFrame.timerTxt:SetText(rem .. "s")
+
+    local ok, reason = IsTargetValidCorpse()
+    if ok then
+        promptFrame.statusBar._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.92)
+        T.SetBorderColor(promptFrame.statusBar, T.C.emerald)
+        promptFrame.statusTxt:SetText(L("PROOF_READY", BM.ShortDisplay(pending.victimName)))
+        promptFrame.snapBtn:Enable()
+        promptFrame.snapBtn:SetAlpha(1.0)
+        promptFrame.snapBtn:SetLabel(L("PROOF_BTN_SNAP"))
+        promptFrame.snapBtn._bg:SetColorTexture(0.66, 0.50, 0.18, 1.0)
+        T.SetBorderColor(promptFrame.snapBtn, T.C.goldBright)
+    else
+        promptFrame.statusBar._bg:SetColorTexture(T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], 0.92)
+        T.SetBorderColor(promptFrame.statusBar, T.C.crimson)
+        if reason == "alive" then
+            promptFrame.statusTxt:SetText(L("PROOF_NEED_DEAD", BM.ShortDisplay(pending.victimName)))
+        else
+            promptFrame.statusTxt:SetText(L("PROOF_CLICK_CORPSE", BM.ShortDisplay(pending.victimName)))
+        end
+        promptFrame.snapBtn:Disable()
+        promptFrame.snapBtn:SetAlpha(0.55)
+        promptFrame.snapBtn:SetLabel(L("PROOF_BTN_LOCKED"))
+        promptFrame.snapBtn._bg:SetColorTexture(0.16, 0.14, 0.18, 0.95)
+        T.SetBorderColor(promptFrame.snapBtn, T.C.border)
+    end
+end
+
+local function ExecuteProofSnap()
+    if snapping or not pending then return end
+    local ok = IsTargetValidCorpse()
+    if not ok then
+        RefreshPrompt()
+        return
+    end
+    snapping = true
+    local job = pending
+
+    -- Ensure enemy nameplates & player names are visible for the proof photo (safe out of combat)
+    if not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+        pcall(SetCVar, "nameplateShowEnemies", "1")
+        pcall(SetCVar, "UnitNameEnemyPlayerName", "1")
+    end
+
+    -- Hide prompt card momentarily so the screenshot stays super clean
+    if promptFrame then promptFrame:Hide() end
+
+    -- Show verified Bounty Master Proof Watermark Seal at top of screen
+    local seal = EnsureSealFrame()
+    local ts = date("%Y-%m-%d %H:%M:%S")
+    local shortGuid = (type(job.victimGUID) == "string" and #job.victimGUID > 8)
+        and job.victimGUID:sub(-8) or "DEMO"
+    seal.top:SetText(("BOUNTY MASTER • VERIFIED KILL PROOF  [%s]"):format(shortGuid))
+    seal.bot:SetText(("%s  SLAIN BY  %s  •  %s  •  %s"):format(
+        BM.ShortDisplay(job.victimName),
+        BM.ShortDisplay(job.hunter),
+        job.zone or "Azeroth",
+        ts
+    ))
+    seal:Show()
+
+    local snapEpoch = time()
+    C_Timer.After(0.16, function()
+        if Screenshot then
+            pcall(Screenshot)
+        end
+        C_Timer.After(0.40, function()
+            if sealFrame then sealFrame:Hide() end
+            snapping = false
+            pending = nil
+            if ticker then ticker:Cancel(); ticker = nil end
+
+            if job.isDemo then
+                BM.Print(BM.L("PROOF_DEMO_DONE"))
+                -- Queue a DEMO_PROOF event so Companion can immediately open the Trophy Viewer locally!
+                if BM.QueueCompanionOut then
+                    BM.QueueCompanionOut("DEMO_PROOF", {
+                        key = "demo#proof_" .. tostring(snapEpoch),
+                        target = job.victimName,
+                        poster = job.hunter,
+                        doneBy = job.hunter,
+                        zone = job.zone or "Azeroth",
+                        reward = 25 * 10000,
+                        proofAt = snapEpoch,
+                    })
+                end
+                if BM.KillFX then BM.KillFX.PlayDemo() end
+                return
+            end
+
+            for i = 1, #job.contracts do
+                BM.FulfilContract(job.contracts[i], job.hunter, job.zone, true, {
+                    victimGUID = job.victimGUID,
+                    killerLevel = job.killerLevel,
+                    proofPhoto = true,
+                    proofAt = snapEpoch,
+                })
+            end
+            BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))
+        end)
+    end)
+end
+
+local function EnsurePromptFrame()
+    if promptFrame then return promptFrame end
+    local f = CreateFrame("Frame", "BountyMasterProofPrompt", UIParent)
+    f:SetSize(412, 128)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -195)
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    T.SkinTexture(f, "board_bg", T.C.gold, T.C.goldBright)
+    T.AddCornerFiligree(f, 12, T.C.goldBright)
+
+    local hdr = CreateFrame("Frame", nil, f)
+    hdr:SetHeight(34)
+    hdr:SetPoint("TOPLEFT", 1, -1)
+    hdr:SetPoint("TOPRIGHT", -1, -1)
+    T.SkinTexture(hdr, "header_plate", T.C.goldDim, T.C.goldBright)
+
+    local emb = hdr:CreateTexture(nil, "ARTWORK")
+    emb:SetSize(22, 22)
+    emb:SetPoint("LEFT", 10, 0)
+    emb:SetTexture(BM.MEDIA .. "emblem")
+
+    f.title = hdr:CreateFontString(nil, "OVERLAY")
+    T.Font(f.title, 11, T.C.goldBright)
+    f.title:SetPoint("LEFT", emb, "RIGHT", 8, 0)
+    f.title:SetWidth(290)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+
+    f.timerTxt = hdr:CreateFontString(nil, "OVERLAY")
+    T.Font(f.timerTxt, 10, T.C.crimson)
+    f.timerTxt:SetPoint("RIGHT", -32, 0)
+
+    local closeBtn = T.Button(hdr, "×", 20, 20, "ghost", function()
+        Proof.Cancel()
+    end)
+    closeBtn:SetPoint("RIGHT", -7, 0)
+
+    f.statusBar = CreateFrame("Frame", nil, f)
+    f.statusBar:SetHeight(36)
+    f.statusBar:SetPoint("TOPLEFT", 12, -42)
+    f.statusBar:SetPoint("TOPRIGHT", -12, -42)
+    T.Box(f.statusBar, T.C.crimsonSoft, T.C.crimson)
+
+    f.statusTxt = f.statusBar:CreateFontString(nil, "OVERLAY")
+    T.Font(f.statusTxt, 10, T.C.ivory)
+    f.statusTxt:SetPoint("LEFT", 10, 0)
+    f.statusTxt:SetPoint("RIGHT", -10, 0)
+    f.statusTxt:SetJustifyH("LEFT")
+
+    f.snapBtn = T.Button(f, "SNAP PROOF PHOTO", 230, 30, "gold", ExecuteProofSnap)
+    f.snapBtn:SetPoint("BOTTOM", 0, 12)
+
+    f:Hide()
+    promptFrame = f
+    return f
+end
+
+function Proof.Cancel()
+    pending = nil
+    snapping = false
+    if ticker then ticker:Cancel(); ticker = nil end
+    if promptFrame then promptFrame:Hide() end
+    if sealFrame then sealFrame:Hide() end
+end
+
+function Proof.RequireProof(contracts, victimName, victimGUID, zone, hunter, killerLevel)
+    if not contracts or #contracts == 0 then return end
+    pending = {
+        contracts = contracts,
+        victimName = victimName,
+        victimGUID = victimGUID,
+        zone = zone,
+        hunter = hunter,
+        killerLevel = killerLevel,
+        startedAt = time(),
+        expiresAt = time() + PROOF_WINDOW_SEC,
+        isDemo = false,
+    }
+    local f = EnsurePromptFrame()
+    f:Show()
+    f:Raise()
+    BM.PlaySFX("new")
+    RefreshPrompt()
+    if ticker then ticker:Cancel() end
+    ticker = C_Timer.NewTicker(0.35, RefreshPrompt)
+end
+
+function Proof.StartDemo()
+    local targetName = UnitExists("target") and (BM.UnitKey("target") or UnitName("target")) or "Skullbreaker"
+    pending = {
+        contracts = {},
+        victimName = targetName,
+        victimGUID = "Player-DEMO-PROOF123",
+        zone = BM.CurrentZone(),
+        hunter = BM.Me() or "You",
+        killerLevel = UnitLevel("player") or 60,
+        startedAt = time(),
+        expiresAt = time() + PROOF_WINDOW_SEC,
+        isDemo = true,
+    }
+    local f = EnsurePromptFrame()
+    f:Show()
+    f:Raise()
+    BM.PlaySFX("new")
+    RefreshPrompt()
+    if ticker then ticker:Cancel() end
+    ticker = C_Timer.NewTicker(0.35, RefreshPrompt)
+end
+
+function Proof.Start()
+    BM.On("PLAYER_TARGET_CHANGED", RefreshPrompt)
+    BM.Listen("LANG_CHANGED", RefreshPrompt)
+end

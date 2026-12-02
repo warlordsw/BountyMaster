@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     done_by TEXT,
     done_at INTEGER,
     paid_at INTEGER,
+    proof_image TEXT,
     updated INTEGER NOT NULL
 );
 

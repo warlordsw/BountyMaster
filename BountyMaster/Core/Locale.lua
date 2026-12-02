@@ -176,6 +176,17 @@ local LOCALES = {
         TIP_LEFT             = "|cFFF2CE74Left-Click:|r Open Global Bounty Board",
         TIP_RIGHT            = "|cFFF2CE74Right-Click:|r Post Bounty",
         TIP_DRAG             = "|cFF9A92A6Drag:|r Move icon around minimap",
+
+        -- Mandatory Corpse Proof Photo
+        PROOF_TITLE          = "BOUNTY SLAIN — PROOF PHOTO REQUIRED!",
+        PROOF_CLICK_CORPSE   = "Click |cFFF2CE74%s|r's corpse so their Name & Target Frame show!",
+        PROOF_NEED_DEAD      = "|cFFF2CE74%s|r must be dead & targeted to snap kill proof!",
+        PROOF_READY          = "|cFF38B27A[OK] Corpse targeted!|r Click below to auto-snap kill proof.",
+        PROOF_BTN_SNAP       = "SNAP PROOF PHOTO",
+        PROOF_BTN_LOCKED     = "Target Corpse First",
+        PROOF_CAPTURED       = "|cFF38B27AProof photo captured!|r Bounty on %s is now fulfilled and sent to the poster!",
+        PROOF_DEMO_DONE      = "|cFF38B27ADemo proof screenshot saved!|r Check _forever_\\Screenshots (or Companion Trophy Viewer).",
+        PROOF_EXPIRED        = "|cFFE5484DProof photo window expired|r for %s — bounty was not claimed.",
     },
 
     tr = {
@@ -352,6 +363,17 @@ local LOCALES = {
         TIP_LEFT             = "|cFFF2CE74Sol Tık:|r Global Bounty Tahtasını Aç",
         TIP_RIGHT            = "|cFFF2CE74Sağ Tık:|r Yeni Bounty Koy",
         TIP_DRAG             = "|cFF9A92A6Sürükle:|r Minimap ikonunu taşı",
+
+        -- Mandatory Corpse Proof Photo
+        PROOF_TITLE          = "HEDEF İNDİRİLDİ — KANIT FOTO ZORUNLU!",
+        PROOF_CLICK_CORPSE   = "İsmi ve Target görünmesi için |cFFF2CE74%s|r cesedine tıkla!",
+        PROOF_NEED_DEAD      = "Kanıt foto için |cFFF2CE74%s|r ölü ve seçili olmalıdır!",
+        PROOF_READY          = "|cFF38B27A[HAZIR] Ceset seçildi!|r Aşağıya bas, otomatik kanıt çekilsin.",
+        PROOF_BTN_SNAP       = "KANIT FOTO ÇEK",
+        PROOF_BTN_LOCKED     = "Önce Cesede Tıkla",
+        PROOF_CAPTURED       = "|cFF38B27AKanıt fotoğrafı alındı!|r %s bountysi tamamlandı ve ilan sahibine iletildi!",
+        PROOF_DEMO_DONE      = "|cFF38B27ADemo kanıt fotoğrafı kaydedildi!|r Companion penceresi veya Screenshots klasöründen görebilirsin.",
+        PROOF_EXPIRED        = "|cFFE5484DKanıt foto süresi doldu|r (%s) — bounty tamamlanmadı.",
     },
 }
 

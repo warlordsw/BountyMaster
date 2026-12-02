@@ -123,6 +123,8 @@ SlashCmdList["BOUNTYMASTER"] = function(raw)
         if BM.Payout then BM.Payout.TogglePreview() end
     elseif cmd == "fx" or cmd == "killfx" or cmd == "anim" then
         if BM.KillFX then BM.KillFX.PlayDemo() end
+    elseif cmd == "proof" or cmd == "ss" or cmd == "photo" then
+        if BM.ProofCapture then BM.ProofCapture.StartDemo() end
     elseif cmd == "wanted" then
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
     elseif cmd == "companion" or cmd == "livesync" or cmd == "download" then
@@ -163,6 +165,7 @@ BM.On("PLAYER_LOGIN", function()
     BM.Tracker.Start()
     BM.Alerts.Start()
     BM.KillFX.Start()
+    if BM.ProofCapture then BM.ProofCapture.Start() end
     BM.StartBoard()
     BM.Payout.Start()
     BM.StartMapPins()

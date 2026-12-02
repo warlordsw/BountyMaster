@@ -18,6 +18,7 @@ Core\Tracker.lua
 UI\Theme.lua
 UI\Alerts.lua
 UI\KillFX.lua
+UI\ProofCapture.lua
 UI\PostModal.lua
 UI\CompanionModal.lua
 UI\Board.lua

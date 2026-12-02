@@ -16,7 +16,9 @@ Usage:
 """
 
 import argparse
+import base64
 import ctypes
+import io
 import json
 import os
 import re
@@ -275,6 +277,158 @@ def find_addon_companion_data_paths(custom_dir: str = ""):
                 seen.add(norm)
                 out.append(p)
     return out
+
+
+def find_latest_screenshot_for_proof(proof_at: int, custom_dir: str = ""):
+    """Locate the newest WoW screenshot taken right around `proof_at` epoch."""
+    best_path = None
+    best_diff = 999999
+    exts = (".jpg", ".jpeg", ".png", ".tga")
+    for root in discover_wow_forever_roots(custom_dir):
+        ss_dir = os.path.join(root, "Screenshots")
+        if not os.path.isdir(ss_dir):
+            continue
+        try:
+            for fn in os.listdir(ss_dir):
+                if not fn.lower().endswith(exts):
+                    continue
+                fp = os.path.join(ss_dir, fn)
+                mtime = os.path.getmtime(fp)
+                diff = abs(mtime - float(proof_at))
+                if diff <= 60 and diff < best_diff:
+                    best_diff = diff
+                    best_path = fp
+        except OSError:
+            pass
+    return best_path
+
+
+def encode_proof_jpeg_b64(img_path: str) -> str:
+    """Resize WoW screenshot cleanly to ~60-90KB JPEG base64 for fast server & poster display."""
+    if not img_path or not os.path.isfile(img_path):
+        return ""
+    try:
+        from PIL import Image
+        im = Image.open(img_path).convert("RGB")
+        im.thumbnail((960, 540), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=76, optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return ""
+
+
+def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", parent_root=None):
+    """Display an Obsidian & Gold 'YOUR BOUNTY WAS FULFILLED' window with the slain enemy's corpse screenshot!"""
+    try:
+        import tkinter as tk
+        from PIL import Image, ImageTk
+    except Exception:
+        print(f"[BOUNTY PROOF] {hunter} slew {target} in {zone} ({reward_text})")
+        return
+
+    def _open(win):
+        win.title(f"Bounty Master — Kill Proof: {target} Slain!")
+        win.geometry("820x572")
+        win.resizable(False, False)
+        win.configure(bg="#0f0c14")
+        win.attributes("-topmost", True)
+        win.after(1500, lambda: win.attributes("-topmost", False))
+
+        ico = resource_path("bountymaster.ico")
+        if os.path.isfile(ico):
+            try:
+                win.iconbitmap(ico)
+            except Exception:
+                pass
+
+        # Header
+        hdr = tk.Frame(win, bg="#1b1420", height=64)
+        hdr.pack(fill="x")
+        hdr.pack_propagate(False)
+        tk.Frame(win, bg="#d4a84b", height=2).pack(fill="x")
+
+        tk.Label(
+            hdr,
+            text="CONTRACT FULFILLED  •  VERIFIED CORPSE PROOF PHOTO",
+            fg="#38b27a",
+            bg="#1b1420",
+            font=("Segoe UI", 9, "bold"),
+        ).place(x=18, y=9)
+
+        tk.Label(
+            hdr,
+            text=f"{target}  slain by  {hunter}   ({zone}  •  {reward_text})",
+            fg="#f4d37e",
+            bg="#1b1420",
+            font=("Segoe UI", 13, "bold"),
+        ).place(x=18, y=28)
+
+        # Framed Screenshot Canvas
+        frame_border = tk.Frame(win, bg="#d4a84b", padx=2, pady=2)
+        frame_border.pack(padx=18, pady=(14, 10))
+
+        img_holder = tk.Frame(frame_border, bg="#08060a", width=780, height=438)
+        img_holder.pack()
+        img_holder.pack_propagate(False)
+
+        loaded_im = None
+        try:
+            if img_b64:
+                loaded_im = Image.open(io.BytesIO(base64.b64decode(img_b64))).convert("RGB")
+            elif img_path and os.path.isfile(img_path):
+                loaded_im = Image.open(img_path).convert("RGB")
+        except Exception:
+            loaded_im = None
+
+        if loaded_im is not None:
+            loaded_im.thumbnail((780, 438), Image.Resampling.LANCZOS)
+            photo = ImageTk.PhotoImage(loaded_im)
+            lbl = tk.Label(img_holder, image=photo, bg="#08060a", bd=0)
+            lbl.image = photo
+            lbl.place(relx=0.5, rely=0.5, anchor="center")
+        else:
+            tk.Label(
+                img_holder,
+                text="Screenshot preview unavailable",
+                fg="#a69bb0",
+                bg="#08060a",
+                font=("Segoe UI", 11),
+            ).place(relx=0.5, rely=0.5, anchor="center")
+
+        # Footer
+        foot = tk.Frame(win, bg="#0f0c14")
+        foot.pack(fill="x", padx=18, pady=(0, 12))
+
+        tk.Label(
+            foot,
+            text="No manual approval needed — open any Mailbox in WoW to pay the hunter in 1 click!",
+            fg="#a69bb0",
+            bg="#0f0c14",
+            font=("Segoe UI", 9),
+        ).pack(side="left")
+
+        tk.Button(
+            foot,
+            text="Close",
+            command=win.destroy,
+            bg="#d4a84b",
+            fg="#140f08",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=18,
+            pady=6,
+            cursor="hand2",
+        ).pack(side="right")
+
+    if parent_root is not None:
+        parent_root.after(0, lambda: _open(tk.Toplevel(parent_root)))
+    else:
+        def _run():
+            r = tk.Tk()
+            _open(r)
+            r.mainloop()
+        threading.Thread(target=_run, daemon=True).start()
 
 
 def write_companion_data_lua(data_paths: list, payload: dict) -> bool:
@@ -649,17 +803,53 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     bounties_on_me = []
     inbound_lb = []
 
+    # Auto-attach real WoW corpse proof screenshot to FULFILL events & preview local DEMO_PROOF events!
+    events_for_api = []
+    for ev in pending_events:
+        ev_type = ev.get("type")
+        ev_data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
+        if ev_type == "DEMO_PROOF":
+            aid = str(ev.get("eventId") or "")
+            if aid and aid not in existing_acks:
+                existing_acks.add(aid)
+                new_acks.append(aid)
+                p_at = int(ev_data.get("proofAt") or time.time())
+                ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
+                if show_overlay and ss_path:
+                    copper = int(ev_data.get("reward") or 0)
+                    rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                    show_trophy_proof_window(
+                        target=str(ev_data.get("target") or "Target"),
+                        hunter=str(ev_data.get("doneBy") or "Hunter"),
+                        zone=str(ev_data.get("zone") or "Azeroth"),
+                        reward_text=rtxt,
+                        img_path=ss_path,
+                        parent_root=parent_root,
+                    )
+            continue
+        if ev_type == "FULFILL" and not ev_data.get("proofImage"):
+            p_at = int(ev_data.get("proofAt") or ev_data.get("doneAt") or time.time())
+            ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
+            if ss_path:
+                b64 = encode_proof_jpeg_b64(ss_path)
+                if b64:
+                    ev_data = dict(ev_data)
+                    ev_data["proofImage"] = b64
+                    ev = dict(ev)
+                    ev["data"] = ev_data
+        events_for_api.append(ev)
+
     if api_url:
-        if pending_events:
-            push_res = api_request(api_url, "/api/events", {"events": pending_events})
+        if events_for_api:
+            push_res = api_request(api_url, "/api/events", {"events": events_for_api})
             if isinstance(push_res, dict) and push_res.get("ok"):
-                info["pushed"] = len(pending_events)
+                info["pushed"] = len(events_for_api)
                 for aid in push_res.get("ackIds") or []:
                     s_aid = str(aid)
                     if s_aid and s_aid not in existing_acks:
                         existing_acks.add(s_aid)
                         new_acks.append(s_aid)
-                print(f"[Sync] Pushed {len(pending_events)} event(s) to global server.")
+                print(f"[Sync] Pushed {len(events_for_api)} event(s) to global server.")
 
         qs = urllib.parse.urlencode({"faction": player_faction, "player": player_name})
         remote = api_request(api_url, f"/api/bounties?{qs}")
@@ -668,6 +858,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             inbound_contracts = remote.get("contracts") or []
             bounties_on_me = remote.get("bountiesOnMe") or []
             inbound_lb = remote.get("leaderboard") or []
+            fulfilled_proofs = remote.get("fulfilledProofs") or []
             info["contracts_in"] = len(inbound_contracts)
 
             for b in bounties_on_me:
@@ -681,6 +872,23 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             poster=str(b.get("poster") or "Rival"),
                             reward_text=rtxt,
                             note=str(b.get("note") or ""),
+                            parent_root=parent_root,
+                        )
+
+            # Automatically display corpse proof photo when a bounty YOU posted is fulfilled!
+            for pr in fulfilled_proofs:
+                pkey = "proof:" + str(pr.get("key") or "")
+                if pkey != "proof:" and pkey not in seen_alerts and pr.get("proofImage"):
+                    seen_alerts.add(pkey)
+                    copper = int(pr.get("reward") or 0)
+                    rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                    if show_overlay:
+                        show_trophy_proof_window(
+                            target=str(pr.get("target") or "Target"),
+                            hunter=str(pr.get("doneBy") or "Hunter"),
+                            zone=str(pr.get("zone") or "Azeroth"),
+                            reward_text=rtxt,
+                            img_b64=str(pr.get("proofImage")),
                             parent_root=parent_root,
                         )
 

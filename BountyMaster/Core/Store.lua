@@ -774,6 +774,8 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
             killerLevel = (UnitLevel and UnitLevel("player")) or 0,
             killerClass = myCls or "",
             doneAt = now,
+            proofPhoto = proof.proofPhoto and true or false,
+            proofAt = proof.proofAt or now,
         })
         if BM.Sync then
             BM.Sync.BroadcastFulfil(c, proof.victimGUID or c.guid)

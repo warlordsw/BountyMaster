@@ -253,10 +253,14 @@ async function handleFulfillEvent(db, ev, now) {
 
   const isDouble = c.reward === 0 || c.side === "friendly";
   const nextState = c.reward > 0 ? "d" : "p";
+  let proofImg = null;
+  if (typeof d.proofImage === "string" && d.proofImage.length > 100 && d.proofImage.length <= 240000) {
+    proofImg = d.proofImage;
+  }
 
   await db
-    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, updated = ? WHERE key = ? AND state = 'o'")
-    .bind(nextState, hunter, now, now, key)
+    .prepare("UPDATE contracts SET state = ?, done_by = ?, done_at = ?, proof_image = COALESCE(?, proof_image), updated = ? WHERE key = ? AND state = 'o'")
+    .bind(nextState, hunter, now, proofImg, now, key)
     .run();
 
   // Award server-authoritative Reputation (anti-farming: max 1 per hunter+target every 24h)
@@ -393,9 +397,10 @@ export default {
             .all();
         }
 
-        // 2. Bounties placed ON this player's head (cross-faction instant WANTED alert!)
+        // 2. Bounties placed ON this player's head + fulfilled proofs for bounties posted by this player
         let onMeRows = { results: [] };
         let myPostedRows = { results: [] };
+        let proofRows = { results: [] };
         if (playerLower) {
           onMeRows = await db
             .prepare("SELECT * FROM contracts WHERE state = 'o' AND expires > ? AND target_lower = ? ORDER BY reward DESC")
@@ -403,6 +408,10 @@ export default {
             .all();
           myPostedRows = await db
             .prepare("SELECT * FROM contracts WHERE poster_lower = ? AND state IN ('o','d','p') ORDER BY updated DESC LIMIT 50")
+            .bind(playerLower)
+            .all();
+          proofRows = await db
+            .prepare("SELECT key, poster, target, done_by, zone, reward, done_at, proof_image FROM contracts WHERE poster_lower = ? AND state IN ('d','p') AND proof_image IS NOT NULL ORDER BY done_at DESC LIMIT 10")
             .bind(playerLower)
             .all();
         }
@@ -421,6 +430,16 @@ export default {
           time: now,
           contracts: Array.from(contractsMap.values()),
           bountiesOnMe: (onMeRows.results || []).map(serializeContract),
+          fulfilledProofs: (proofRows.results || []).map((r) => ({
+            key: r.key,
+            poster: r.poster,
+            target: r.target,
+            doneBy: r.done_by,
+            zone: r.zone || "",
+            reward: r.reward || 0,
+            doneAt: r.done_at || 0,
+            proofImage: r.proof_image,
+          })),
           leaderboard: (lbRows.results || []).map((r) => ({
             name: r.name,
             faction: r.faction,
