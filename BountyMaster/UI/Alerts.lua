@@ -13,7 +13,7 @@ local showing = false
 local function EnsureBanner()
     if banner then return banner end
     local f = CreateFrame("Frame", "BountyMasterAlertBanner", UIParent)
-    f:SetSize(520, 100)
+    f:SetSize(544, 110)
     f:SetPoint("TOP", UIParent, "TOP", 0, -110)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -35,33 +35,35 @@ local function EnsureBanner()
 
     f.kicker = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.kicker, 10, T.C.goldBright)
-    f.kicker:SetPoint("TOPLEFT", f.avatar, "TOPRIGHT", 12, 4)
-    f.kicker:SetWidth(308)
+    f.kicker:SetPoint("TOPLEFT", f.avatar, "TOPRIGHT", 12, 12)
+    f.kicker:SetWidth(324)
     f.kicker:SetJustifyH("LEFT")
     f.kicker:SetWordWrap(false)
 
     f.title = f:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.ivory)
-    f.title:SetPoint("TOPLEFT", f.kicker, "BOTTOMLEFT", 0, -3)
-    f.title:SetWidth(308)
+    f.title:SetPoint("TOPLEFT", f.kicker, "BOTTOMLEFT", 0, -4)
+    f.title:SetWidth(324)
     f.title:SetJustifyH("LEFT")
     f.title:SetWordWrap(false)
 
     f.sub = f:CreateFontString(nil, "OVERLAY")
-    T.Font(f.sub, 10, T.C.muted)
-    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
-    f.sub:SetWidth(308)
+    T.Font(f.sub, 10, T.C.ivory)
+    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -5)
+    f.sub:SetWidth(324)
     f.sub:SetJustifyH("LEFT")
-    f.sub:SetWordWrap(false)
+    f.sub:SetWordWrap(true)
+    f.sub:SetSpacing(3)
+    if f.sub.SetMaxLines then f.sub:SetMaxLines(2) end
 
     f.goldPill = T.Pill(f, "", T.C.inset, T.C.goldBright, T.C.goldDim)
     f.goldPill:SetPoint("TOPRIGHT", -30, -12)
 
-    f.actionBtn = T.Button(f, "Take Job", 122, 28, "gold", function()
+    f.actionBtn = T.Button(f, "Take Job", 126, 30, "gold", function()
         if f._onAction then f._onAction() end
         Alerts.Dismiss()
     end)
-    f.actionBtn:SetPoint("BOTTOMRIGHT", -12, 10)
+    f.actionBtn:SetPoint("BOTTOMRIGHT", -12, 12)
     f.actionBtn:Hide()
 
     f.close = CreateFrame("Button", nil, f)
@@ -212,12 +214,14 @@ function Alerts.Start()
 
     BM.Listen("LAYER_HOP_REQUEST", function(rawSender, sender, reqLid, reqLnum, reqTarget, reqZone, reqCls, reqLvl, isDemo)
         local locTxt = (reqZone and reqZone ~= "") and reqZone or "your layer"
-        local senderDisp = reqCls and BM.ColorName(sender or rawSender or "Bounty Hunter", reqCls) or BM.ShortDisplay(sender or rawSender or "Bounty Hunter")
+        local plainSender = BM.ShortDisplay(sender or rawSender or "Bounty Hunter")
+        local senderDisp = reqCls and BM.ColorName(sender or rawSender or "Bounty Hunter", reqCls) or plainSender
+        local targetColored = "|cFFF2CE74" .. tostring(reqTarget or "target") .. "|r"
         Alerts.Push({
             kind = "claim",
             kicker = BM.L("ALERT_LAYER_HOP_K"),
-            title = senderDisp .. " |cFF9A92A6-> " .. locTxt .. "|r",
-            sub = ("Hunting %s — click Invite to pull them to your layer!"):format(tostring(reqTarget or "target")),
+            title = senderDisp .. "  |cFF9A92A6• " .. locTxt .. "|r",
+            sub = BM.L("ALERT_LAYER_HOP_SUB", plainSender, targetColored),
             gold = "+2 REP",
             class = reqCls,
             level = (reqLvl and reqLvl > 0) and reqLvl or nil,
