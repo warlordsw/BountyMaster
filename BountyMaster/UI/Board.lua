@@ -497,12 +497,18 @@ local function PopulateCard(card, data)
         end
     elseif data.state == "d" then
         if isMine then
-            card.btnPrimary:SetLabel("Mark Paid")
+            -- No manual Mark Paid bypass! Payments are verified automatically via Mailbox or Trade.
+            card.btnPrimary:SetLabel(BM.L("BTN_PAY_NOW"))
+            card.btnPrimary._bg:SetColorTexture(0.58, 0.43, 0.15, 1)
+            T.SetBorderColor(card.btnPrimary, T.C.goldBright)
             card.btnPrimary:SetScript("OnClick", function()
                 BM.PlaySFX("click")
-                BM.MarkPaid(data)
+                if BM.Payout and BM.Payout.TogglePreview then
+                    BM.Payout.TogglePreview()
+                end
+                BM.Print("Open any Mailbox in-game to send gold in 1 click (marked PAID automatically on send!).")
             end)
-            card.btnSecondary:SetLabel("Whisper")
+            card.btnSecondary:SetLabel(BM.L("BTN_WHISPER"))
             card.btnSecondary:SetScript("OnClick", function()
                 BM.PlaySFX("click")
                 OpenWhisper(data.doneBy)

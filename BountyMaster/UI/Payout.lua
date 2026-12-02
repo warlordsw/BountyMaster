@@ -123,7 +123,6 @@ local function EnsurePanel()
             panel.footer:SetText(BM.L("PAY_FOOTER"))
             for _, r in ipairs(rows) do
                 r.fillBtn:SetLabel(BM.L("PAY_BTN_FILL"))
-                r.paidBtn:SetLabel(BM.L("PAY_BTN_PAID"))
             end
         end
     end)
@@ -163,11 +162,8 @@ local function AcquireRow(parent, idx)
     r.timer:SetWidth(182)
     r.timer:SetJustifyH("LEFT")
 
-    r.fillBtn = T.Button(r, "Fill Mail", 72, 26, "gold")
-    r.fillBtn:SetPoint("TOPRIGHT", -8, -7)
-
-    r.paidBtn = T.Button(r, "Mark Paid", 72, 18, "ghost")
-    r.paidBtn:SetPoint("BOTTOMRIGHT", -8, 6)
+    r.fillBtn = T.Button(r, BM.L("PAY_BTN_FILL"), 84, 30, "gold")
+    r.fillBtn:SetPoint("RIGHT", -10, 0)
 
     rows[idx] = r
     return r
@@ -219,34 +215,17 @@ function Payout.Refresh(justOpened)
 
         local lockAt = (e.contract.doneAt or now) + (BM.OWED_LOCK or (3 * BM.DAY))
         local left = lockAt - now
-        if e.contract.killVerified == false then
-            r.timer:SetText("|cFFF2CE74No GUID proof — pay if valid or Reject Fake|r")
-            r.paidBtn:SetLabel("Reject Fake")
-        elseif left <= 0 then
+        if left <= 0 then
             anyOverdue = true
             r.timer:SetText("|cFFE5484DOVERDUE — Strike issued! 2 strikes = BAN|r")
-            r.paidBtn:SetLabel("Mark Paid")
         else
             r.timer:SetText("|cFF38B27A" .. BM.TimeLeft(lockAt) .. " before Strike / Lock|r")
-            r.paidBtn:SetLabel("Mark Paid")
         end
 
+        r.fillBtn:SetLabel(BM.L("PAY_BTN_FILL"))
         r.fillBtn:SetScript("OnClick", function()
             BM.PlaySFX("click")
             FillMailFor(e)
-        end)
-        r.paidBtn:SetScript("OnClick", function()
-            BM.PlaySFX("click")
-            if e.isPreview then
-                previewMode = false
-                f:Hide()
-            elseif e.contract.killVerified == false then
-                BM.RejectUnverifiedClaim(e.contract)
-                Payout.Refresh(false)
-            else
-                BM.MarkPaid(e.contract)
-                Payout.Refresh(false)
-            end
         end)
         r:Show()
     end
