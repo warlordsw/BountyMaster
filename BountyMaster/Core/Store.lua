@@ -565,7 +565,7 @@ function BM.GetContracts(filter)
             pass = (c.state ~= "o") or (myJob ~= nil and (myJob.state == "failed_timeout" or myJob.state == "failed_claimed"))
         end
 
-        if pass and not BM.ALLOW_SAME_FACTION and BM.ValidSide(c.side) == "friendly" then
+        if pass and not BM.ALLOW_SAME_FACTION and not BM.demoMode and BM.ValidSide(c.side) == "friendly" then
             pass = false
         end
         if pass and sideFilter ~= "all" then
@@ -1782,7 +1782,20 @@ function BM.ToggleDemoMode(force)
                     ["hunter 9"]  = { name = "Isolde",      class = "SHAMAN",  level = 60, takenAt = now - 700,  expiresAt = now + 2900, state = "active" },
                     ["hunter 10"] = { name = "Jorik",       class = "ROGUE",   level = 60, takenAt = now - 600,  expiresAt = now + 3000, state = "active" },
                 },
-                seen = { by = "Mira Storm", zone = zone, sub = "Northern Ruins", m = mapID, x = math.max(80, bx - 55), y = math.min(920, by + 45), t = now - 240 },
+                seen = {
+                    by = "Mira Storm",
+                    zone = (zone == "Stranglethorn Vale") and "Tanaris" or "Stranglethorn Vale",
+                    sub = "Booty Bay Road",
+                    m = (zone == "Stranglethorn Vale") and 1446 or 1434,
+                    x = 420, y = 510, layerID = 14838, layerNum = 38, t = now - 240,
+                },
+            },
+            {
+                key = "Kaelen#8", id = 8, poster = "Kaelen Voss", target = "Greedfang", side = "friendly",
+                class = "HUNTER", race = "Troll", level = 60, reward = 0,
+                note = "Ninja-looted dungeon drop and left group — Same-Faction warning (no Take Job / Hop Layer)!",
+                zone = zone, mapID = mapID, layerID = demoSameLid, layerNum = demoSameLnum, created = now - 900, expires = 0,
+                state = "o", pot = {}, hunters = {},
             },
             {
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
