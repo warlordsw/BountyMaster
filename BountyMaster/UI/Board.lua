@@ -200,30 +200,107 @@ local function AcquireCard(parent, idx)
         c.dHunterRows[idx] = row
     end
 
-    -- In-game Kill Proof Photo thumbnail + Zoom button inside Accordion Drawer (pre-allocated TGA slots 1..20)
-    c.dProofBar = CreateFrame("Frame", nil, c.drawer)
-    c.dProofBar:SetHeight(86)
-    c.dProofBar:SetPoint("BOTTOMLEFT", 12, 10)
-    c.dProofBar:SetPoint("BOTTOMRIGHT", -12, 10)
-    T.Box(c.dProofBar, T.C.inset, T.C.gold, T.C.goldBright)
+    -- ==================== COMPLETED CARD: UNPAID PAYOUT WARNING BANNER ====================
+    c.payWarnBar = CreateFrame("Frame", nil, c)
+    c.payWarnBar:SetHeight(48)
+    c.payWarnBar:SetPoint("TOPLEFT", 12, -CARD_H + 2)
+    c.payWarnBar:SetPoint("TOPRIGHT", -12, -CARD_H + 2)
+    T.Box(c.payWarnBar, { 0.34, 0.08, 0.09, 0.96 }, T.C.crimson, T.C.goldBright)
 
-    c.dProofThumb = c.dProofBar:CreateTexture(nil, "ARTWORK")
-    c.dProofThumb:SetSize(152, 76)
-    c.dProofThumb:SetPoint("LEFT", 6, 0)
+    c.payWarnAccent = c.payWarnBar:CreateTexture(nil, "ARTWORK")
+    c.payWarnAccent:SetWidth(4)
+    c.payWarnAccent:SetPoint("TOPLEFT", 1, -1)
+    c.payWarnAccent:SetPoint("BOTTOMLEFT", 1, 1)
+    c.payWarnAccent:SetColorTexture(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
 
-    c.dProofTitle = c.dProofBar:CreateFontString(nil, "OVERLAY")
-    T.Font(c.dProofTitle, 11, T.C.goldBright)
-    c.dProofTitle:SetPoint("TOPLEFT", c.dProofThumb, "TOPRIGHT", 12, -12)
+    c.payWarnBadge = CreateFrame("Frame", nil, c.payWarnBar)
+    c.payWarnBadge:SetSize(28, 28)
+    c.payWarnBadge:SetPoint("LEFT", 10, 0)
+    T.Box(c.payWarnBadge, { 0.56, 0.14, 0.14, 1 }, T.C.goldBright)
+    c.payWarnBang = c.payWarnBadge:CreateFontString(nil, "OVERLAY")
+    T.Font(c.payWarnBang, 16, T.C.goldBright, "OUTLINE")
+    c.payWarnBang:SetPoint("CENTER", 0, 0)
+    c.payWarnBang:SetText("!")
 
-    c.dProofSub = c.dProofBar:CreateFontString(nil, "OVERLAY")
-    T.Font(c.dProofSub, 9, T.C.muted)
-    c.dProofSub:SetPoint("TOPLEFT", c.dProofTitle, "BOTTOMLEFT", 0, -4)
-    c.dProofSub:SetWidth(210)
-    c.dProofSub:SetJustifyH("LEFT")
+    c.payWarnHdr = c.payWarnBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.payWarnHdr, 10, T.C.goldBright, "OUTLINE")
+    c.payWarnHdr:SetPoint("TOPLEFT", c.payWarnBadge, "TOPRIGHT", 10, -2)
+    c.payWarnHdr:SetWidth(388)
+    c.payWarnHdr:SetJustifyH("LEFT")
+    c.payWarnHdr:SetWordWrap(false)
 
-    c.dProofBtn = T.Button(c.dProofBar, "View Kill Proof Photo", 148, 28, "gold")
-    c.dProofBtn:SetPoint("RIGHT", -12, 0)
-    c.dProofBar:Hide()
+    c.payWarnBody = c.payWarnBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.payWarnBody, 10, T.C.ivory)
+    c.payWarnBody:SetPoint("TOPLEFT", c.payWarnHdr, "BOTTOMLEFT", 0, -3)
+    c.payWarnBody:SetWidth(388)
+    c.payWarnBody:SetJustifyH("LEFT")
+    c.payWarnBody:SetWordWrap(false)
+
+    c.payWarnBtn = T.Button(c.payWarnBar, "Pay Now", 112, 28, "gold")
+    c.payWarnBtn:SetPoint("RIGHT", -10, 0)
+
+    -- Subtle animated border pulse so unpaid gold bounties are impossible to miss!
+    c.payWarnBar._pulseT = 0
+    c.payWarnBar:SetScript("OnUpdate", function(self, elapsed)
+        self._pulseT = self._pulseT + elapsed
+        local a = 0.55 + 0.45 * math.sin(self._pulseT * 4.2)
+        if self._edges then
+            self._edges[1]:SetColorTexture(1.0, 0.84, 0.42, a)
+            self._edges[2]:SetColorTexture(0.90, 0.24, 0.24, a)
+        end
+    end)
+    c.payWarnBar:Hide()
+
+    -- ==================== COMPLETED CARD: EYE-CATCHING KILL SCREENSHOT CTA BAR ====================
+    c.proofCtaBar = CreateFrame("Frame", nil, c)
+    c.proofCtaBar:SetHeight(48)
+    c.proofCtaBar:SetPoint("TOPLEFT", 12, -CARD_H + 2)
+    c.proofCtaBar:SetPoint("TOPRIGHT", -12, -CARD_H + 2)
+    T.Box(c.proofCtaBar, { 0.06, 0.14, 0.12, 0.96 }, T.C.emerald, T.C.goldBright)
+
+    c.proofCtaAccent = c.proofCtaBar:CreateTexture(nil, "ARTWORK")
+    c.proofCtaAccent:SetWidth(4)
+    c.proofCtaAccent:SetPoint("TOPLEFT", 1, -1)
+    c.proofCtaAccent:SetPoint("BOTTOMLEFT", 1, 1)
+    c.proofCtaAccent:SetColorTexture(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+
+    c.proofCtaIcon = c.proofCtaBar:CreateTexture(nil, "ARTWORK")
+    c.proofCtaIcon:SetSize(28, 28)
+    c.proofCtaIcon:SetPoint("LEFT", 10, 0)
+    c.proofCtaIcon:SetTexture(BM.MEDIA .. "emblem")
+
+    c.proofCtaTitle = c.proofCtaBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.proofCtaTitle, 10, T.C.goldBright, "OUTLINE")
+    c.proofCtaTitle:SetPoint("TOPLEFT", c.proofCtaIcon, "TOPRIGHT", 10, -2)
+    c.proofCtaTitle:SetWidth(274)
+    c.proofCtaTitle:SetJustifyH("LEFT")
+    c.proofCtaTitle:SetWordWrap(false)
+
+    c.proofCtaSub = c.proofCtaBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.proofCtaSub, 9, T.C.ivory)
+    c.proofCtaSub:SetPoint("TOPLEFT", c.proofCtaTitle, "BOTTOMLEFT", 0, -3)
+    c.proofCtaSub:SetWidth(274)
+    c.proofCtaSub:SetJustifyH("LEFT")
+    c.proofCtaSub:SetWordWrap(false)
+
+    c.proofCopyBtn = T.Button(c.proofCtaBar, "Ctrl+C", 54, 30, "dark")
+    c.proofCopyBtn:SetPoint("RIGHT", -8, 0)
+
+    c.proofCtaBtn = T.Button(c.proofCtaBar, "VIEW KILL SCREENSHOT", 184, 30, "gold")
+    c.proofCtaBtn:SetPoint("RIGHT", c.proofCopyBtn, "LEFT", -6, 0)
+    c.proofCtaBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    c.proofCtaBtn._pulseT = 0
+    c.proofCtaBtn:SetScript("OnUpdate", function(self, elapsed)
+        self._pulseT = self._pulseT + elapsed
+        local glow = 0.65 + 0.35 * math.sin(self._pulseT * 3.4)
+        if self._edges and not self._opening then
+            for i = 1, 4 do
+                self._edges[i]:SetColorTexture(1.0, 0.85 * glow + 0.15, 0.42 * glow + 0.12, 1)
+            end
+        end
+    end)
+
+    c.proofCtaBar:Hide()
 
     c.drawer:Hide()
     cardPool[idx] = c
@@ -424,13 +501,12 @@ local function PopulateCard(card, data)
                     BM.PlaySFX("click")
                     local hunter = (activeHunters[1] and activeHunters[1].name) or "Lyra Dawn"
                     local zone = data.zone or BM.CurrentZone()
-                    BM.FulfilContract(data, hunter, zone, false, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
+                    BM.FulfilContract(data, hunter, zone, false, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60, proofPhoto = true })
+                    activeTab = "history"
+                    BM.RefreshBoard()
                     if BM.Payout then
-                        BM.Print(("(Demo) %s fulfilled YOUR bounty on %s! Previewing Mailbox Payout window in 3s..."):format(
+                        BM.Print(("(Demo) %s fulfilled YOUR bounty on %s! Switched to Completed tab — click VIEW KILL SCREENSHOT or Pay Now!"):format(
                             hunter, BM.ColorName(data.target, data.class)))
-                        C_Timer.After(3.0, function()
-                            if BM.demoMode and BM.Payout then BM.Payout.TogglePreview() end
-                        end)
                     end
                 end)
             elseif isFriendly then
@@ -464,7 +540,9 @@ local function PopulateCard(card, data)
                     card.btnPrimary:SetScript("OnClick", function()
                         BM.PlaySFX("click")
                         local zone = data.zone or BM.CurrentZone()
-                        BM.FulfilContract(data, me or "You", zone, true, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60 })
+                        BM.FulfilContract(data, me or "You", zone, true, { victimGUID = data.guid or "Player-DEMO-0001", killerLevel = 60, proofPhoto = true })
+                        activeTab = "history"
+                        BM.RefreshBoard()
                         local repGain = (BM.TotalPot(data) == 0) and BM.REP_DOUBLE or BM.REP_KILL
                         BM.Print(("|cFF38B27A(Demo) +%d Reputation!|r You fulfilled %s's bounty on %s."):format(
                             repGain, BM.ShortDisplay(data.poster), BM.ColorName(data.target, data.class)))
@@ -580,10 +658,121 @@ local function PopulateCard(card, data)
         card.btnSecondary:Hide()
     end
 
+    -- ==================== COMPLETED CARD ACTION BARS (ALWAYS VISIBLE!) ====================
+    local baseH = CARD_H
+    local isCompleted = (data.state == "d" or data.state == "p")
+    local showPayWarn = (data.state == "d") and isMine and ((data.reward or 0) > 0)
+
+    if showPayWarn then
+        card.payWarnBar:ClearAllPoints()
+        card.payWarnBar:SetPoint("TOPLEFT", 12, -baseH + 2)
+        card.payWarnBar:SetPoint("TOPRIGHT", -12, -baseH + 2)
+
+        local lockAt = (data.doneAt or now) + (BM.OWED_LOCK or (3 * BM.DAY))
+        local rem = lockAt - now
+        local owedMoney = BM.MoneyPlain(data.reward or pot)
+        local hunterDisp = BM.ShortDisplay(data.doneBy or "Hunter")
+
+        card.payWarnHdr:SetText(BM.L("PAYOUT_WARN_HDR"))
+        if rem <= 0 then
+            card.payWarnBody:SetText(BM.L("PAYOUT_WARN_OVERDUE", owedMoney, hunterDisp))
+        else
+            card.payWarnBody:SetText(BM.L("PAYOUT_WARN_BODY", owedMoney, hunterDisp, BM.TimeLeft(lockAt)))
+        end
+        card.payWarnBtn:SetLabel(BM.L("BTN_PAY_NOW"))
+        card.payWarnBtn:SetScript("OnClick", function()
+            BM.PlaySFX("click")
+            if BM.Payout and BM.Payout.TogglePreview then
+                BM.Payout.TogglePreview()
+            end
+            BM.Print("Open any Mailbox in-game to send gold in 1 click (marked PAID automatically on send!).")
+        end)
+        card.payWarnBar:Show()
+        baseH = baseH + 54
+    else
+        card.payWarnBar:Hide()
+    end
+
+    if isCompleted then
+        card.proofCtaBar:ClearAllPoints()
+        card.proofCtaBar:SetPoint("TOPLEFT", 12, -baseH + 2)
+        card.proofCtaBar:SetPoint("TOPRIGHT", -12, -baseH + 2)
+
+        local hasProof = BM.HasProofPhoto and BM.HasProofPhoto(data)
+        if hasProof then
+            T.Box(card.proofCtaBar, { 0.06, 0.14, 0.12, 0.96 }, T.C.emerald, T.C.goldBright)
+            card.proofCtaAccent:SetColorTexture(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+            card.proofCtaTitle:SetText(BM.L("PROOF_CTA_TITLE"))
+            card.proofCtaTitle:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+            card.proofCtaSub:SetText(BM.L("PROOF_CTA_HINT"))
+            card.proofCtaSub:SetTextColor(T.C.ivory[1], T.C.ivory[2], T.C.ivory[3], 1)
+
+            local proofPayload = {
+                key = data.key,
+                target = data.target,
+                hunter = data.doneBy or data.poster,
+                doneBy = data.doneBy or data.poster,
+                zone = data.doneZone or data.zone or zLabel,
+                reward = pot,
+                at = data.doneAt or data.closedAt or now,
+            }
+
+            card.proofCtaBtn._opening = false
+            card.proofCtaBtn:SetLabel(BM.L("BTN_VIEW_PROOF"))
+            card.proofCtaBtn._bg:SetColorTexture(card.proofCtaBtn._bgIdle[1], card.proofCtaBtn._bgIdle[2], card.proofCtaBtn._bgIdle[3], card.proofCtaBtn._bgIdle[4])
+            card.proofCtaBtn:SetScript("OnClick", function(self, mouseBtn)
+                local useFallback = (mouseBtn == "RightButton")
+                if BM.OpenProofInCompanion then
+                    local ok, mode = BM.OpenProofInCompanion(proofPayload, useFallback)
+                    if ok and mode == "chatlog" then
+                        self._opening = true
+                        self:SetLabel(BM.L("BTN_VIEW_PROOF_OPEN"))
+                        self._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 1)
+                        T.SetBorderColor(self, T.C.emerald)
+                        C_Timer.After(2.2, function()
+                            if self then
+                                self._opening = false
+                                self:SetLabel(BM.L("BTN_VIEW_PROOF"))
+                                self._bg:SetColorTexture(self._bgIdle[1], self._bgIdle[2], self._bgIdle[3], self._bgIdle[4])
+                                T.SetBorderColor(self, self._border)
+                            end
+                        end)
+                    end
+                end
+            end)
+            card.proofCtaBtn:Show()
+
+            card.proofCopyBtn:SetLabel("Ctrl+C")
+            card.proofCopyBtn:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                if BM.OpenProofInCompanion then
+                    BM.OpenProofInCompanion(proofPayload, true)
+                end
+            end)
+            card.proofCopyBtn:Show()
+        else
+            T.Box(card.proofCtaBar, T.C.inset, T.C.border)
+            card.proofCtaAccent:SetColorTexture(T.C.dim[1], T.C.dim[2], T.C.dim[3], 1)
+            card.proofCtaTitle:SetText(BM.L("PROOF_NO_PHOTO_TAG"))
+            card.proofCtaTitle:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
+            card.proofCtaSub:SetText(BM.L("PROOF_NO_PHOTO_BAR"))
+            card.proofCtaSub:SetTextColor(T.C.dim[1], T.C.dim[2], T.C.dim[3], 1)
+            card.proofCtaBtn:Hide()
+            card.proofCopyBtn:Hide()
+        end
+        card.proofCtaBar:Show()
+        baseH = baseH + 54
+    else
+        card.proofCtaBar:Hide()
+    end
+
     -- ==================== POPULATE ACCORDION DETAILS DRAWER ====================
     local isExpanded = (expandedKey ~= nil and expandedKey == data.key)
     card.expandLbl:SetText(isExpanded and BM.L("CARD_DETAILS_CLOSE") or BM.L("CARD_DETAILS_OPEN"))
     if isExpanded then
+        card.drawer:ClearAllPoints()
+        card.drawer:SetPoint("TOPLEFT", 12, -baseH + 2)
+        card.drawer:SetPoint("TOPRIGHT", -12, -baseH + 2)
         card.dIntelHdr:SetText(BM.L("DRAWER_INTEL_HDR"))
         local fullNote = (data.note and data.note ~= "") and ('"' .. data.note .. '"') or "No additional intel note."
         card.dIntelBody:SetText(fullNote)
@@ -664,39 +853,14 @@ local function PopulateCard(card, data)
         local gridRows = math.max(1, math.ceil(shownRows / 2))
         local drawerH = 98 + gridRows * 20
 
-        local proofSlot = BM.GetProofSlot and BM.GetProofSlot(data) or nil
-        if proofSlot then
-            card.dProofThumb:SetTexture(nil)
-            card.dProofThumb:SetTexture(BM.MEDIA .. "proof_slot_" .. tostring(proofSlot))
-            card.dProofTitle:SetText(BM.L("BTN_VIEW_PROOF"))
-            card.dProofSub:SetText(("Slot %d/20 • %s"):format(proofSlot, BM.ShortDisplay(data.doneBy or data.poster)))
-            card.dProofBtn:SetLabel(BM.L("BTN_VIEW_PROOF"))
-            card.dProofBtn:SetScript("OnClick", function()
-                BM.PlaySFX("click")
-                if BM.OpenProofViewer then
-                    BM.OpenProofViewer({
-                        slot = proofSlot,
-                        target = data.target,
-                        hunter = data.doneBy or data.poster,
-                        zone = data.zone or zLabel,
-                        reward = pot,
-                    })
-                end
-            end)
-            card.dProofBar:Show()
-            drawerH = drawerH + 96
-        else
-            card.dProofBar:Hide()
-        end
-
         card.drawer:SetHeight(drawerH)
         card.drawer:Show()
-        card:SetHeight(CARD_H + drawerH + 10)
-        return CARD_H + drawerH + 10
+        card:SetHeight(baseH + drawerH + 10)
+        return baseH + drawerH + 10
     else
         card.drawer:Hide()
-        card:SetHeight(CARD_H)
-        return CARD_H
+        card:SetHeight(baseH)
+        return baseH
     end
 end
 
@@ -1655,7 +1819,13 @@ function BM.RefreshBoard()
     win.navBtns.zone.count:SetPill(tostring(zoneCount))
     win.navBtns.leaderboard.count:SetPill(tostring(#BM.GetLeaderboard()))
     win.navBtns.mine.count:SetPill(tostring(#BM.GetContracts({ tab = "mine" })))
-    win.navBtns.history.count:SetPill(tostring(#BM.GetContracts({ tab = "history" })))
+    local histCount = #BM.GetContracts({ tab = "history" })
+    local owedCount = BM.OwedByMe and #BM.OwedByMe() or 0
+    if owedCount > 0 then
+        win.navBtns.history.count:SetPill("!" .. tostring(histCount), T.C.crimsonSoft, T.C.goldBright, T.C.crimson)
+    else
+        win.navBtns.history.count:SetPill(tostring(histCount), T.C.inset, T.C.goldBright, T.C.goldDim)
+    end
 
     local isProfile = (activeTab == "profile")
     local isSettings = (activeTab == "settings")
@@ -1796,6 +1966,18 @@ function BM.StartBoard()
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)
     BM.Listen("LANG_CHANGED", BM.RefreshBoard)
+    BM.Listen("CONTRACT_FULFILLED", function(c, isLocalKill)
+        local me = BM.Me()
+        local isMyPosted = c and me and BM.SamePlayer(c.poster, me) and not isLocalKill
+        if isMyPosted or isLocalKill or BM.demoMode then
+            activeTab = "history"
+            if win and win:IsShown() then
+                BM.RefreshBoard()
+            elseif (isMyPosted or BM.demoMode) and not (InCombatLockdown and InCombatLockdown()) then
+                BM.OpenBoard("history")
+            end
+        end
+    end)
     -- Periodically expire 1-hour hunter jobs & update 15-min retry cooldowns live
     C_Timer.NewTicker(15, function()
         if BM.AuditHunterJobs then BM.AuditHunterJobs() end

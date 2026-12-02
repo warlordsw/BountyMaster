@@ -307,19 +307,30 @@ async function handleFulfillEvent(db, ev, now) {
     return { ok: false, error: "invalid_fulfill_payload" };
   }
 
-  const c = await db.prepare("SELECT * FROM contracts WHERE key = ? AND state = 'o'").bind(key).first();
+  const c = await db.prepare("SELECT * FROM contracts WHERE key = ?").bind(key).first();
   if (!c) return { ok: false, error: "contract_not_open" };
   if (c.guid !== victimGUID) return { ok: false, error: "guid_mismatch_spoof_rejected" };
   if (hunter.toLowerCase() === c.target_lower) return { ok: false, error: "self_kill_rejected" };
+
+  let proofImg = null;
+  if (typeof d.proofImage === "string" && d.proofImage.length > 100 && d.proofImage.length <= 240000) {
+    proofImg = d.proofImage;
+  }
+
+  // If already fulfilled by the same hunter without an image, allow late proof attachment idempotently
+  if (c.state !== "o") {
+    if ((c.state === "d" || c.state === "p") && c.done_by && c.done_by.toLowerCase() === hunter.toLowerCase() && !c.proof_image && proofImg) {
+      await db.prepare("UPDATE contracts SET proof_image = ?, updated = ? WHERE key = ?").bind(proofImg, now, key).run();
+      return { ok: true, key, state: c.state, proofAttached: true };
+    }
+    return { ok: false, error: "contract_not_open" };
+  }
+
   if (c.level > 20 && killerLevel > 0 && killerLevel + 25 < c.level) {
     return { ok: false, error: "implausible_level_spoof_rejected" };
   }
 
   const isDouble = c.reward === 0 || c.side === "friendly";
-  let proofImg = null;
-  if (typeof d.proofImage === "string" && d.proofImage.length > 100 && d.proofImage.length <= 240000) {
-    proofImg = d.proofImage;
-  }
   const noPhotoPenalty = Boolean(d.noPhotoPenalty) && !proofImg;
   const finalReward = noPhotoPenalty ? Math.floor((c.reward || 0) * 0.50) : (c.reward || 0);
   const nextState = finalReward > 0 ? "d" : "p";
@@ -532,6 +543,27 @@ export default {
             strikes: r.strikes || 0,
             updated: r.updated,
           })),
+        });
+      }
+
+      if (url.pathname === "/api/proof" && request.method === "GET") {
+        const key = cleanStr(url.searchParams.get("key"), 64);
+        if (!key) return json({ ok: false, error: "missing_key" }, 400);
+        const row = await db
+          .prepare("SELECT key, poster, target, done_by, zone, reward, done_at, proof_image FROM contracts WHERE key = ? AND proof_image IS NOT NULL")
+          .bind(key)
+          .first();
+        if (!row) return json({ ok: false, error: "proof_not_found" }, 404);
+        return json({
+          ok: true,
+          key: row.key,
+          poster: row.poster,
+          target: row.target,
+          doneBy: row.done_by,
+          zone: row.zone || "",
+          reward: row.reward || 0,
+          doneAt: row.done_at || 0,
+          proofImage: row.proof_image,
         });
       }
 

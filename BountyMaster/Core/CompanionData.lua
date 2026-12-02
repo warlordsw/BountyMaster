@@ -9,6 +9,6 @@ BM_COMPANION_DATA = {
     contracts = {},
     bountiesOnMe = {},
     leaderboard = {},
-    proofSlots = {},
+    proofKeys = {},
     latestProof = nil,
 }

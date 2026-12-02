@@ -55,8 +55,7 @@ local DB_DEFAULTS = {
     companionOut = {},            -- Outbound events written by Addon for Companion to push
     companionAck = {},            -- Event IDs acknowledged by Companion/Server
     companionLeaderboard = {},    -- Global cross-faction leaderboard synced from Server
-    proofSlots = {},              -- [contractKey] = slot (1..20) pointing to Media/proof_slot_N.tga
-    seenInGameProofs = {},        -- [proofKey] = ts (already popped up in-game)
+    proofKeys = {},               -- [contractKey] = true (proof photo cached in Live Sync Companion)
     latestProof = nil,            -- Latest synced proof metadata for /bm viewproof
     bountiesOnMe = {},            -- Active bounties targeting this player (delivered by Companion)
     seenOnMeKeys = {},            -- Already-alerted bounties targeting this player
@@ -120,8 +119,7 @@ function BM.InitStore()
     BM.db.companionOut = BM.db.companionOut or {}
     BM.db.companionAck = BM.db.companionAck or {}
     BM.db.companionLeaderboard = BM.db.companionLeaderboard or {}
-    BM.db.proofSlots = BM.db.proofSlots or {}
-    BM.db.seenInGameProofs = BM.db.seenInGameProofs or {}
+    BM.db.proofKeys = BM.db.proofKeys or {}
     BM.db.bountiesOnMe = BM.db.bountiesOnMe or {}
     BM.db.seenOnMeKeys = BM.db.seenOnMeKeys or {}
     BM.char.repTargetCooldown = BM.char.repTargetCooldown or {}
@@ -316,20 +314,18 @@ end
 -- ---------------------------------------------------------------------------
 local companionOutSeq = 0
 
-function BM.GetProofSlot(c)
-    if not c then return nil end
-    if c.proofSlot and c.proofSlot >= 1 and c.proofSlot <= 20 then
-        return c.proofSlot
+function BM.HasProofPhoto(c)
+    if not c then return false end
+    if c.noPhoto then return false end
+    if c.proofPhoto then return true end
+    if BM.db and BM.db.proofKeys and c.key and BM.db.proofKeys[c.key] then
+        return true
     end
-    if BM.db and BM.db.proofSlots and c.key and BM.db.proofSlots[c.key] then
-        return BM.db.proofSlots[c.key]
+    -- Completed contracts (state "d" or "p") without noPhoto penalty have a proof photo
+    if c.state == "d" or c.state == "p" then
+        return true
     end
-    -- In Demo Mode, attach your latest real /bm proof slot onto fulfilled demo cards so you can inspect it inside Accordion!
-    if BM.demoMode and (c.state == "d" or c.state == "p") and BM.db and type(BM.db.latestProof) == "table" then
-        local s = tonumber(BM.db.latestProof.slot)
-        if s and s >= 1 and s <= 20 then return s end
-    end
-    return nil
+    return false
 end
 
 function BM.IsCompanionConnected()
@@ -399,28 +395,19 @@ function BM.IngestCompanionData()
             end
         end
     end
-    -- Ingest pre-allocated in-game proof photo slots (Media/proof_slot_1..20.tga)
-    if ext and type(ext.proofSlots) == "table" then
-        BM.db.proofSlots = BM.db.proofSlots or {}
-        for pKey, slotNum in pairs(ext.proofSlots) do
-            local n = tonumber(slotNum)
-            if n and n >= 1 and n <= 20 then
-                BM.db.proofSlots[pKey] = n
+    -- Ingest proof photo availability keys from Live Sync Companion (opened on-demand without /reload!)
+    if ext and type(ext.proofKeys) == "table" then
+        BM.db.proofKeys = BM.db.proofKeys or {}
+        for pKey, avail in pairs(ext.proofKeys) do
+            if avail then
+                BM.db.proofKeys[pKey] = true
                 local c = BM.db.contracts and BM.db.contracts[pKey]
-                if c then c.proofSlot = n end
+                if c then c.proofPhoto = true end
             end
         end
     end
-    if ext and type(ext.latestProof) == "table" and ext.latestProof.slot then
+    if ext and type(ext.latestProof) == "table" and ext.latestProof.key then
         BM.db.latestProof = ext.latestProof
-        local lpKey = tostring(ext.latestProof.key or "") .. "#" .. tostring(ext.latestProof.at or 0)
-        if lpKey ~= "#0" and not BM.db.seenInGameProofs[lpKey] then
-            BM.db.seenInGameProofs[lpKey] = time()
-            local infoCopy = CopyTable(ext.latestProof)
-            C_Timer.After(1.2, function()
-                if BM.OpenProofViewer then BM.OpenProofViewer(infoCopy) end
-            end)
-        end
     end
 
     local onMe = (ext and type(ext.bountiesOnMe) == "table" and #ext.bountiesOnMe > 0) and ext.bountiesOnMe or BM.db.bountiesOnMe
@@ -977,6 +964,7 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
     c.doneAt = now
     c.doneZone = zone or c.zone
     c.killVerified = (isLocalKill or guidMatched) and true or false
+    c.proofPhoto = (not noPhotoPenalty) and (proof.proofPhoto ~= false) and true or false
     c.closedAt = now
     c.updated = now
 
@@ -1645,10 +1633,10 @@ function BM.ToggleDemoMode(force)
             {
                 key = me .. "#6", id = 6, poster = me, target = "Skullbreaker", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 8 * 10000,
-                note = "Demo unpaid bounty posted by YOU — open any Mailbox to test 1-Click Fill Mail!",
+                note = "Demo unpaid bounty posted by YOU — pay at Mailbox or click View Kill Screenshot!",
                 zone = zone, mapID = mapID, created = now - 7200, expires = now + 4 * BM.DAY,
                 state = "d", doneBy = "Lyra Dawn", doneAt = now - 600, closedAt = now - 600,
-                killVerified = true, pot = {},
+                killVerified = true, proofPhoto = true, pot = {},
                 hunters = {
                     ["lyra dawn"] = { name = "Lyra Dawn", class = "ROGUE", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "won" },
                 },
@@ -1659,7 +1647,7 @@ function BM.ToggleDemoMode(force)
                 note = "YOU completed this bounty! Watch the 3-day payout countdown & click 'Sim Pay!' to see 1h Mail alert.",
                 zone = zone, mapID = mapID, created = now - 3600 * 8, expires = now + 4 * BM.DAY,
                 state = "d", doneBy = me, doneAt = now - 3600 * 6, closedAt = now - 3600 * 6,
-                killVerified = true, pot = {},
+                killVerified = true, proofPhoto = true, pot = {},
                 hunters = {
                     [HunterKey(me) or "you"] = {
                         name = me, class = select(2, UnitClass("player")) or "WARRIOR", level = UnitLevel and UnitLevel("player") or 60,

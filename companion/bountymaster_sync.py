@@ -216,15 +216,30 @@ def discover_wow_forever_roots(custom_dir: str = ""):
             pass
 
     for drive in ("C:", "D:", "E:", "F:"):
+        root_drive = drive + "\\"
+        if not os.path.isdir(root_drive):
+            continue
         for rel in (
             r"Program Files (x86)\World of Warcraft\_forever_",
             r"Program Files\World of Warcraft\_forever_",
             r"World of Warcraft\_forever_",
             r"Games\World of Warcraft\_forever_",
         ):
-            cand = os.path.join(drive + "\\", rel)
+            cand = os.path.join(root_drive, rel)
             if os.path.isdir(cand):
                 roots.append(cand)
+        # Also scan 1-level custom folders (e.g. E:\wow forever\World of Warcraft\_forever_)
+        try:
+            for entry in os.listdir(root_drive):
+                low = entry.lower()
+                if any(k in low for k in ("wow", "warcraft", "forever", "blizz", "game")):
+                    sub = os.path.join(root_drive, entry)
+                    for tail in (r"World of Warcraft\_forever_", "_forever_"):
+                        cand = os.path.join(sub, tail)
+                        if os.path.isdir(cand):
+                            roots.append(cand)
+        except OSError:
+            pass
 
     seen = set()
     out = []
@@ -303,54 +318,117 @@ def find_latest_screenshot_for_proof(proof_at: int, custom_dir: str = ""):
     return best_path
 
 
-def load_proof_slot_state() -> dict:
-    """Persist rotating 1..20 in-game WoW TGA proof slots."""
+def format_reward_text(copper: int) -> str:
+    copper = max(0, int(copper or 0))
+    if copper <= 0:
+        return "2x REP"
+    g = copper // 10000
+    s = (copper % 10000) // 100
+    c = copper % 100
+    if g > 0 and s > 0:
+        return f"{g}g {s}s"
+    if g > 0:
+        return f"{g}g"
+    if s > 0:
+        return f"{s}s"
+    return f"{c}c"
+
+
+def get_proof_cache_dir() -> str:
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    d = os.path.join(local_app, "BountyMaster", "proofs")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def safe_proof_filename(contract_key: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "_", str(contract_key or "proof")).strip("_")
+    if not clean:
+        clean = "proof"
+    return clean[:80] + ".jpg"
+
+
+def load_proof_cache() -> dict:
+    """Persist locally cached kill proof JPEGs (unlimited, zero /reload, zero TGA slots)."""
     try:
         local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        p = os.path.join(local_app, "BountyMaster", "proof_slots.json")
+        p = os.path.join(local_app, "BountyMaster", "proof_cache.json")
         if os.path.isfile(p):
             data = json.load(open(p, "r", encoding="utf-8"))
             if isinstance(data, dict):
-                data.setdefault("nextSlot", 1)
-                data.setdefault("slots", {})
+                data.setdefault("proofs", {})
+                data.setdefault("latestProof", None)
                 return data
     except Exception:
         pass
-    return {"nextSlot": 1, "slots": {}, "latestProof": None}
+    return {"proofs": {}, "latestProof": None}
 
 
-def save_proof_slot_state(state: dict):
+def save_proof_cache(cache: dict):
     try:
         local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         d = os.path.join(local_app, "BountyMaster")
         os.makedirs(d, exist_ok=True)
-        p = os.path.join(d, "proof_slots.json")
+        # Prune oldest cached JPEGs if > 100 stored
+        proofs = cache.get("proofs") or {}
+        if len(proofs) > 100:
+            ordered = sorted(proofs.items(), key=lambda kv: int((kv[1] or {}).get("at") or 0))
+            pdir = get_proof_cache_dir()
+            for old_key, old_meta in ordered[:-100]:
+                fn = (old_meta or {}).get("file")
+                if fn:
+                    try:
+                        os.remove(os.path.join(pdir, fn))
+                    except OSError:
+                        pass
+                proofs.pop(old_key, None)
+        p = os.path.join(d, "proof_cache.json")
         with open(p, "w", encoding="utf-8") as f:
-            json.dump(state, f)
+            json.dump(cache, f)
     except Exception:
         pass
 
 
-def find_addon_media_dirs(custom_dir: str = ""):
+def find_wow_chatlog_paths(custom_dir: str = ""):
     out, seen = [], set()
     for root in discover_wow_forever_roots(custom_dir):
-        media_dir = os.path.join(root, "Interface", "AddOns", "BountyMaster", "Media")
-        if os.path.isdir(media_dir):
-            norm = os.path.normcase(os.path.abspath(media_dir))
-            if norm not in seen:
-                seen.add(norm)
-                out.append(media_dir)
+        log_p = os.path.join(root, "Logs", "WoWChatLog.txt")
+        norm = os.path.normcase(os.path.abspath(log_p))
+        if norm not in seen:
+            seen.add(norm)
+            out.append(log_p)
     return out
 
 
-def allocate_and_write_ingame_tga(
-    slot_state: dict,
+def find_newest_wow_screenshot(custom_dir: str = ""):
+    best_path = None
+    best_mtime = 0.0
+    exts = (".jpg", ".jpeg", ".png", ".tga")
+    for root in discover_wow_forever_roots(custom_dir):
+        ss_dir = os.path.join(root, "Screenshots")
+        if not os.path.isdir(ss_dir):
+            continue
+        try:
+            for fn in os.listdir(ss_dir):
+                if not fn.lower().endswith(exts):
+                    continue
+                fp = os.path.join(ss_dir, fn)
+                mt = os.path.getmtime(fp)
+                if mt > best_mtime:
+                    best_mtime = mt
+                    best_path = fp
+        except OSError:
+            pass
+    return best_path
+
+
+def cache_proof_image(
+    cache: dict,
     contract_key: str,
     target: str,
     hunter: str,
     zone: str,
     reward: int,
-    custom_dir: str = "",
     img_path: str = "",
     img_b64: str = "",
     crop_x=None,
@@ -358,63 +436,145 @@ def allocate_and_write_ingame_tga(
     has_plate: bool = False,
     is_plate: bool = False,
 ):
-    """
-    Write a zoomed 512x256 uncompressed 32-bit RGBA TGA directly into the next
-    pre-allocated slot (Media/proof_slot_1..20.tga) so WoW renders it natively in-game!
-    """
-    media_dirs = find_addon_media_dirs(custom_dir)
-    if not media_dirs:
+    """Save zoomed crisp 780x438 JPEG into %LocalAppData%\\BountyMaster\\proofs\\ for instant Always-On-Top viewing."""
+    if not contract_key:
         return None
     try:
         from PIL import Image
         if img_b64:
-            im = Image.open(io.BytesIO(base64.b64decode(img_b64))).convert("RGBA")
+            im = Image.open(io.BytesIO(base64.b64decode(img_b64))).convert("RGB")
         elif img_path and os.path.isfile(img_path):
             im = load_zoomed_proof_image(
                 img_path, crop_x=crop_x, crop_y=crop_y, has_plate=has_plate, is_plate=is_plate
-            ).convert("RGBA")
+            ).convert("RGB")
         else:
             return None
-        # WoW requires exact power-of-2 uncompressed 32-bit RGBA TGA (512x256)
-        tga_im = im.resize((512, 256), Image.Resampling.LANCZOS)
     except Exception:
         return None
 
-    slot = int(slot_state.get("nextSlot") or 1)
-    if slot < 1 or slot > 20:
-        slot = 1
-
-    wrote = False
-    for mdir in media_dirs:
-        dst = os.path.join(mdir, f"proof_slot_{slot}.tga")
-        tmp = dst + ".bm.tmp"
-        try:
-            tga_im.save(tmp, format="TGA", compression=None)
-            os.replace(tmp, dst)
-            wrote = True
-        except OSError:
-            if os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
-    if not wrote:
+    pdir = get_proof_cache_dir()
+    fn = safe_proof_filename(contract_key)
+    dst = os.path.join(pdir, fn)
+    tmp = dst + ".bm.tmp"
+    try:
+        im.save(tmp, format="JPEG", quality=86, optimize=True)
+        os.replace(tmp, dst)
+    except OSError:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         return None
 
-    slot_state["slots"][contract_key] = slot
-    slot_state["nextSlot"] = (slot % 20) + 1
-    slot_state["latestProof"] = {
+    meta = {
         "key": contract_key,
-        "slot": slot,
+        "file": fn,
         "target": target,
         "hunter": hunter,
         "zone": zone,
         "reward": int(reward or 0),
         "at": int(time.time()),
     }
-    save_proof_slot_state(slot_state)
-    print(f"[Proof] Wrote zoomed 512x256 in-game TGA to proof_slot_{slot}.tga ({target} slain by {hunter})")
-    return slot
+    cache.setdefault("proofs", {})[contract_key] = meta
+    cache["latestProof"] = meta
+    save_proof_cache(cache)
+    print(f"[Proof] Cached kill proof JPEG -> {dst} ({target} slain by {hunter})")
+    return dst
+
+
+def resolve_proof_image_for_request(
+    contract_key: str,
+    target: str,
+    hunter: str,
+    zone: str,
+    reward: int,
+    api_url: str = "",
+    custom_dir: str = "",
+):
+    """Find proof JPEG from local cache -> remote Cloudflare API -> fallback latest proof / WoW screenshot."""
+    cache = load_proof_cache()
+    pdir = get_proof_cache_dir()
+    proofs = cache.get("proofs") or {}
+
+    # 1. Exact key hit in local cache
+    entry = proofs.get(contract_key)
+    if isinstance(entry, dict) and entry.get("file"):
+        fp = os.path.join(pdir, entry["file"])
+        if os.path.isfile(fp):
+            return fp, ""
+
+    # 2. On-demand fetch from Cloudflare API (/api/proof?key=...)
+    if api_url and contract_key and not contract_key.startswith("demo#"):
+        qs = urllib.parse.urlencode({"key": contract_key})
+        res = api_request(api_url, f"/api/proof?{qs}")
+        if isinstance(res, dict) and res.get("ok") and res.get("proofImage"):
+            b64 = str(res.get("proofImage"))
+            fp = cache_proof_image(
+                cache,
+                contract_key=contract_key,
+                target=str(res.get("target") or target),
+                hunter=str(res.get("doneBy") or hunter),
+                zone=str(res.get("zone") or zone),
+                reward=int(res.get("reward") or reward or 0),
+                img_b64=b64,
+            )
+            return fp or "", b64
+
+    # 3. Fallback for Demo mode or latest local proof
+    latest = cache.get("latestProof")
+    if isinstance(latest, dict) and latest.get("file"):
+        fp = os.path.join(pdir, latest["file"])
+        if os.path.isfile(fp):
+            return fp, ""
+
+    # 4. Final fallback: newest raw screenshot in _forever_\Screenshots\
+    ss = find_newest_wow_screenshot(custom_dir)
+    if ss and os.path.isfile(ss):
+        return ss, ""
+
+    return "", ""
+
+
+def parse_bmproof_token(raw_text: str):
+    """Parse BMPROOF|key|target|hunter|zone|reward|ts from WoWChatLog or Clipboard."""
+    m = re.search(r"BMPROOF\|([^|\r\n\]]+)\|([^|\r\n\]]*)\|([^|\r\n\]]*)\|([^|\r\n\]]*)\|(\d+)\|(\d+)", raw_text or "")
+    if not m:
+        return None
+    return {
+        "key": m.group(1).strip(),
+        "target": m.group(2).strip() or "Target",
+        "hunter": m.group(3).strip() or "Hunter",
+        "zone": m.group(4).strip() or "Azeroth",
+        "reward": int(m.group(5) or 0),
+        "ts": int(m.group(6) or 0),
+    }
+
+
+def parse_bmfulfill_token(raw_text: str):
+    """Parse BMFULFILL|... real-time hunter capture token from WoWChatLog."""
+    m = re.search(
+        r"BMFULFILL\|([^|\r\n\]]+)\|([^|\r\n\]]*)\|([^|\r\n\]]*)\|([^|\r\n\]]*)\|(\d+)\|([^|\r\n\]]*)\|(\d+)\|([^|\r\n\]]*)\|(\d+)\|([0-9.]+)\|([0-9.]+)\|([01])\|([01])\|([01])",
+        raw_text or "",
+    )
+    if not m:
+        return None
+    return {
+        "key": m.group(1).strip(),
+        "target": m.group(2).strip() or "Target",
+        "doneBy": m.group(3).strip() or "Hunter",
+        "zone": m.group(4).strip() or "Azeroth",
+        "reward": int(m.group(5) or 0),
+        "victimGUID": m.group(6).strip(),
+        "killerLevel": int(m.group(7) or 0),
+        "killerClass": m.group(8).strip(),
+        "proofAt": int(m.group(9) or time.time()),
+        "cropX": float(m.group(10)),
+        "cropY": float(m.group(11)),
+        "hasPlate": m.group(12) == "1",
+        "isPlate": m.group(13) == "1",
+        "isDemo": m.group(14) == "1",
+    }
 
 
 def load_seen_state() -> set:
@@ -489,140 +649,22 @@ def encode_proof_jpeg_b64(img_path: str, crop_x=None, crop_y=None, has_plate: bo
 
 
 _active_trophy_win = None
-_active_toast_win = None
 
 
-def show_proof_ready_toast(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", duration: float = 8.5, parent_root=None):
+def show_trophy_proof_window(
+    target: str,
+    hunter: str,
+    zone: str,
+    reward_text: str,
+    img_b64: str = "",
+    img_path: str = "",
+    parent_root=None,
+):
     """
-    Non-intrusive 8.5s clickable toast banner on screen when a kill proof photo arrives:
-      - Click banner -> opens the zoomed Kill Proof photo immediately (no /reload wait!)
-      - Ignore banner -> fades away gently; photo is already written to WoW's in-game proof_slot_N.tga for next /reload!
+    Display a sleek, draggable Obsidian & Burnished Gold Kill Proof Screenshot overlay
+    that stays ALWAYS ON TOP (-topmost=True permanently!) over WoW until the user
+    closes it with the top-right × button, Close button, or Esc key.
     """
-    try:
-        import tkinter as tk
-    except Exception:
-        return
-
-    def _build(win):
-        global _active_toast_win
-        try:
-            if _active_toast_win is not None and _active_toast_win.winfo_exists():
-                _active_toast_win.destroy()
-        except Exception:
-            pass
-        _active_toast_win = win
-
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        try:
-            win.attributes("-alpha", 0.96)
-        except Exception:
-            pass
-        w, h = 492, 86
-        sw = win.winfo_screenwidth()
-        x = (sw - w) // 2
-        y = 96
-        win.geometry(f"{w}x{h}+{x}+{y}")
-        win.configure(bg="#f4d37e")
-
-        border = tk.Frame(win, bg="#38b27a", bd=0)
-        border.place(x=1, y=1, width=w - 2, height=h - 2)
-
-        inner = tk.Frame(border, bg="#141118", bd=0, cursor="hand2")
-        inner.place(x=1, y=1, width=w - 4, height=h - 4)
-
-        tk.Frame(inner, bg="#38b27a", width=4).pack(side="left", fill="y")
-
-        emblem_holder = tk.Frame(inner, bg="#141118", width=52)
-        emblem_holder.pack(side="left", fill="y", padx=(8, 4))
-        emblem_holder.pack_propagate(False)
-        try:
-            from PIL import Image, ImageTk
-            png = resource_path("bountymaster.png")
-            if os.path.isfile(png):
-                im = Image.open(png).convert("RGBA").resize((42, 42), Image.Resampling.LANCZOS)
-                photo = ImageTk.PhotoImage(im)
-                lbl_img = tk.Label(emblem_holder, image=photo, bg="#141118", bd=0, cursor="hand2")
-                lbl_img.image = photo
-                lbl_img.place(relx=0.5, rely=0.5, anchor="center")
-        except Exception:
-            pass
-
-        body = tk.Frame(inner, bg="#141118", padx=6, pady=9, cursor="hand2")
-        body.pack(side="left", fill="both", expand=True)
-
-        l1 = tk.Label(
-            body,
-            text="CONTRACT FULFILLED  •  KILL PROOF PHOTO READY!",
-            fg="#38b27a",
-            bg="#141118",
-            font=("Segoe UI", 8, "bold"),
-            anchor="w",
-            cursor="hand2",
-        )
-        l1.pack(fill="x")
-
-        l2 = tk.Label(
-            body,
-            text=f"{target} slain by {hunter}  ({zone} • {reward_text})",
-            fg="#f4d37e",
-            bg="#141118",
-            font=("Segoe UI", 10, "bold"),
-            anchor="w",
-            cursor="hand2",
-        )
-        l2.pack(fill="x", pady=(1, 1))
-
-        l3 = tk.Label(
-            body,
-            text="Click to view photo now  •  or /reload in WoW to view inside the AddOn",
-            fg="#b8aec4",
-            bg="#141118",
-            font=("Segoe UI", 8),
-            anchor="w",
-            cursor="hand2",
-        )
-        l3.pack(fill="x")
-
-        def _open_now(_e=None):
-            try:
-                win.destroy()
-            except Exception:
-                pass
-            show_trophy_proof_window(
-                target=target,
-                hunter=hunter,
-                zone=zone,
-                reward_text=reward_text,
-                img_b64=img_b64,
-                img_path=img_path,
-                parent_root=parent_root,
-            )
-
-        for widget in (inner, body, l1, l2, l3):
-            widget.bind("<Button-1>", _open_now)
-
-        close_lbl = tk.Label(
-            inner, text="×", fg="#a69bb0", bg="#141118",
-            font=("Segoe UI", 11, "bold"), cursor="hand2", padx=8,
-        )
-        close_lbl.pack(side="right", anchor="n", pady=3)
-        close_lbl.bind("<Button-1>", lambda _e: win.destroy())
-
-        win.after(int(duration * 1000), lambda: win.destroy() if win.winfo_exists() else None)
-
-    if parent_root is not None:
-        parent_root.after(0, lambda: _build(tk.Toplevel(parent_root)))
-    else:
-        def _run():
-            r = tk.Tk()
-            _build(r)
-            r.mainloop()
-        threading.Thread(target=_run, daemon=True).start()
-
-
-def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", parent_root=None):
-    """Display an Obsidian & Gold 'YOUR BOUNTY WAS FULFILLED' window with the zoomed corpse screenshot (never stacks multiple windows!)."""
     try:
         import tkinter as tk
         from PIL import Image, ImageTk
@@ -638,44 +680,105 @@ def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: s
         except Exception:
             pass
         _active_trophy_win = win
-        win.title(f"Bounty Master — Kill Proof: {target} Slain!")
-        win.geometry("820x572")
-        win.resizable(False, False)
-        win.configure(bg="#0f0c14")
+
+        w, h = 828, 578
+        win.overrideredirect(True)
         win.attributes("-topmost", True)
-        win.after(1500, lambda: win.attributes("-topmost", False))
+        try:
+            win.attributes("-alpha", 0.98)
+        except Exception:
+            pass
+        sw = win.winfo_screenwidth()
+        sh = win.winfo_screenheight()
+        x = max(20, (sw - w) // 2)
+        y = max(20, (sh - h) // 2 - 20)
+        win.geometry(f"{w}x{h}+{x}+{y}")
+        win.configure(bg="#f4d37e")
 
-        ico = resource_path("bountymaster.ico")
-        if os.path.isfile(ico):
-            try:
-                win.iconbitmap(ico)
-            except Exception:
-                pass
+        # Double forged gold border frame
+        outer = tk.Frame(win, bg="#d4a84b", bd=0)
+        outer.place(x=1, y=1, width=w - 2, height=h - 2)
 
-        # Header
-        hdr = tk.Frame(win, bg="#1b1420", height=64)
+        body_root = tk.Frame(outer, bg="#0f0c14", bd=0)
+        body_root.place(x=1, y=1, width=w - 4, height=h - 4)
+
+        # Draggable Header Bar
+        hdr = tk.Frame(body_root, bg="#1b1420", height=64, cursor="fleur")
         hdr.pack(fill="x")
         hdr.pack_propagate(False)
-        tk.Frame(win, bg="#d4a84b", height=2).pack(fill="x")
+        tk.Frame(body_root, bg="#d4a84b", height=2).pack(fill="x")
 
-        tk.Label(
+        drag_state = {"x": 0, "y": 0}
+
+        def _start_drag(e):
+            drag_state["x"] = e.x_root - win.winfo_x()
+            drag_state["y"] = e.y_root - win.winfo_y()
+
+        def _do_drag(e):
+            nx = e.x_root - drag_state["x"]
+            ny = e.y_root - drag_state["y"]
+            win.geometry(f"+{nx}+{ny}")
+
+        # Emblem medallion
+        emblem_lbl = None
+        try:
+            png = resource_path("bountymaster.png")
+            if os.path.isfile(png):
+                im_emb = Image.open(png).convert("RGBA").resize((40, 40), Image.Resampling.LANCZOS)
+                emb_photo = ImageTk.PhotoImage(im_emb)
+                emblem_lbl = tk.Label(hdr, image=emb_photo, bg="#1b1420", bd=0, cursor="fleur")
+                emblem_lbl.image = emb_photo
+                emblem_lbl.place(x=14, y=12)
+        except Exception:
+            pass
+
+        text_x = 64 if emblem_lbl is not None else 18
+
+        lbl_kicker = tk.Label(
             hdr,
-            text="CONTRACT FULFILLED  •  VERIFIED CORPSE PROOF PHOTO",
+            text="CONTRACT FULFILLED  •  VERIFIED KILL PROOF  •  ALWAYS ON TOP",
             fg="#38b27a",
             bg="#1b1420",
-            font=("Segoe UI", 9, "bold"),
-        ).place(x=18, y=9)
+            font=("Segoe UI", 8, "bold"),
+            cursor="fleur",
+        )
+        lbl_kicker.place(x=text_x, y=10)
 
-        tk.Label(
+        lbl_title = tk.Label(
             hdr,
             text=f"{target}  slain by  {hunter}   ({zone}  •  {reward_text})",
             fg="#f4d37e",
             bg="#1b1420",
-            font=("Segoe UI", 13, "bold"),
-        ).place(x=18, y=28)
+            font=("Segoe UI", 12, "bold"),
+            cursor="fleur",
+        )
+        lbl_title.place(x=text_x, y=28)
+
+        for drag_w in (hdr, lbl_kicker, lbl_title) + ((emblem_lbl,) if emblem_lbl is not None else ()):
+            drag_w.bind("<ButtonPress-1>", _start_drag)
+            drag_w.bind("<B1-Motion>", _do_drag)
+
+        # Prominent Top-Right Close (×) Button
+        close_btn = tk.Button(
+            hdr,
+            text="×",
+            command=win.destroy,
+            bg="#3b161b",
+            fg="#f4d37e",
+            activebackground="#c83238",
+            activeforeground="#ffffff",
+            font=("Segoe UI", 16, "bold"),
+            relief="flat",
+            bd=0,
+            width=3,
+            cursor="hand2",
+        )
+        close_btn.place(relx=1.0, x=-12, y=13, anchor="ne", height=36)
+        close_btn.bind("<Enter>", lambda _e: close_btn.config(bg="#c83238", fg="#ffffff"))
+        close_btn.bind("<Leave>", lambda _e: close_btn.config(bg="#3b161b", fg="#f4d37e"))
 
         # Framed Screenshot Canvas
-        frame_border = tk.Frame(win, bg="#d4a84b", padx=2, pady=2)
+        frame_border = tk.Frame(body_root, bg="#d4a84b", padx=2, pady=2)
         frame_border.pack(padx=18, pady=(14, 10))
 
         img_holder = tk.Frame(frame_border, bg="#08060a", width=780, height=438)
@@ -700,36 +803,48 @@ def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: s
         else:
             tk.Label(
                 img_holder,
-                text="Screenshot preview unavailable",
+                text="Screenshot not synced yet — make sure the hunter has Live Sync Companion running!",
                 fg="#a69bb0",
                 bg="#08060a",
-                font=("Segoe UI", 11),
+                font=("Segoe UI", 10),
             ).place(relx=0.5, rely=0.5, anchor="center")
 
-        # Footer
-        foot = tk.Frame(win, bg="#0f0c14")
-        foot.pack(fill="x", padx=18, pady=(0, 12))
+        # Footer with Gold Payout Reminder + Close button
+        foot = tk.Frame(body_root, bg="#0f0c14")
+        foot.pack(fill="x", padx=18, pady=(2, 12))
 
+        has_gold_reward = any(u in str(reward_text or "") for u in ("g", "s", "c")) and "REP" not in str(reward_text or "").upper()
+        foot_msg = (
+            f"Payout Reminder: Open any Mailbox in WoW to pay {hunter} ({reward_text}) in 1 click!"
+            if has_gold_reward
+            else "Drag header to move  •  Stays on top until you press × or Esc"
+        )
         tk.Label(
             foot,
-            text="No manual approval needed — open any Mailbox in WoW to pay the hunter in 1 click!",
-            fg="#a69bb0",
+            text=foot_msg,
+            fg="#f4d37e" if has_gold_reward else "#a69bb0",
             bg="#0f0c14",
-            font=("Segoe UI", 9),
+            font=("Segoe UI", 9, "bold" if has_gold_reward else "normal"),
         ).pack(side="left")
 
         tk.Button(
             foot,
-            text="Close",
+            text="Close (×)",
             command=win.destroy,
             bg="#d4a84b",
             fg="#140f08",
+            activebackground="#f4d37e",
+            activeforeground="#140f08",
             font=("Segoe UI", 9, "bold"),
             relief="flat",
             padx=18,
-            pady=6,
+            pady=5,
             cursor="hand2",
         ).pack(side="right")
+
+        win.bind("<Escape>", lambda _e: win.destroy())
+        win.lift()
+        win.attributes("-topmost", True)
 
     if parent_root is not None:
         parent_root.after(0, lambda: _open(tk.Toplevel(parent_root)))
@@ -1113,8 +1228,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     bounties_on_me = []
     inbound_lb = []
 
-    # Auto-attach real WoW corpse proof screenshot to FULFILL events & write DEMO_PROOF straight into in-game TGA slots!
-    slot_state = load_proof_slot_state()
+    # Auto-attach real WoW corpse proof screenshot to FULFILL events & cache locally (zero TGA slots / zero /reload!)
+    proof_cache = load_proof_cache()
     events_for_api = []
     seen_dirty = False
     for ev in pending_events:
@@ -1133,38 +1248,19 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 if abs(time.time() - p_at) <= 600:
                     ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
                     if ss_path:
-                        slot = allocate_and_write_ingame_tga(
-                            slot_state,
+                        cache_proof_image(
+                            proof_cache,
                             contract_key=str(ev_data.get("key") or ("demo#" + aid)),
                             target=str(ev_data.get("target") or "Target"),
                             hunter=str(ev_data.get("doneBy") or "Hunter"),
                             zone=str(ev_data.get("zone") or "Azeroth"),
                             reward=int(ev_data.get("reward") or 0),
-                            custom_dir=custom_dir,
                             img_path=ss_path,
                             crop_x=ev_data.get("cropX"),
                             crop_y=ev_data.get("cropY"),
                             has_plate=bool(ev_data.get("hasPlate")),
                             is_plate=bool(ev_data.get("isPlate")),
                         )
-                        if show_overlay and slot:
-                            copper = int(ev_data.get("reward") or 0)
-                            rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
-                            b64 = encode_proof_jpeg_b64(
-                                ss_path,
-                                crop_x=ev_data.get("cropX"),
-                                crop_y=ev_data.get("cropY"),
-                                has_plate=bool(ev_data.get("hasPlate")),
-                                is_plate=bool(ev_data.get("isPlate")),
-                            )
-                            show_proof_ready_toast(
-                                target=str(ev_data.get("target") or "Target"),
-                                hunter=str(ev_data.get("doneBy") or "Hunter"),
-                                zone=str(ev_data.get("zone") or "Azeroth"),
-                                reward_text=rtxt,
-                                img_b64=b64,
-                                parent_root=parent_root,
-                            )
             continue
         if ev_type == "FULFILL" and not ev_data.get("proofImage"):
             p_at = int(ev_data.get("proofAt") or ev_data.get("doneAt") or time.time())
@@ -1182,6 +1278,15 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                     ev_data["proofImage"] = b64
                     ev = dict(ev)
                     ev["data"] = ev_data
+                    cache_proof_image(
+                        proof_cache,
+                        contract_key=str(ev_data.get("key") or ""),
+                        target=str(ev_data.get("target") or "Target"),
+                        hunter=str(ev_data.get("doneBy") or "Hunter"),
+                        zone=str(ev_data.get("zone") or "Azeroth"),
+                        reward=int(ev_data.get("reward") or 0),
+                        img_b64=b64,
+                    )
         events_for_api.append(ev)
     if seen_dirty:
         save_seen_state(seen_alerts)
@@ -1212,8 +1317,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 key = str(b.get("key") or "")
                 if key and key not in seen_alerts:
                     seen_alerts.add(key)
-                    copper = int(b.get("reward") or 0)
-                    rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                    save_seen_state(seen_alerts)
+                    rtxt = format_reward_text(int(b.get("reward") or 0))
                     if show_overlay:
                         show_wanted_overlay(
                             poster=str(b.get("poster") or "Rival"),
@@ -1222,40 +1327,27 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             parent_root=parent_root,
                         )
 
-            # Write fulfilled proof photos into WoW's in-game TGA slots (1..20) AND show a 1-click toast!
+            # Silently cache fulfilled proof photos locally so clicking VIEW KILL SCREENSHOT in WoW opens them instantly!
             for pr in fulfilled_proofs:
-                pkey = "proof:" + str(pr.get("key") or "")
-                if pkey != "proof:" and pkey not in seen_alerts and pr.get("proofImage"):
-                    seen_alerts.add(pkey)
-                    save_seen_state(seen_alerts)
-                    allocate_and_write_ingame_tga(
-                        slot_state,
-                        contract_key=str(pr.get("key") or ""),
+                pkey = str(pr.get("key") or "")
+                if pkey and pr.get("proofImage") and pkey not in (proof_cache.get("proofs") or {}):
+                    cache_proof_image(
+                        proof_cache,
+                        contract_key=pkey,
                         target=str(pr.get("target") or "Target"),
                         hunter=str(pr.get("doneBy") or "Hunter"),
                         zone=str(pr.get("zone") or "Azeroth"),
                         reward=int(pr.get("reward") or 0),
-                        custom_dir=custom_dir,
                         img_b64=str(pr.get("proofImage")),
                     )
-                    if show_overlay:
-                        copper = int(pr.get("reward") or 0)
-                        rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
-                        show_proof_ready_toast(
-                            target=str(pr.get("target") or "Target"),
-                            hunter=str(pr.get("doneBy") or "Hunter"),
-                            zone=str(pr.get("zone") or "Azeroth"),
-                            reward_text=rtxt,
-                            img_b64=str(pr.get("proofImage")),
-                            parent_root=parent_root,
-                        )
 
     now = int(time.time())
     # Primary Raider.IO-style bridge: write Interface\AddOns\BountyMaster\Core\CompanionData.lua
-    # WoW NEVER overwrites addon .lua files during /reload, so connected=true & proofSlots persist reliably!
+    # WoW NEVER overwrites addon .lua files during /reload, so connected=true & proofKeys persist reliably!
     if write_addon_bridge:
         bridge_paths = find_addon_companion_data_paths(custom_dir)
         if bridge_paths:
+            proof_keys_map = {k: True for k in (proof_cache.get("proofs") or {}).keys()}
             bridge_payload = {
                 "connected": True,
                 "lastSync": now,
@@ -1265,8 +1357,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 "contracts": inbound_contracts,
                 "bountiesOnMe": bounties_on_me,
                 "leaderboard": inbound_lb,
-                "proofSlots": slot_state.get("slots") or {},
-                "latestProof": slot_state.get("latestProof"),
+                "proofKeys": proof_keys_map,
+                "latestProof": proof_cache.get("latestProof"),
             }
             info["bridge_written"] = write_companion_data_lua(bridge_paths, bridge_payload)
 
@@ -1430,12 +1522,19 @@ class CompanionApp:
             relief="flat", padx=10, pady=6, cursor="hand2",
         ).pack(side="right")
 
+        self._recent_proof_opens = {}
+        self._recent_fulfills = {}
+        self._chatlog_offsets = {}
+        self._last_clip = ""
+
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_window)
         self.setup_tray()
         if start_minimized and self.has_tray:
             self.root.withdraw()
 
         threading.Thread(target=self.sync_loop, daemon=True).start()
+        threading.Thread(target=self.chatlog_watch_loop, daemon=True).start()
+        self.root.after(400, self.poll_clipboard)
 
     def setup_tray(self):
         try:
@@ -1449,6 +1548,7 @@ class CompanionApp:
 
             menu = pystray.Menu(
                 pystray.MenuItem("Open Bounty Master Status", lambda _i, _m: self.show_window(), default=True),
+                pystray.MenuItem("Open Latest Kill Proof", lambda _i, _m: self.open_latest_proof()),
                 pystray.MenuItem("Sync Now", lambda _i, _m: self.trigger_sync()),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Quit Companion", lambda _i, _m: self.quit_app()),
@@ -1458,6 +1558,198 @@ class CompanionApp:
             self.has_tray = True
         except Exception:
             self.has_tray = False
+
+    def open_latest_proof(self):
+        cache = load_proof_cache()
+        latest = cache.get("latestProof")
+        if isinstance(latest, dict):
+            self.open_proof_request({
+                "key": latest.get("key") or "latest",
+                "target": latest.get("target") or "Target",
+                "hunter": latest.get("hunter") or "Hunter",
+                "zone": latest.get("zone") or "Azeroth",
+                "reward": int(latest.get("reward") or 0),
+                "ts": int(time.time()),
+            }, force=True)
+        else:
+            self.open_proof_request({
+                "key": "latest",
+                "target": "Latest Capture",
+                "hunter": "Bounty Hunter",
+                "zone": "Azeroth",
+                "reward": 0,
+                "ts": int(time.time()),
+            }, force=True)
+
+    def open_proof_request(self, req: dict, force: bool = False):
+        key = str(req.get("key") or "latest")
+        ts_tok = int(req.get("ts") or 0)
+        dedupe_id = f"{key}:{ts_tok}"
+        now_m = time.monotonic()
+        if not force:
+            prev = self._recent_proof_opens.get(dedupe_id, 0.0)
+            if now_m - prev < 2.5:
+                return
+            self._recent_proof_opens[dedupe_id] = now_m
+            if len(self._recent_proof_opens) > 80:
+                self._recent_proof_opens = {k: v for k, v in self._recent_proof_opens.items() if now_m - v < 60}
+
+        def _worker():
+            img_path, img_b64 = resolve_proof_image_for_request(
+                contract_key=key,
+                target=str(req.get("target") or "Target"),
+                hunter=str(req.get("hunter") or "Hunter"),
+                zone=str(req.get("zone") or "Azeroth"),
+                reward=int(req.get("reward") or 0),
+                api_url=self.api_url,
+                custom_dir=self.custom_dir,
+            )
+            rtxt = format_reward_text(int(req.get("reward") or 0))
+            show_trophy_proof_window(
+                target=str(req.get("target") or "Target"),
+                hunter=str(req.get("hunter") or "Hunter"),
+                zone=str(req.get("zone") or "Azeroth"),
+                reward_text=rtxt,
+                img_b64=img_b64,
+                img_path=img_path,
+                parent_root=self.root,
+            )
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def handle_realtime_fulfill(self, ev: dict):
+        key = str(ev.get("key") or "")
+        p_at = int(ev.get("proofAt") or time.time())
+        dedupe_id = f"{key}:{p_at}"
+        now_m = time.monotonic()
+        if now_m - self._recent_fulfills.get(dedupe_id, 0.0) < 10.0:
+            return
+        self._recent_fulfills[dedupe_id] = now_m
+
+        def _worker():
+            # Wait up to 4.5s for WoW to finish writing the fresh Screenshot() JPEG to disk
+            ss_path = None
+            for _ in range(18):
+                if self.stop_event.is_set():
+                    return
+                cand = find_latest_screenshot_for_proof(p_at, self.custom_dir)
+                if cand and os.path.isfile(cand):
+                    try:
+                        if os.path.getsize(cand) > 2048:
+                            ss_path = cand
+                            break
+                    except OSError:
+                        pass
+                time.sleep(0.25)
+            if not ss_path:
+                return
+
+            cache = load_proof_cache()
+            cache_proof_image(
+                cache,
+                contract_key=key or f"proof_{p_at}",
+                target=str(ev.get("target") or "Target"),
+                hunter=str(ev.get("doneBy") or "Hunter"),
+                zone=str(ev.get("zone") or "Azeroth"),
+                reward=int(ev.get("reward") or 0),
+                img_path=ss_path,
+                crop_x=ev.get("cropX"),
+                crop_y=ev.get("cropY"),
+                has_plate=bool(ev.get("hasPlate")),
+                is_plate=bool(ev.get("isPlate")),
+            )
+
+            # Immediately upload live kill proof to Cloudflare API without waiting for Hunter /reload!
+            if not ev.get("isDemo") and self.api_url and key:
+                b64 = encode_proof_jpeg_b64(
+                    ss_path,
+                    crop_x=ev.get("cropX"),
+                    crop_y=ev.get("cropY"),
+                    has_plate=bool(ev.get("hasPlate")),
+                    is_plate=bool(ev.get("isPlate")),
+                )
+                if b64:
+                    api_request(self.api_url, "/api/events", {
+                        "events": [{
+                            "eventId": f"rt_{p_at}_{key}",
+                            "type": "FULFILL",
+                            "at": p_at,
+                            "player": str(ev.get("doneBy") or ""),
+                            "data": {
+                                "key": key,
+                                "victimGUID": str(ev.get("victimGUID") or ""),
+                                "doneBy": str(ev.get("doneBy") or ""),
+                                "killerLevel": int(ev.get("killerLevel") or 0),
+                                "killerClass": str(ev.get("killerClass") or ""),
+                                "doneAt": p_at,
+                                "proofPhoto": True,
+                                "proofImage": b64,
+                            },
+                        }],
+                    })
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def chatlog_watch_loop(self):
+        """Real-time 1-click listener: tails _forever_\\Logs\\WoWChatLog.txt for silent [BMPROOF|...] & [BMFULFILL|...] tokens."""
+        while not self.stop_event.is_set():
+            try:
+                for log_p in find_wow_chatlog_paths(self.custom_dir):
+                    if not os.path.isfile(log_p):
+                        continue
+                    try:
+                        size = os.path.getsize(log_p)
+                    except OSError:
+                        continue
+                    if log_p not in self._chatlog_offsets:
+                        # Start at EOF so historical log lines never fire on startup
+                        self._chatlog_offsets[log_p] = size
+                        continue
+                    off = self._chatlog_offsets[log_p]
+                    if size < off:
+                        off = 0
+                    if size > off:
+                        try:
+                            with open(log_p, "r", encoding="utf-8", errors="ignore") as f:
+                                f.seek(off)
+                                chunk = f.read()
+                                self._chatlog_offsets[log_p] = f.tell()
+                        except OSError:
+                            continue
+                        for line in chunk.splitlines():
+                            if "BMPROOF|" in line:
+                                req = parse_bmproof_token(line)
+                                if req:
+                                    self.open_proof_request(req)
+                            elif "BMFULFILL|" in line:
+                                ev = parse_bmfulfill_token(line)
+                                if ev:
+                                    self.handle_realtime_fulfill(ev)
+            except Exception:
+                pass
+            self.stop_event.wait(0.30)
+
+    def poll_clipboard(self):
+        """Hybrid Ctrl+C fallback listener: detects BMPROOF|... tokens on Windows clipboard and pops open Always-On-Top viewer."""
+        if self.stop_event.is_set():
+            return
+        try:
+            txt = self.root.clipboard_get()
+            if isinstance(txt, str) and txt != self._last_clip and txt.strip().startswith("BMPROOF|"):
+                self._last_clip = txt
+                req = parse_bmproof_token(txt)
+                if req:
+                    try:
+                        self.root.clipboard_clear()
+                        self.root.clipboard_append("")
+                        self._last_clip = ""
+                    except Exception:
+                        pass
+                    self.open_proof_request(req)
+        except Exception:
+            pass
+        if not self.stop_event.is_set():
+            self.root.after(250, self.poll_clipboard)
 
     def show_window(self):
         self.root.after(0, lambda: (self.root.deiconify(), self.root.lift(), self.root.focus_force()))
@@ -1602,6 +1894,7 @@ def main():
     parser.add_argument("--minimized", action="store_true", help="Start minimized in system tray")
     parser.add_argument("--no-overlay", action="store_true", help="Disable desktop overlay (for headless/testing)")
     parser.add_argument("--test-overlay", action="store_true", help="Preview the WANTED desktop alert overlay")
+    parser.add_argument("--test-proof", action="store_true", help="Preview the Always-On-Top Kill Proof Screenshot window")
     args = parser.parse_args()
 
     if args.test_overlay:
@@ -1612,6 +1905,28 @@ def main():
             duration=7.0,
         )
         time.sleep(7.5)
+        return
+
+    if args.test_proof:
+        ss = find_newest_wow_screenshot()
+        import tkinter as tk
+        r = tk.Tk()
+        r.withdraw()
+        show_trophy_proof_window(
+            target="Skullbreaker",
+            hunter="Lyra Dawn",
+            zone="Stranglethorn Vale",
+            reward_text="25g",
+            img_path=ss or "",
+            parent_root=r,
+        )
+        def _watch():
+            if _active_trophy_win is None or not _active_trophy_win.winfo_exists():
+                r.destroy()
+            else:
+                r.after(200, _watch)
+        r.after(400, _watch)
+        r.mainloop()
         return
 
     if args.once:

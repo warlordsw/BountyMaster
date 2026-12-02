@@ -76,7 +76,7 @@ local function EnsureBanner()
         if btn == "RightButton" then
             Alerts.Dismiss()
         elseif btn == "LeftButton" and BM.OpenBoard then
-            BM.OpenBoard()
+            BM.OpenBoard(f._openTab)
         end
     end)
 
@@ -118,6 +118,7 @@ local function NextInQueue()
         f.goldPill:Hide()
     end
 
+    f._openTab = item.openTab
     if item.actionLabel and item.onAction then
         f._onAction = item.onAction
         f.actionBtn:SetLabel(item.actionLabel)
@@ -240,8 +241,14 @@ function Alerts.Start()
             class = c.class,
             level = c.level,
             duration = (isLocalKill or isMyPosted) and 12 or 6.5,
+            openTab = "history",
         }
-        if isLocalKill and BM.Sync then
+        if isMyPosted then
+            item.actionLabel = BM.L("BTN_OPEN_COMPLETED")
+            item.onAction = function()
+                if BM.OpenBoard then BM.OpenBoard("history") end
+            end
+        elseif isLocalKill and BM.Sync then
             item.actionLabel = "Announce"
             item.onAction = function()
                 local ok, info = BM.Sync.SendToBountyChannel(BM.Sync.FormatChannelClaim(c))

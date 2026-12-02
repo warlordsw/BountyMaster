@@ -168,6 +168,7 @@ BM.On("PLAYER_LOGIN", function()
     BM.Alerts.Start()
     BM.KillFX.Start()
     if BM.ProofCapture then BM.ProofCapture.Start() end
+    if BM.ProofBridge then BM.ProofBridge.Start() end
     BM.StartBoard()
     BM.Payout.Start()
     BM.StartMapPins()

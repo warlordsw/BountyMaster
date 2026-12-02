@@ -188,6 +188,71 @@ local function ExecuteProofSnap()
     seal:Show()
 
     local snapEpoch = time()
+
+    -- Pre-read target nameplate / click coordinates inside OnClick (guaranteed hardware event!)
+    local preCropX, preCropY, preHasPlate, preIsPlate = 0.50, 0.46, false, false
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit and UIParent then
+        local plate = C_NamePlate.GetNamePlateForUnit("target")
+        if plate and plate.GetCenter then
+            local px, py = plate:GetCenter()
+            local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
+            if px and py and uiW and uiH and uiW > 0 and uiH > 0 then
+                local scale = (plate:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+                preCropX = math.max(0.05, math.min(0.95, (px * scale) / uiW))
+                preCropY = math.max(0.05, math.min(0.95, 1.0 - ((py * scale) / uiH)))
+                preHasPlate = true
+                preIsPlate = true
+            end
+        end
+    end
+    if not preHasPlate and (job.clickX or lastTargetClickX) and (job.clickY or lastTargetClickY) then
+        preCropX = job.clickX or lastTargetClickX
+        preCropY = job.clickY or lastTargetClickY
+        preHasPlate = true
+        preIsPlate = false
+    end
+
+    -- Fire real-time zero-reload Companion capture signal during hardware OnClick!
+    if BM.ProofBridge and BM.ProofBridge.SignalProofCaptured then
+        local _, myCls = UnitClass and UnitClass("player")
+        if job.isDemo then
+            BM.ProofBridge.SignalProofCaptured({
+                key = "demo#proof_" .. tostring(snapEpoch),
+                target = job.victimName,
+                doneBy = job.hunter,
+                zone = job.zone or "Azeroth",
+                reward = 25 * 10000,
+                victimGUID = job.victimGUID or "Player-DEMO-PROOF123",
+                killerLevel = job.killerLevel or 60,
+                killerClass = myCls or "",
+                proofAt = snapEpoch,
+                cropX = preCropX,
+                cropY = preCropY,
+                hasPlate = preHasPlate,
+                isPlate = preIsPlate,
+                isDemo = true,
+            })
+        elseif job.contracts and job.contracts[1] then
+            local c0 = job.contracts[1]
+            BM.ProofBridge.SignalProofCaptured({
+                key = c0.key,
+                target = job.victimName,
+                doneBy = job.hunter,
+                zone = job.zone or c0.zone or "Azeroth",
+                reward = BM.TotalPot(c0),
+                victimGUID = job.victimGUID or c0.guid or "",
+                killerLevel = job.killerLevel or 0,
+                killerClass = myCls or "",
+                proofAt = snapEpoch,
+                cropX = preCropX,
+                cropY = preCropY,
+                hasPlate = preHasPlate,
+                isPlate = preIsPlate,
+                isDemo = false,
+            })
+        end
+    end
+
     C_Timer.After(0.24, function()
         -- Double-check right before Screenshot() so nobody can swap targets during the 0.24s window!
         if not IsTargetValidCorpse() then
@@ -242,21 +307,23 @@ local function ExecuteProofSnap()
 
             if job.isDemo then
                 BM.Print(BM.L("PROOF_DEMO_DONE"))
-                -- Queue a DEMO_PROOF event with exact target coordinates for zoomed Trophy Viewer!
+                local demoMeta = {
+                    key = "demo#proof_" .. tostring(snapEpoch),
+                    target = job.victimName,
+                    poster = job.hunter,
+                    doneBy = job.hunter,
+                    zone = job.zone or "Azeroth",
+                    reward = 25 * 10000,
+                    proofAt = snapEpoch,
+                    cropX = math.floor(cropX * 1000) / 1000,
+                    cropY = math.floor(cropY * 1000) / 1000,
+                    hasPlate = hasPlate,
+                    isPlate = isPlate,
+                }
+                if BM.db then BM.db.latestProof = demoMeta end
+                -- Queue a DEMO_PROOF event with exact target coordinates as SavedVariables backup!
                 if BM.QueueCompanionOut then
-                    BM.QueueCompanionOut("DEMO_PROOF", {
-                        key = "demo#proof_" .. tostring(snapEpoch),
-                        target = job.victimName,
-                        poster = job.hunter,
-                        doneBy = job.hunter,
-                        zone = job.zone or "Azeroth",
-                        reward = 25 * 10000,
-                        proofAt = snapEpoch,
-                        cropX = math.floor(cropX * 1000) / 1000,
-                        cropY = math.floor(cropY * 1000) / 1000,
-                        hasPlate = hasPlate,
-                        isPlate = isPlate,
-                    })
+                    BM.QueueCompanionOut("DEMO_PROOF", demoMeta)
                 end
                 if BM.KillFX then BM.KillFX.PlayDemo() end
                 return
@@ -273,6 +340,16 @@ local function ExecuteProofSnap()
                     hasPlate = hasPlate,
                     isPlate = isPlate,
                 })
+            end
+            if BM.db and job.contracts[1] then
+                BM.db.latestProof = {
+                    key = job.contracts[1].key,
+                    target = job.victimName,
+                    doneBy = job.hunter,
+                    zone = job.zone or "Azeroth",
+                    reward = BM.TotalPot(job.contracts[1]),
+                    at = snapEpoch,
+                }
             end
             BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))
         end)
