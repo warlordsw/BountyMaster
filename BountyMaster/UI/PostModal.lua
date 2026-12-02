@@ -378,7 +378,7 @@ local function BuildPostModal()
             T.Box(self.warnBox, { 0.14, 0.10, 0.22, 0.94 }, T.C.violet, T.C.goldDim)
             self.warnBar:SetColorTexture(0.75, 0.48, 0.98, 1)
             self.warnTitle:SetText("COMMUNITY WARNING & 2x REPUTATION MARK (NO GOLD)")
-            self.warnBody:SetText("No gold changes hands for same-faction marks. Use this to warn other players about toxic behavior or ninja-looting — hunters earn +20 Rep (2x) in FFA PvP!")
+            self.warnBody:SetText("No gold changes hands for same-faction marks. Use this to warn other players about toxic behavior or ninja-looting — bounty hunters earn +20 Rep (2x) in FFA PvP!")
         else
             T.Box(self.warnBox, { 0.24, 0.10, 0.08, 0.92 }, T.C.gold, T.C.crimson)
             self.warnBar:SetColorTexture(0.95, 0.72, 0.22, 1)

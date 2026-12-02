@@ -662,7 +662,7 @@ local function PopulateCard(card, data)
         local lockAt = (data.doneAt or now) + (BM.OWED_LOCK or (3 * BM.DAY))
         local rem = lockAt - now
         local owedMoney = BM.MoneyPlain(data.reward or pot)
-        local hunterDisp = BM.ShortDisplay(data.doneBy or "Hunter")
+        local hunterDisp = BM.ShortDisplay(data.doneBy or "Bounty Hunter")
 
         card.payWarnHdr:SetText(BM.L("PAYOUT_WARN_HDR"))
         if rem <= 0 then
@@ -762,7 +762,7 @@ local function PopulateCard(card, data)
         if data.seen and data.seen.t then
             local where = (data.seen.sub and data.seen.sub ~= "") and data.seen.sub or (data.seen.zone or zLabel)
             local coords = (data.seen.x and data.seen.y) and (" (%d,%d)"):format(math.floor(data.seen.x / 10), math.floor(data.seen.y / 10)) or ""
-            spotTxt = BM.L("DRAWER_SPOTTED", where .. coords, BM.TimeAgo(data.seen.t), BM.ShortDisplay(data.seen.by or "Hunter"))
+            spotTxt = BM.L("DRAWER_SPOTTED", where .. coords, BM.TimeAgo(data.seen.t), BM.ShortDisplay(data.seen.by or "Bounty Hunter"))
         else
             spotTxt = BM.L("DRAWER_NOT_SPOTTED", zLabel)
         end
@@ -938,7 +938,7 @@ end
 -- ---------------------------------------------------------------------------
 local function NextTierInfo(rep)
     rep = tonumber(rep) or 0
-    if rep < 30  then return 0,   30,  "Trusted Hunter" end
+    if rep < 30  then return 0,   30,  "Trusted Bounty Hunter" end
     if rep < 80  then return 30,  80,  "Iron Vanguard" end
     if rep < 180 then return 80,  180, "Shadow Warden" end
     if rep < 350 then return 180, 350, "Grand Bounty Master" end

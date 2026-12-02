@@ -321,7 +321,7 @@ end
 
 function Sync.FormatChannelClaim(c)
     return ("[BountyMaster] CLAIMED: %s slain by %s! (%s)"):format(
-        c.target, c.doneBy or BM.Me() or "Hunter", BM.MoneyPlain(BM.TotalPot(c))
+        c.target, c.doneBy or BM.Me() or "Bounty Hunter", BM.MoneyPlain(BM.TotalPot(c))
     )
 end
 

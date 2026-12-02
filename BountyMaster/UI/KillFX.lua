@@ -49,7 +49,7 @@ local function BuildPortraitUnit(parent, size)
     box.frame:SetTexture(BM.MEDIA .. "wanted_frame")
 
     -- Role pill above portrait
-    box.role = T.Pill(box, "HUNTER", T.C.header, T.C.goldBright, T.C.gold)
+    box.role = T.Pill(box, "BOUNTY HUNTER", T.C.header, T.C.goldBright, T.C.gold)
     box.role:SetPoint("BOTTOM", box, "TOP", 0, -4)
 
     -- Name plate below portrait
@@ -275,7 +275,7 @@ function KillFX.Play(data)
     local hunterLvl = data.hunterLevel or (hunterIsMe and UnitLevel("player")) or nil
 
     f.hunter:SetIdentity(
-        data.hunter or "Hunter", hunterClass, hunterLvl,
+        data.hunter or "Bounty Hunter", hunterClass, hunterLvl,
         "BOUNTY HUNTER", T.C.emeraldSoft, T.C.emerald,
         hunterIsMe and "player" or nil
     )
@@ -289,13 +289,13 @@ function KillFX.Play(data)
 
     if data.isMyPosted then
         f.footerText:SetText(("Slain by %s  •  Open any Mailbox to pay %s in 1 click!"):format(
-            BM.ShortDisplay(data.hunter or "Hunter"), moneyTxt))
+            BM.ShortDisplay(data.hunter or "Bounty Hunter"), moneyTxt))
     elseif hunterIsMe then
         f.footerText:SetText(("Well hunted!  •  Reward %s owed by %s"):format(
             moneyTxt, BM.ShortDisplay(data.poster or "Poster")))
     else
         f.footerText:SetText(("%s claimed %s's %s bounty!"):format(
-            BM.ShortDisplay(data.hunter or "Hunter"), BM.ShortDisplay(data.poster or "Poster"), moneyTxt))
+            BM.ShortDisplay(data.hunter or "Bounty Hunter"), BM.ShortDisplay(data.poster or "Poster"), moneyTxt))
     end
 
     f:Show()

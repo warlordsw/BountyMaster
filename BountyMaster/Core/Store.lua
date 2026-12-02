@@ -1316,7 +1316,7 @@ function BM.ReputationRank(rep, playerName)
     if rep >= 350 then return "Grand Bounty Master", { 0.96, 0.82, 0.42, 1 } end
     if rep >= 180 then return "Shadow Warden", { 0.78, 0.56, 0.98, 1 } end
     if rep >= 80  then return "Iron Vanguard", { 0.45, 0.78, 0.96, 1 } end
-    if rep >= 30  then return "Trusted Hunter", { 0.22, 0.74, 0.50, 1 } end
+    if rep >= 30  then return "Trusted Bounty Hunter", { 0.22, 0.74, 0.50, 1 } end
     return "Initiate", { 0.62, 0.59, 0.67, 1 }
 end
 
@@ -1541,7 +1541,7 @@ function BM.ApplySighting(c, by, zone, subzone, mapID, x, y, ts)
     ts = tonumber(ts) or time()
     if c.seen and (c.seen.t or 0) >= ts then return end
     c.seen = {
-        by = BM.Sanitize(by or "Hunter", 40),
+        by = BM.Sanitize(by or "Bounty Hunter", 40),
         zone = BM.Sanitize(zone or c.zone or "", 48),
         sub = BM.Sanitize(subzone or "", 48),
         m = tonumber(mapID) or 0,
@@ -1581,7 +1581,7 @@ function BM.ToggleDemoMode(force)
             {
                 key = "Mira#2", id = 2, poster = "Mira Storm", target = "Grommashor", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 0,
-                note = "FULL (10/10 hunters active) — visible on board, locked until a slot frees up!",
+                note = "FULL (10/10 bounty hunters active) — visible on board, locked until a slot frees up!",
                 zone = zone, mapID = mapID, created = now - 1600, expires = 0,
                 state = "o", pot = {},
                 hunters = {
@@ -1601,7 +1601,7 @@ function BM.ToggleDemoMode(force)
             {
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
                 class = "WARLOCK", race = "Gnome", level = 58, reward = 5 * 10000 + 50 * 100,
-                note = "YOUR posted bounty — see all 3 hunters who accepted this job below!",
+                note = "YOUR posted bounty — see all 3 bounty hunters who accepted this job below!",
                 zone = "Felwood", mapID = 1448, created = now - 3600, expires = 0,
                 state = "o", pot = { ["Kaelen Voss"] = 2 * 10000 },
                 hunters = {
@@ -1627,7 +1627,7 @@ function BM.ToggleDemoMode(force)
             {
                 key = "Doran#5", id = 5, poster = "Doran Ash", target = "Bloodfang", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 12 * 10000,
-                note = "Example FAILED job: Another hunter (Lyra Dawn) landed the killing blow first!",
+                note = "Example FAILED job: Another bounty hunter (Lyra Dawn) landed the killing blow first!",
                 zone = zone, mapID = mapID, created = now - 14000, expires = now + 2 * BM.DAY,
                 state = "d", doneBy = "Lyra Dawn", doneAt = now - 600, closedAt = now - 600, pot = {},
                 hunters = {

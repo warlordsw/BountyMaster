@@ -241,7 +241,7 @@ local function ShowCorpseTagInsideCrop(job, cropX, cropY, hasPlate, isPlate)
     f.name:SetText(BM.ColorName(job.victimName or BM.UnitKey("target") or "Target", clsTok))
     f.meta:SetText(("%s%s  •  %s"):format(lvlStr, clsName ~= "" and clsName or "Target", statusTag))
     f.stamp:SetText(("|cFFF2CE74Slain by %s|r |cFFB8AEC4[%s • %s]|r"):format(
-        BM.ShortDisplay(job.hunter or BM.Me() or "Hunter"), shortGuid, date("%H:%M:%S")
+        BM.ShortDisplay(job.hunter or BM.Me() or "Bounty Hunter"), shortGuid, date("%H:%M:%S")
     ))
 
     -- Compute exact same clamped 16:9 crop rectangle as Companion load_zoomed_proof_image()
