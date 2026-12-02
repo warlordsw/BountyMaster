@@ -757,16 +757,17 @@ def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: 
 
     if has_plate and crop_x is not None and crop_y is not None:
         cx = max(0.05, min(0.95, float(crop_x))) * w
-        # Nameplate sits slightly above character's head -> shift down; direct click -> center cleanly
-        y_shift = 0.045 if is_plate else -0.015
+        # Shift slightly down so full character body + floating name stay nicely framed (even if camera zoomed!)
+        y_shift = 0.045 if is_plate else 0.025
         cy = max(0.05, min(0.95, float(crop_y) + y_shift)) * h
-        box_w = max(320, int(w * 0.21))
-        box_h = max(180, int(round(box_w * 9.0 / 16.0)))
+        frac = 0.32 if is_plate else 0.38
+        box_w = max(360, int(w * frac))
+        box_h = max(202, int(round(box_w * 9.0 / 16.0)))
     else:
         cx = w * 0.50
         cy = h * 0.48
-        box_w = max(400, int(w * 0.34))
-        box_h = max(225, int(round(box_w * 9.0 / 16.0)))
+        box_w = max(440, int(w * 0.42))
+        box_h = max(248, int(round(box_w * 9.0 / 16.0)))
 
     box_w = min(w, box_w)
     box_h = min(h, box_h)

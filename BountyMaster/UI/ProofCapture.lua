@@ -12,6 +12,7 @@ BM.ProofCapture = Proof
 local promptFrame
 local sealFrame
 local barcodeFrame
+local corpseTagFrame
 local IsTargetValidCorpse
 local pending = nil   -- { contracts, victimName, victimGUID, zone, hunter, killerLevel, startedAt, expiresAt, isDemo, clickX, clickY }
 local ticker
@@ -61,8 +62,9 @@ IsTargetValidCorpse = function()
     end
 
     local tGuid = UnitGUID("target")
-    if not BM.IsSecret(tGuid) and type(tGuid) == "string" and pending.victimGUID and tGuid == pending.victimGUID then
-        return true
+    if not BM.IsSecret(tGuid) and type(tGuid) == "string" and type(pending.victimGUID) == "string" and pending.victimGUID:find("^Player%-") then
+        -- Strict GUID verification: if we have the real victim Player-GUID, target MUST match exact GUID!
+        return (tGuid == pending.victimGUID) and true or false, "wrong"
     end
     local tName = BM.UnitKey("target")
     if tName and pending.victimName and BM.SamePlayer(tName, pending.victimName) then
@@ -161,6 +163,107 @@ local function UpdateSealBarcode(cropX, cropY, hasPlate, isPlate)
     bf:Show()
 end
 
+-- Compact Kill-Proof Target Badge stamped right inside the bottom-left corner of the zoomed crop box
+-- during the 0.35s Screenshot() — because WoW hides Nameplates on dead corpses!
+-- Shows live Blizzard SetPortraitTexture("target"), exact Target Name, Level, Class, DEAD status & GUID!
+local function EnsureCorpseTagFrame()
+    if corpseTagFrame then return corpseTagFrame end
+    local f = CreateFrame("Frame", "BountyMasterCorpseTag", UIParent)
+    f:SetSize(276, 54)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetFrameLevel(990)
+    T.Box(f, { 0.06, 0.04, 0.08, 0.92 }, T.C.gold, T.C.goldBright)
+
+    f.accent = f:CreateTexture(nil, "ARTWORK")
+    f.accent:SetWidth(4)
+    f.accent:SetPoint("TOPLEFT", 1, -1)
+    f.accent:SetPoint("BOTTOMLEFT", 1, 1)
+    f.accent:SetColorTexture(T.C.crimson[1], T.C.crimson[2], T.C.crimson[3], 1)
+
+    f.port = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.port:SetSize(38, 38)
+    f.port:SetPoint("LEFT", 10, 0)
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(T.PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(f.port)
+    f.port:AddMaskTexture(mask)
+
+    f.ring = f:CreateTexture(nil, "OVERLAY")
+    f.ring:SetSize(46, 46)
+    f.ring:SetPoint("CENTER", f.port, "CENTER", 0, 0)
+    f.ring:SetTexture(BM.MEDIA .. "wanted_frame")
+
+    f.name = f:CreateFontString(nil, "OVERLAY")
+    f.name:SetFont(T.FONT, 13, "OUTLINE")
+    f.name:SetPoint("TOPLEFT", f.port, "TOPRIGHT", 9, -1)
+    f.name:SetWidth(212)
+    f.name:SetJustifyH("LEFT")
+    f.name:SetWordWrap(false)
+
+    f.meta = f:CreateFontString(nil, "OVERLAY")
+    f.meta:SetFont(T.FONT, 10, "OUTLINE")
+    f.meta:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -2)
+    f.meta:SetWidth(212)
+    f.meta:SetJustifyH("LEFT")
+    f.meta:SetWordWrap(false)
+
+    f.stamp = f:CreateFontString(nil, "OVERLAY")
+    f.stamp:SetFont(T.FONT, 9, "OUTLINE")
+    f.stamp:SetPoint("TOPLEFT", f.meta, "BOTTOMLEFT", 0, -2)
+    f.stamp:SetWidth(212)
+    f.stamp:SetJustifyH("LEFT")
+    f.stamp:SetWordWrap(false)
+
+    f:Hide()
+    corpseTagFrame = f
+    return f
+end
+
+local function ShowCorpseTagInsideCrop(job, cropX, cropY, hasPlate, isPlate)
+    if not (UIParent and UnitExists("target")) then return end
+    local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
+    if not (uiW and uiH and uiW > 0 and uiH > 0) then return end
+
+    local f = EnsureCorpseTagFrame()
+    if SetPortraitTexture then
+        pcall(SetPortraitTexture, f.port, "target")
+    end
+
+    local _, clsTok = UnitClass("target")
+    local clsName = (clsTok and BM.CLASSES[clsTok]) or ""
+    local lvl = UnitLevel and UnitLevel("target") or 0
+    local lvlStr = (lvl and lvl > 0) and ("Lv" .. lvl .. " ") or ""
+    local isDead = UnitIsDeadOrGhost and UnitIsDeadOrGhost("target")
+    local statusTag = isDead and "|cFFFF4444DEAD • VERIFIED|r" or "|cFF38B27ADEMO • VERIFIED|r"
+    local shortGuid = (type(job.victimGUID) == "string" and #job.victimGUID > 6)
+        and job.victimGUID:sub(-6) or "DEMO"
+
+    f.name:SetText(BM.ColorName(job.victimName or BM.UnitKey("target") or "Target", clsTok))
+    f.meta:SetText(("%s%s  •  %s"):format(lvlStr, clsName ~= "" and clsName or "Target", statusTag))
+    f.stamp:SetText(("|cFFF2CE74Slain by %s|r |cFFB8AEC4[%s • %s]|r"):format(
+        BM.ShortDisplay(job.hunter or BM.Me() or "Hunter"), shortGuid, date("%H:%M:%S")
+    ))
+
+    -- Compute exact same clamped 16:9 crop rectangle as Companion load_zoomed_proof_image()
+    local boxW = hasPlate and (isPlate and 0.32 or 0.38) or 0.42
+    local aspect = uiW / uiH
+    local boxH = boxW * aspect * (9.0 / 16.0)
+    local cx = hasPlate and math.max(0.05, math.min(0.95, cropX or 0.50)) or 0.50
+    local yShift = hasPlate and (isPlate and 0.045 or 0.025) or 0.0
+    local cy = hasPlate and math.max(0.05, math.min(0.95, (cropY or 0.48) + yShift)) or 0.48
+
+    local x1 = math.max(0, math.min(1.0 - boxW, cx - boxW / 2))
+    local y1 = math.max(0, math.min(1.0 - boxH, cy - boxH / 2))
+    local y2 = math.min(1.0, y1 + boxH)
+
+    local tagX = (x1 + 0.008) * uiW
+    local tagBottomY = (1.0 - y2 + 0.010) * uiH
+
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", tagX, tagBottomY)
+    f:Show()
+end
+
 local function RefreshPrompt()
     if not (promptFrame and promptFrame:IsShown() and pending) then return end
     local L = BM.L
@@ -223,14 +326,18 @@ local function ExecuteProofSnap()
     snapping = true
     local job = pending
 
-    -- Ensure enemy nameplates & player names are visible for the proof photo (safe out of combat)
+    -- Ensure enemy nameplates & 3D floating player names above corpses are visible (safe out of combat)
     local prevFriendPlates = nil
+    local prevFriendNames = nil
     if not (InCombatLockdown and InCombatLockdown()) and SetCVar then
         pcall(SetCVar, "nameplateShowEnemies", "1")
         pcall(SetCVar, "UnitNameEnemyPlayerName", "1")
+        pcall(SetCVar, "UnitNamePlayerGuild", "1")
         if job.isDemo and GetCVar then
             prevFriendPlates = GetCVar("nameplateShowFriends")
+            prevFriendNames = GetCVar("UnitNameFriendlyPlayerName")
             pcall(SetCVar, "nameplateShowFriends", "1")
+            pcall(SetCVar, "UnitNameFriendlyPlayerName", "1")
         end
     end
 
@@ -323,8 +430,13 @@ local function ExecuteProofSnap()
         -- Double-check right before Screenshot() so nobody can swap targets during the 0.24s window!
         if not IsTargetValidCorpse() then
             if sealFrame then sealFrame:Hide() end
+            if barcodeFrame then barcodeFrame:Hide() end
+            if corpseTagFrame then corpseTagFrame:Hide() end
             if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
                 pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
+            end
+            if prevFriendNames ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                pcall(SetCVar, "UnitNameFriendlyPlayerName", prevFriendNames)
             end
             if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
             snapping = false
@@ -358,18 +470,40 @@ local function ExecuteProofSnap()
             isPlate = false
         end
 
-        -- Embed live target coordinates in top calibration strip, wait 2 frames to render, then Screenshot()!
+        -- Embed live target coordinates in top calibration strip + stamp verified Dead Target Badge inside crop!
         UpdateSealBarcode(cropX, cropY, hasPlate, isPlate)
+        ShowCorpseTagInsideCrop(job, cropX, cropY, hasPlate, isPlate)
 
         C_Timer.After(0.06, function()
+            if not IsTargetValidCorpse() then
+                if sealFrame then sealFrame:Hide() end
+                if barcodeFrame then barcodeFrame:Hide() end
+                if corpseTagFrame then corpseTagFrame:Hide() end
+                if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                    pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
+                end
+                if prevFriendNames ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                    pcall(SetCVar, "UnitNameFriendlyPlayerName", prevFriendNames)
+                end
+                if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
+                snapping = false
+                if promptFrame then promptFrame:Show() end
+                RefreshPrompt()
+                BM.Print("|cFFE5484DProof photo cancelled:|r Target changed before screenshot!")
+                return
+            end
             if Screenshot then
                 pcall(Screenshot)
             end
             C_Timer.After(0.40, function()
                 if sealFrame then sealFrame:Hide() end
                 if barcodeFrame then barcodeFrame:Hide() end
+                if corpseTagFrame then corpseTagFrame:Hide() end
                 if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
                     pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
+                end
+                if prevFriendNames ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                    pcall(SetCVar, "UnitNameFriendlyPlayerName", prevFriendNames)
                 end
                 if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
                 snapping = false
@@ -497,6 +631,7 @@ function Proof.Cancel()
     if promptFrame then promptFrame:Hide() end
     if sealFrame then sealFrame:Hide() end
     if barcodeFrame then barcodeFrame:Hide() end
+    if corpseTagFrame then corpseTagFrame:Hide() end
 end
 
 function Proof.RequireProof(contracts, victimName, victimGUID, zone, hunter, killerLevel)
