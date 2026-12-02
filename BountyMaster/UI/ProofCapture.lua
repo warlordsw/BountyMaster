@@ -176,6 +176,20 @@ local function ExecuteProofSnap()
 
     local snapEpoch = time()
     C_Timer.After(0.24, function()
+        -- Double-check right before Screenshot() so nobody can swap targets during the 0.24s window!
+        if not IsTargetValidCorpse() then
+            if sealFrame then sealFrame:Hide() end
+            if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
+            end
+            if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
+            snapping = false
+            if promptFrame then promptFrame:Show() end
+            RefreshPrompt()
+            BM.Print("|cFFE5484DProof photo cancelled:|r Target changed before screenshot!")
+            return
+        end
+
         -- 1) Prefer live Nameplate coordinates if target has an active nameplate
         -- 2) Otherwise use exact cursor click coordinates from clicking the corpse/character in the 3D world!
         local cropX, cropY, hasPlate, isPlate = 0.50, 0.46, false, false
