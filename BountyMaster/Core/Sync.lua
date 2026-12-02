@@ -238,15 +238,18 @@ function Sync.PeerCount()
 end
 
 local function BroadcastMesh(payload)
-    if BM.InOpenWorld() then
-        SendAddon(payload, "YELL")
+    -- Note: "YELL" was removed from C_ChatInfo.SendAddonMessage in modern WoW (falls back to PARTY -> "You aren't in a party." spam!).
+    -- Use #BountyMaster custom channel + strictly-guarded group/guild distributions instead.
+    local chID = Sync.GetBountyChannelID()
+    if chID and chID > 0 then
+        SendAddon(payload, "CHANNEL", chID)
     end
     if IsInGroup and IsInGroup() then
         if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
             SendAddon(payload, "INSTANCE_CHAT")
         elseif IsInRaid and IsInRaid() then
             SendAddon(payload, "RAID")
-        else
+        elseif (GetNumSubgroupMembers and GetNumSubgroupMembers() > 0) or (LE_PARTY_CATEGORY_HOME and IsInGroup(LE_PARTY_CATEGORY_HOME)) then
             SendAddon(payload, "PARTY")
         end
     end
