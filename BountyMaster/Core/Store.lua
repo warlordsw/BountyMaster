@@ -934,6 +934,9 @@ function BM.PostContract(targetInfo, copper, note, opts)
             side = c.side, guid = c.guid, class = c.class, race = c.race,
             level = c.level, reward = c.reward, note = c.note,
             zone = c.zone, mapID = c.mapID,
+            seenX = (initialSeen and initialSeen.x) or 0,
+            seenY = (initialSeen and initialSeen.y) or 0,
+            seenSub = (initialSeen and initialSeen.sub) or "",
             layerId = c.layerID or 0, layerNum = c.layerNum or 0,
             created = c.created, expires = c.expires,
         })

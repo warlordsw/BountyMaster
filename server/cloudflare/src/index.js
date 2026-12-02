@@ -378,12 +378,16 @@ async function handlePostEvent(db, ev, now) {
 
   const layerId = Math.max(0, Math.floor(Number(d.layerId || d.layerID) || 0));
   const layerNum = Math.max(0, Math.min(500, Math.floor(Number(d.layerNum) || 0)));
+  const seenX = Math.max(0, Math.min(1000, Math.floor(Number(d.seenX) || 0)));
+  const seenY = Math.max(0, Math.min(1000, Math.floor(Number(d.seenY) || 0)));
+  const seenSub = cleanStr(d.seenSub || "", 48);
+  const hasInitPos = seenX > 0 && seenY > 0;
 
   await db
     .prepare(
       `INSERT INTO contracts
-       (key, id, poster, poster_lower, poster_faction, target, target_lower, target_faction, side, guid, class, race, level, reward, note, zone, map_id, layer_id, layer_num, realm, created, expires, state, updated)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'o', ?)
+       (key, id, poster, poster_lower, poster_faction, target, target_lower, target_faction, side, guid, class, race, level, reward, note, zone, map_id, layer_id, layer_num, seen_zone, seen_sub, seen_x, seen_y, seen_by, seen_at, realm, created, expires, state, updated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'o', ?)
        ON CONFLICT(key) DO UPDATE SET
          reward = excluded.reward,
          note = excluded.note,
@@ -391,6 +395,12 @@ async function handlePostEvent(db, ev, now) {
          map_id = excluded.map_id,
          layer_id = CASE WHEN excluded.layer_id > 0 THEN excluded.layer_id ELSE contracts.layer_id END,
          layer_num = CASE WHEN excluded.layer_num > 0 THEN excluded.layer_num ELSE contracts.layer_num END,
+         seen_zone = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_zone ELSE contracts.seen_zone END,
+         seen_sub = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_sub ELSE contracts.seen_sub END,
+         seen_x = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_x ELSE contracts.seen_x END,
+         seen_y = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_y ELSE contracts.seen_y END,
+         seen_by = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_by ELSE contracts.seen_by END,
+         seen_at = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_at ELSE contracts.seen_at END,
          expires = excluded.expires,
          updated = excluded.updated
        WHERE contracts.state = 'o'`
@@ -415,6 +425,12 @@ async function handlePostEvent(db, ev, now) {
       Math.max(0, Number(d.mapID) || 0),
       layerId,
       layerNum,
+      hasInitPos ? cleanStr(d.zone || "", 48) : "",
+      hasInitPos ? seenSub : "",
+      hasInitPos ? seenX : 0,
+      hasInitPos ? seenY : 0,
+      hasInitPos ? poster : "",
+      hasInitPos ? created : 0,
       cleanStr(ev.realm || "", 40),
       created,
       expires,
