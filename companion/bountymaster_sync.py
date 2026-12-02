@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.9"
+VERSION = "1.3.0"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -2776,23 +2776,46 @@ class CompanionApp:
             if res.get("ok"):
                 last_info = res
 
-        # Even if SavedVariables hasn't been created yet, still write connected=true to CompanionData.lua
+        # Even if SavedVariables hasn't been created yet (brand-new user!), still fetch live global
+        # board and write connected=true + contracts to CompanionData.lua so first WoW login is [ON] & populated!
         if not last_info:
             bridge_paths = find_addon_companion_data_paths(self.custom_dir)
             if bridge_paths:
                 now = int(time.time())
+                init_contracts = []
+                init_lb = []
+                init_api_ok = False
+                snap = fetch_r2_board_snapshot(DEFAULT_CDN_URL) if DEFAULT_CDN_URL else None
+                if isinstance(snap, dict) and snap.get("ok"):
+                    init_api_ok = True
+                    init_contracts = snap.get("contracts") or []
+                    init_lb = snap.get("leaderboard") or []
+                elif self.api_url:
+                    remote = api_request(self.api_url, "/api/bounties")
+                    if isinstance(remote, dict) and remote.get("ok"):
+                        init_api_ok = True
+                        init_contracts = remote.get("contracts") or []
+                        init_lb = remote.get("leaderboard") or []
                 wrote = write_companion_data_lua(bridge_paths, {
                     "connected": True,
                     "lastSync": now,
                     "version": VERSION,
                     "server": self.api_url or "local-bridge",
                     "ackIds": [],
-                    "contracts": [],
+                    "contracts": init_contracts,
                     "bountiesOnMe": [],
-                    "leaderboard": [],
+                    "leaderboard": init_lb,
                 })
                 if wrote:
-                    last_info = {"ok": True, "sv_path": bridge_paths[0], "bridge_written": True, "player": "", "faction": "Unknown", "contracts_in": 0, "api_ok": False}
+                    last_info = {
+                        "ok": True,
+                        "sv_path": bridge_paths[0],
+                        "bridge_written": True,
+                        "player": "",
+                        "faction": "Unknown",
+                        "contracts_in": len(init_contracts),
+                        "api_ok": init_api_ok,
+                    }
 
         ts = time.strftime("%H:%M:%S")
         def _update_ui():
