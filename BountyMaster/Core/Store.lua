@@ -617,7 +617,9 @@ function BM.CountZoneActive(zoneName, mapID)
     local n = 0
     local now = time()
     for _, c in pairs(BM.ActiveMap()) do
-        if c.state == "o" and (not c.expires or c.expires > now) and BM.IsSameZone(c, zoneName, mapID) then
+        if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > now)
+            and (BM.ALLOW_SAME_FACTION or BM.demoMode or BM.ValidSide(c.side) ~= "friendly")
+            and BM.IsSameZone(c, zoneName, mapID) then
             n = n + 1
         end
     end
@@ -628,7 +630,8 @@ function BM.CountAllActive()
     local n = 0
     local now = time()
     for _, c in pairs(BM.ActiveMap()) do
-        if c.state == "o" and (not c.expires or c.expires > now) then
+        if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > now)
+            and (BM.ALLOW_SAME_FACTION or BM.demoMode or BM.ValidSide(c.side) ~= "friendly") then
             n = n + 1
         end
     end
