@@ -196,11 +196,28 @@ local function BuildCompanionModal()
         T.SetBorderColor(eb, T.C.gold)
         eb:HighlightText()
     end)
+    f.urlBox:SetScript("OnKeyDown", function(eb, key)
+        if (key == "C" or key == "c") and (IsControlKeyDown() or IsMetaKeyDown()) then
+            BM.PlaySFX("claim")
+            f.copyBtn:SetLabel(BM.L("COMP_BTN_COPIED"))
+            f.copyBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
+            T.SetBorderColor(f.copyBtn, T.C.emerald)
+            f.copyFeedback:SetText(BM.L("COMP_COPIED_DONE"))
+            C_Timer.After(2.8, function()
+                if f and f.copyBtn then
+                    f.copyBtn:SetLabel(BM.L("COMP_BTN_COPY"))
+                    f.copyBtn._bg:SetColorTexture(f.copyBtn._bgIdle[1], f.copyBtn._bgIdle[2], f.copyBtn._bgIdle[3], f.copyBtn._bgIdle[4])
+                    T.SetBorderColor(f.copyBtn, f.copyBtn._border)
+                end
+            end)
+        end
+    end)
 
     f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 144, 28, "gold", function()
         f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
         f.urlBox:SetFocus()
         f.urlBox:HighlightText()
+        f.copyBtn:SetLabel(BM.L("COMP_BTN_PRESS"))
         f.copyFeedback:SetText(BM.L("COMP_COPIED"))
         BM.Print("Official Download URL: |cFFF2CE74" .. (BM.DOWNLOAD_URL or "") .. "|r")
     end)
