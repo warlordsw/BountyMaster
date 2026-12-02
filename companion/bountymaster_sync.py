@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -1917,7 +1917,7 @@ class CompanionApp:
 
         self.root = tk.Tk()
         self.root.title(f"Bounty Master — Live Sync Companion v{VERSION}")
-        self.root.geometry("500x374")
+        self.root.geometry("540x380")
         self.root.resizable(False, False)
         self.root.configure(bg="#0f0c14")
 
@@ -1953,24 +1953,26 @@ class CompanionApp:
         self.update_banner = tk.Frame(
             self.root, bg="#1f1810", highlightbackground="#d4a84b", highlightthickness=1,
         )
-        ub_left = tk.Frame(self.update_banner, bg="#1f1810")
-        ub_left.pack(side="left", fill="both", expand=True, padx=(12, 8), pady=8)
-        self.lbl_update_title = tk.Label(
-            ub_left, text="", fg="#f4d37e", bg="#1f1810",
-            font=("Segoe UI", 9, "bold"), anchor="w",
-        )
-        self.lbl_update_title.pack(fill="x")
-        self.lbl_update_sub = tk.Label(
-            ub_left, text="1-click updates both Companion .exe & WoW AddOn (SHA256 verified)",
-            fg="#d8ccb8", bg="#1f1810", font=("Segoe UI", 8), anchor="w",
-        )
-        self.lbl_update_sub.pack(fill="x")
+        # Pack button FIRST on the right so it ALWAYS keeps full readable width at any Windows DPI!
         self.btn_update_now = tk.Button(
             self.update_banner, text="Update Now", command=self.start_update,
             bg="#38b27a", fg="#09150f", font=("Segoe UI", 9, "bold"),
-            relief="flat", padx=12, pady=6, cursor="hand2",
+            relief="flat", padx=14, pady=8, width=11, cursor="hand2",
         )
-        self.btn_update_now.pack(side="right", padx=(0, 12), pady=10)
+        self.btn_update_now.pack(side="right", padx=(8, 12), pady=12)
+
+        ub_left = tk.Frame(self.update_banner, bg="#1f1810")
+        ub_left.pack(side="left", fill="both", expand=True, padx=(12, 4), pady=8)
+        self.lbl_update_title = tk.Label(
+            ub_left, text="", fg="#f4d37e", bg="#1f1810",
+            font=("Segoe UI", 9, "bold"), anchor="w", justify="left", wraplength=340,
+        )
+        self.lbl_update_title.pack(fill="x")
+        self.lbl_update_sub = tk.Label(
+            ub_left, text="1-click updates Companion .exe + WoW AddOn (SHA256 verified)",
+            fg="#d8ccb8", bg="#1f1810", font=("Segoe UI", 8), anchor="w", justify="left", wraplength=340,
+        )
+        self.lbl_update_sub.pack(fill="x", pady=(2, 0))
 
         # Status Card
         self.card = tk.Frame(self.root, bg="#17121d", highlightbackground="#5e4920", highlightthickness=1)
@@ -2128,7 +2130,7 @@ class CompanionApp:
                 )
                 if not self._update_banner_visible:
                     self._update_banner_visible = True
-                    self.root.geometry("500x444")
+                    self.root.geometry("540x462")
                     self.update_banner.pack(before=self.card, fill="x", padx=18, pady=(12, 0))
                 if on_startup and first_for_tag:
                     try:
