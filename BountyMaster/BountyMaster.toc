@@ -11,6 +11,7 @@
 
 Core\Utils.lua
 Core\Locale.lua
+Core\CompanionData.lua
 Core\Store.lua
 Core\Sync.lua
 Core\Tracker.lua

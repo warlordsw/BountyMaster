@@ -186,31 +186,72 @@ def parse_saved_vars_db(content: str) -> dict:
 # ---------------------------------------------------------------------------
 # SavedVariables Discovery & Lua Serializer
 # ---------------------------------------------------------------------------
-def find_wow_saved_variables(custom_dir: str = ""):
-    candidates = []
+def discover_wow_forever_roots(custom_dir: str = ""):
+    """Auto-discover World of Warcraft\\_forever_ install directories (Registry + common drives)."""
     roots = []
     if custom_dir and os.path.isdir(custom_dir):
         roots.append(custom_dir)
-    roots.extend([
-        r"C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account",
-        r"C:\Program Files\World of Warcraft\_forever_\WTF\Account",
-        r"D:\World of Warcraft\_forever_\WTF\Account",
-        r"D:\Games\World of Warcraft\_forever_\WTF\Account",
-        r"E:\World of Warcraft\_forever_\WTF\Account",
-    ])
-    for root in roots:
-        if not os.path.isdir(root):
-            continue
-        # If user selected a folder directly containing SavedVariables or BountyMaster.lua
+
+    # Check Windows Registry (official Blizzard Battle.net install path)
+    if os.name == "nt":
+        try:
+            import winreg
+            for reg_path in [
+                r"SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft",
+                r"SOFTWARE\Blizzard Entertainment\World of Warcraft",
+            ]:
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_path) as k:
+                        inst, _ = winreg.QueryValueEx(k, "InstallPath")
+                        if inst:
+                            base = os.path.normpath(str(inst))
+                            for cand in (base, os.path.join(base, "_forever_"), os.path.join(os.path.dirname(base), "_forever_")):
+                                if os.path.isdir(cand):
+                                    roots.append(cand)
+                except OSError:
+                    pass
+        except Exception:
+            pass
+
+    for drive in ("C:", "D:", "E:", "F:"):
+        for rel in (
+            r"Program Files (x86)\World of Warcraft\_forever_",
+            r"Program Files\World of Warcraft\_forever_",
+            r"World of Warcraft\_forever_",
+            r"Games\World of Warcraft\_forever_",
+        ):
+            cand = os.path.join(drive + "\\", rel)
+            if os.path.isdir(cand):
+                roots.append(cand)
+
+    seen = set()
+    out = []
+    for r in roots:
+        norm = os.path.normcase(os.path.abspath(r))
+        if norm not in seen:
+            seen.add(norm)
+            out.append(r)
+    return out
+
+
+def find_wow_saved_variables(custom_dir: str = ""):
+    candidates = []
+    for root in discover_wow_forever_roots(custom_dir):
         direct_lua = os.path.join(root, "BountyMaster.lua")
         if os.path.isfile(direct_lua):
             candidates.append(direct_lua)
-        for acct in os.listdir(root):
-            if acct.upper() == "SAVEDVARIABLES":
-                continue
-            sv_dir = os.path.join(root, acct, "SavedVariables")
-            if os.path.isdir(sv_dir):
-                candidates.append(os.path.join(sv_dir, "BountyMaster.lua"))
+        acct_root = os.path.join(root, "WTF", "Account")
+        if not os.path.isdir(acct_root):
+            acct_root = root
+        if os.path.isdir(acct_root):
+            for acct in os.listdir(acct_root):
+                if acct.upper() == "SAVEDVARIABLES":
+                    continue
+                sv_dir = os.path.join(acct_root, acct, "SavedVariables")
+                if os.path.isdir(sv_dir):
+                    lua_p = os.path.join(sv_dir, "BountyMaster.lua")
+                    if os.path.isfile(lua_p):
+                        candidates.append(lua_p)
     seen = set()
     out = []
     for p in candidates:
@@ -219,6 +260,44 @@ def find_wow_saved_variables(custom_dir: str = ""):
             seen.add(norm)
             out.append(p)
     return out
+
+
+def find_addon_companion_data_paths(custom_dir: str = ""):
+    """Find Interface\\AddOns\\BountyMaster\\Core\\CompanionData.lua paths (never overwritten by WoW!)."""
+    out = []
+    seen = set()
+    for root in discover_wow_forever_roots(custom_dir):
+        addon_dir = os.path.join(root, "Interface", "AddOns", "BountyMaster", "Core")
+        if os.path.isdir(addon_dir):
+            p = os.path.join(addon_dir, "CompanionData.lua")
+            norm = os.path.normcase(os.path.abspath(p))
+            if norm not in seen:
+                seen.add(norm)
+                out.append(p)
+    return out
+
+
+def write_companion_data_lua(data_paths: list, payload: dict) -> bool:
+    lua_src = (
+        "-- Bounty Master - Live Sync Companion Data Bridge (Auto-updated by BountyMaster-Companion)\n"
+        "-- WoW reloads this file fresh on every /reload & login and NEVER overwrites it.\n"
+        "BM_COMPANION_DATA = " + to_lua(payload, 0) + "\n"
+    )
+    wrote_any = False
+    for p in data_paths:
+        tmp = p + ".bm.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(lua_src)
+            os.replace(tmp, p)
+            wrote_any = True
+        except OSError:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+    return wrote_any
 
 
 def lua_escape(s: str) -> str:
@@ -327,62 +406,90 @@ def show_wanted_overlay(poster: str, reward_text: str, note: str = "", duration:
         win.overrideredirect(True)
         win.attributes("-topmost", True)
         try:
-            win.attributes("-alpha", 0.94)
+            win.attributes("-alpha", 0.96)
         except Exception:
             pass
-        w, h = 520, 118
+        w, h = 468, 92
         sw = win.winfo_screenwidth()
         x = (sw - w) // 2
-        y = 70
+        y = 104
         win.geometry(f"{w}x{h}+{x}+{y}")
-        win.configure(bg="#d4a84b")
+        win.configure(bg="#f4d37e")
 
-        inner = tk.Frame(win, bg="#140d14", bd=0)
-        inner.place(x=2, y=2, width=w - 4, height=h - 4)
+        # Match in-game Bounty Master Alert Banner (crimson-rimmed obsidian parchment + emblem + gold pill)
+        border = tk.Frame(win, bg="#c83238", bd=0)
+        border.place(x=1, y=1, width=w - 2, height=h - 2)
 
-        tk.Frame(inner, bg="#d94148", width=6).pack(side="left", fill="y")
+        inner = tk.Frame(border, bg="#1d1514", bd=0)
+        inner.place(x=1, y=1, width=w - 4, height=h - 4)
 
-        body = tk.Frame(inner, bg="#140d14", padx=14, pady=10)
+        tk.Frame(inner, bg="#d94148", width=4).pack(side="left", fill="y")
+
+        # Emblem medallion on the left (matching in-game avatar slot)
+        emblem_holder = tk.Frame(inner, bg="#1d1514", width=56)
+        emblem_holder.pack(side="left", fill="y", padx=(10, 4))
+        emblem_holder.pack_propagate(False)
+        try:
+            from PIL import Image, ImageTk
+            png = resource_path("bountymaster.png")
+            if os.path.isfile(png):
+                im = Image.open(png).convert("RGBA").resize((46, 46), Image.Resampling.LANCZOS)
+                photo = ImageTk.PhotoImage(im)
+                lbl_img = tk.Label(emblem_holder, image=photo, bg="#1d1514", bd=0)
+                lbl_img.image = photo
+                lbl_img.place(relx=0.5, rely=0.5, anchor="center")
+        except Exception:
+            pass
+
+        body = tk.Frame(inner, bg="#1d1514", padx=6, pady=10)
         body.pack(side="left", fill="both", expand=True)
 
         tk.Label(
             body,
-            text="WANTED!  BOUNTY PLACED ON YOUR HEAD!",
-            fg="#ff5b62",
-            bg="#140d14",
-            font=("Segoe UI", 10, "bold"),
-            anchor="w",
-        ).pack(fill="x")
-
-        tk.Label(
-            body,
-            text=f"Posted by {poster}  •  Reward: {reward_text}",
+            text="WANTED! BOUNTY PLACED ON YOUR HEAD!",
             fg="#f4d37e",
-            bg="#140d14",
-            font=("Segoe UI", 13, "bold"),
+            bg="#1d1514",
+            font=("Segoe UI", 8, "bold"),
             anchor="w",
-        ).pack(fill="x", pady=(2, 2))
+        ).pack(fill="x")
 
         tk.Label(
             body,
-            text=f'"{note}"' if note else "Watch your back — Bounty Master hunters can see you!",
-            fg="#cfc6d9",
-            bg="#140d14",
-            font=("Segoe UI", 9),
+            text=f"HUNTED BY {poster.upper()}",
+            fg="#ff5252",
+            bg="#1d1514",
+            font=("Segoe UI", 12, "bold"),
+            anchor="w",
+        ).pack(fill="x", pady=(1, 1))
+
+        tk.Label(
+            body,
+            text=f'Posted by {poster} — "{note}"' if note else f"Posted by {poster} • Live Sync Alert",
+            fg="#a69bb0",
+            bg="#1d1514",
+            font=("Segoe UI", 8),
             anchor="w",
         ).pack(fill="x")
+
+        # Right side: close button + gold reward pill matching in-game alert
+        right = tk.Frame(inner, bg="#1d1514", width=88)
+        right.pack(side="right", fill="y", padx=(0, 8))
+        right.pack_propagate(False)
 
         close_lbl = tk.Label(
-            inner,
-            text="×",
-            fg="#a69bb0",
-            bg="#140d14",
-            font=("Segoe UI", 13, "bold"),
-            cursor="hand2",
-            padx=10,
+            right, text="×", fg="#a69bb0", bg="#1d1514",
+            font=("Segoe UI", 11, "bold"), cursor="hand2",
         )
-        close_lbl.pack(side="right", anchor="n", pady=4)
+        close_lbl.place(relx=1.0, y=2, anchor="ne")
         close_lbl.bind("<Button-1>", lambda _e: win.destroy())
+
+        pill_wrap = tk.Frame(right, bg="#7c6028", padx=1, pady=1)
+        pill_wrap.place(relx=0.5, rely=0.52, anchor="center")
+        tk.Label(
+            pill_wrap, text=f" {reward_text} ", fg="#f4d37e", bg="#120e16",
+            font=("Segoe UI", 9, "bold"), padx=4, pady=2,
+        ).pack()
+
         inner.bind("<Button-1>", lambda _e: win.destroy())
         win.after(int(duration * 1000), win.destroy)
 
@@ -421,10 +528,11 @@ def api_request(api_url: str, path: str, payload=None):
         return None
 
 
-def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_overlay: bool = True, parent_root=None):
+def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_overlay: bool = True, parent_root=None, custom_dir: str = "", write_addon_bridge: bool = True):
     info = {
         "ok": False,
         "sv_path": sv_path,
+        "bridge_written": False,
         "player": "",
         "faction": "Unknown",
         "contracts_in": 0,
@@ -497,33 +605,50 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                         )
 
     now = int(time.time())
-    companion_meta = {
-        "connected": True,
-        "lastSync": now,
-        "version": VERSION,
-        "server": api_url or "local-bridge",
-    }
+    # Primary Raider.IO-style bridge: write Interface\AddOns\BountyMaster\Core\CompanionData.lua
+    # WoW NEVER overwrites addon .lua files during /reload, so connected=true persists reliably!
+    if write_addon_bridge:
+        bridge_paths = find_addon_companion_data_paths(custom_dir)
+        if bridge_paths:
+            bridge_payload = {
+                "connected": True,
+                "lastSync": now,
+                "version": VERSION,
+                "server": api_url or "local-bridge",
+                "ackIds": new_acks[-200:],
+                "contracts": inbound_contracts,
+                "bountiesOnMe": bounties_on_me,
+                "leaderboard": inbound_lb,
+            }
+            info["bridge_written"] = write_companion_data_lua(bridge_paths, bridge_payload)
 
-    updated = replace_lua_top_table_field(content, "companion", to_lua(companion_meta, 1))
-    if new_acks:
-        updated = replace_lua_top_table_field(updated, "companionAck", to_lua(new_acks[-200:], 1))
-    if api_url and info["api_ok"]:
-        updated = replace_lua_top_table_field(updated, "companionIn", to_lua(inbound_contracts, 1))
-        updated = replace_lua_top_table_field(updated, "bountiesOnMe", to_lua(bounties_on_me, 1))
-        updated = replace_lua_top_table_field(updated, "companionLeaderboard", to_lua(inbound_lb, 1))
-
-    if updated != content:
-        tmp_path = sv_path + ".bm.tmp"
-        try:
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(updated)
-            os.replace(tmp_path, sv_path)
-        except OSError:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
+    # Fallback: also update SavedVariables when running headless tests without an AddOns dir
+    if not info["bridge_written"]:
+        companion_meta = {
+            "connected": True,
+            "lastSync": now,
+            "version": VERSION,
+            "server": api_url or "local-bridge",
+        }
+        updated = replace_lua_top_table_field(content, "companion", to_lua(companion_meta, 1))
+        if new_acks:
+            updated = replace_lua_top_table_field(updated, "companionAck", to_lua(new_acks[-200:], 1))
+        if api_url and info["api_ok"]:
+            updated = replace_lua_top_table_field(updated, "companionIn", to_lua(inbound_contracts, 1))
+            updated = replace_lua_top_table_field(updated, "bountiesOnMe", to_lua(bounties_on_me, 1))
+            updated = replace_lua_top_table_field(updated, "companionLeaderboard", to_lua(inbound_lb, 1))
+        if updated != content:
+            tmp_path = sv_path + ".bm.tmp"
+            try:
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    f.write(updated)
+                os.replace(tmp_path, sv_path)
+            except OSError:
+                if os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
     info["ok"] = True
     return info
 
@@ -650,11 +775,12 @@ class CompanionApp:
             relief="flat", padx=12, pady=6, cursor="hand2",
         ).pack(side="left", padx=(0, 8))
 
-        tk.Button(
+        self.btn_folder = tk.Button(
             btn_row, text="Select WoW Folder", command=self.pick_folder,
             bg="#261f30", fg="#efe8da", font=("Segoe UI", 9),
             relief="flat", padx=10, pady=6, cursor="hand2",
-        ).pack(side="left", padx=(0, 8))
+        )
+        # Only shown if WoW: Forever was NOT auto-detected
 
         tk.Button(
             btn_row, text="Hide to Tray", command=self.hide_to_tray,
@@ -738,22 +864,41 @@ class CompanionApp:
         sv_files = [self.explicit_sv] if self.explicit_sv else find_wow_saved_variables(self.custom_dir)
         last_info = None
         for p in sv_files:
-            res = sync_saved_vars_file(p, self.api_url, self.seen_alerts, show_overlay=True, parent_root=self.root)
+            res = sync_saved_vars_file(
+                p, self.api_url, self.seen_alerts,
+                show_overlay=True, parent_root=self.root, custom_dir=self.custom_dir,
+            )
             if res.get("ok"):
                 last_info = res
+
+        # Even if SavedVariables hasn't been created yet, still write connected=true to CompanionData.lua
+        if not last_info:
+            bridge_paths = find_addon_companion_data_paths(self.custom_dir)
+            if bridge_paths:
+                now = int(time.time())
+                wrote = write_companion_data_lua(bridge_paths, {
+                    "connected": True,
+                    "lastSync": now,
+                    "version": VERSION,
+                    "server": self.api_url or "local-bridge",
+                    "ackIds": [],
+                    "contracts": [],
+                    "bountiesOnMe": [],
+                    "leaderboard": [],
+                })
+                if wrote:
+                    last_info = {"ok": True, "sv_path": bridge_paths[0], "bridge_written": True, "player": "", "faction": "Unknown", "contracts_in": 0, "api_ok": False}
 
         ts = time.strftime("%H:%M:%S")
         def _update_ui():
             if last_info:
+                self.btn_folder.pack_forget()
                 self.lbl_status.config(text=f"● CONNECTED & SYNCING  (Last sync: {ts})", fg="#38b27a")
-                short_p = last_info["sv_path"]
-                if len(short_p) > 58:
-                    short_p = "..." + short_p[-55:]
-                self.lbl_wow.config(text=f"WoW AddOn DB: {short_p}", fg="#efe8da")
+                self.lbl_wow.config(text="WoW: Forever Auto-Detected  (Linked to BountyMaster AddOn)", fg="#38b27a")
                 if last_info["player"]:
                     self.lbl_char.config(text=f"Active Character: {last_info['player']} ({last_info['faction']})", fg="#f4d37e")
                 else:
-                    self.lbl_char.config(text="Active Character: Log into WoW & /reload once to link", fg="#a69bb0")
+                    self.lbl_char.config(text="Active Character: Type /reload in WoW once to sync character", fg="#a69bb0")
                 if self.api_url:
                     if last_info["api_ok"]:
                         self.lbl_server.config(text=f"Global API: Online ({last_info['contracts_in']} active global contracts)", fg="#38b27a")
@@ -762,8 +907,9 @@ class CompanionApp:
                 else:
                     self.lbl_server.config(text="Global API: Local AddOn Bridge Active (Ready for Cloud URL)", fg="#38b27a")
             else:
-                self.lbl_status.config(text="Waiting for WoW: Forever BountyMaster.lua...", fg="#e5a93b")
-                self.lbl_wow.config(text="WoW AddOn DB: Not found yet — click 'Select WoW Folder' or log into WoW once", fg="#ff8a90")
+                self.btn_folder.pack(side="left", padx=(0, 8))
+                self.lbl_status.config(text="WoW: Forever folder not auto-detected", fg="#e5a93b")
+                self.lbl_wow.config(text="Click 'Select WoW Folder' and pick your _forever_ folder", fg="#ff8a90")
         try:
             self.root.after(0, _update_ui)
         except Exception:
@@ -815,7 +961,7 @@ def main():
         seen = set()
         sv_files = [args.sv] if args.sv else find_wow_saved_variables()
         for p in sv_files:
-            sync_saved_vars_file(p, args.api, seen, show_overlay=not args.no_overlay)
+            sync_saved_vars_file(p, args.api, seen, show_overlay=not args.no_overlay, write_addon_bridge=(not args.sv))
         return
 
     mutex = acquire_single_instance_mutex()

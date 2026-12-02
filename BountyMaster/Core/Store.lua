@@ -143,11 +143,17 @@ end
 local companionOutSeq = 0
 
 function BM.IsCompanionConnected()
+    local ext = _G.BM_COMPANION_DATA
+    if type(ext) == "table" and ext.connected then
+        local last = tonumber(ext.lastSync) or 0
+        if (time() - last) <= 900 then
+            return true
+        end
+    end
     if not (BM.db and type(BM.db.companion) == "table") then return false end
     local c = BM.db.companion
     if not c.connected then return false end
     local last = tonumber(c.lastSync) or 0
-    -- Consider connected if synced within last 15 minutes (900s)
     return (time() - last) <= 900
 end
 
@@ -174,10 +180,20 @@ end
 
 function BM.IngestCompanionData()
     if not BM.db then return end
+    local ext = type(_G.BM_COMPANION_DATA) == "table" and _G.BM_COMPANION_DATA or nil
+    if ext and ext.connected then
+        BM.db.companion = {
+            connected = true,
+            lastSync = tonumber(ext.lastSync) or time(),
+            version = tostring(ext.version or "1.1"),
+            server = tostring(ext.server or ""),
+        }
+    end
+    local ackList = (ext and type(ext.ackIds) == "table" and #ext.ackIds > 0) and ext.ackIds or BM.db.companionAck
     -- Prune outbound events already acknowledged by Companion/Server
-    if type(BM.db.companionAck) == "table" and type(BM.db.companionOut) == "table" and #BM.db.companionOut > 0 then
+    if type(ackList) == "table" and type(BM.db.companionOut) == "table" and #BM.db.companionOut > 0 then
         local ackSet = {}
-        for _, id in ipairs(BM.db.companionAck) do ackSet[tostring(id)] = true end
+        for _, id in ipairs(ackList) do ackSet[tostring(id)] = true end
         local remaining = {}
         for _, ev in ipairs(BM.db.companionOut) do
             if not (ev.eventId and ackSet[tostring(ev.eventId)]) then
@@ -186,7 +202,7 @@ function BM.IngestCompanionData()
         end
         BM.db.companionOut = remaining
     end
-    local incoming = BM.db.companionIn
+    local incoming = (ext and type(ext.contracts) == "table" and #ext.contracts > 0) and ext.contracts or BM.db.companionIn
     if type(incoming) == "table" and #incoming > 0 then
         for i = 1, #incoming do
             local item = incoming[i]
@@ -195,7 +211,7 @@ function BM.IngestCompanionData()
             end
         end
     end
-    local lbIn = BM.db.companionLeaderboard
+    local lbIn = (ext and type(ext.leaderboard) == "table" and #ext.leaderboard > 0) and ext.leaderboard or BM.db.companionLeaderboard
     if type(lbIn) == "table" and #lbIn > 0 then
         for i = 1, #lbIn do
             local row = lbIn[i]
@@ -204,7 +220,7 @@ function BM.IngestCompanionData()
             end
         end
     end
-    local onMe = BM.db.bountiesOnMe
+    local onMe = (ext and type(ext.bountiesOnMe) == "table" and #ext.bountiesOnMe > 0) and ext.bountiesOnMe or BM.db.bountiesOnMe
     if type(onMe) == "table" and #onMe > 0 then
         local me = BM.Me()
         for i = 1, #onMe do
