@@ -171,11 +171,11 @@ BM.On("PLAYER_LOGIN", function()
 
     BM.Print(("v%s loaded (Silent Global Network). Type |cFFF2CE74/bm|r or |cFFF2CE74/bm companion|r for Live Sync info."):format(BM.VERSION))
 
-    -- Show Live Sync welcome & limitations modal once on login if Companion isn't connected yet
+    -- Show Live Sync onboarding modal right after login/reload (main board opens once user proceeds)
     if BM.db and not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
-        C_Timer.After(5.0, function()
+        C_Timer.After(0.6, function()
             if BM.OpenCompanionModal and BM.db and not BM.db.hideCompanionPrompt and not BM.IsCompanionConnected() then
-                BM.OpenCompanionModal()
+                BM.OpenCompanionModal({ openBoardAfter = true })
             end
         end)
     end

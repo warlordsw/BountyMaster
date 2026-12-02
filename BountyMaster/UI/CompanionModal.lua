@@ -3,6 +3,11 @@ local ADDON, BM = ...
 local T = BM.Theme
 
 local modal
+local openBoardOnFinish = false
+
+local function FinishAndProceed(f)
+    f:Hide()
+end
 
 local function RefreshCompanionTexts(f)
     if not f then return end
@@ -86,7 +91,7 @@ local function BuildCompanionModal()
     f.subtitle:SetJustifyH("LEFT")
     f.subtitle:SetWordWrap(false)
 
-    local closeBtn = T.Button(hdr, "×", 26, 26, "ghost", function() f:Hide() end)
+    local closeBtn = T.Button(hdr, "×", 26, 26, "ghost", function() FinishAndProceed(f) end)
     closeBtn:SetPoint("RIGHT", -12, 0)
 
     f.langBtn = T.Button(hdr, "EN / TR", 60, 24, "dark", function()
@@ -223,9 +228,18 @@ local function BuildCompanionModal()
     f.testWantedBtn:SetPoint("BOTTOMRIGHT", -202, 14)
 
     f.skipBtn = T.Button(f, "Continue Addon-Only", 176, 28, "ghost", function()
-        f:Hide()
+        FinishAndProceed(f)
     end)
     f.skipBtn:SetPoint("BOTTOMRIGHT", -18, 14)
+
+    f:SetScript("OnHide", function()
+        if openBoardOnFinish then
+            openBoardOnFinish = false
+            C_Timer.After(0.05, function()
+                if BM.OpenBoard then BM.OpenBoard("global") end
+            end)
+        end
+    end)
 
     BM.Listen("LANG_CHANGED", function()
         if modal and modal:IsShown() then
@@ -238,8 +252,13 @@ local function BuildCompanionModal()
     return f
 end
 
-function BM.OpenCompanionModal()
+function BM.OpenCompanionModal(opts)
     local f = BuildCompanionModal()
+    openBoardOnFinish = (type(opts) == "table" and opts.openBoardAfter) and true or false
+    -- Ensure main board stays hidden while onboarding popup is active
+    if openBoardOnFinish and BountyMasterBoardFrame and BountyMasterBoardFrame:IsShown() then
+        BountyMasterBoardFrame:Hide()
+    end
     RefreshCompanionTexts(f)
     if BM.db and f.dontShow and f.dontShow.SetChecked then
         f.dontShow:SetChecked(BM.db.hideCompanionPrompt)
