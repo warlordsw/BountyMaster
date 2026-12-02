@@ -10,7 +10,7 @@
  */
 
 const MAX_REWARD_COPPER = 5000 * 10000; // 5000g cap
-const MAX_OPEN_PER_POSTER = 12;
+const MAX_OPEN_PER_POSTER = 2;
 const MAX_HUNTERS = 10;
 const JOB_DURATION_SEC = 3600;          // 1 hour hunt limit
 const JOB_RETRY_CD_SEC = 900;           // 15 minute retry cooldown after timeout

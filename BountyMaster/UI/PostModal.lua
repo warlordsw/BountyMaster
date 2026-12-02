@@ -505,6 +505,11 @@ function BM.OpenPostModal(prefill)
         f.noteBox:SetText("")
     end
 
+    local myOpenNow = BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0
+    if (not prefill or prefill.reward == nil) and myOpenNow >= (BM.MAX_OPEN_PER_POSTER or 2) then
+        f.status:SetText("|cFFE5484D" .. BM.L("ERR_POST_CAP", BM.MAX_OPEN_PER_POSTER or 2) .. "|r")
+    end
+
     RefreshQuickPicks(f)
     f:Show()
     f:Raise()

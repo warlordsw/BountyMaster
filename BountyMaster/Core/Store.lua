@@ -2,7 +2,7 @@
 local ADDON, BM = ...
 
 local MAX_CONTRACTS = 300
-local MAX_OPEN_PER_POSTER = 12
+local MAX_OPEN_PER_POSTER = 2
 local MAX_BACKERS = 20
 local MAX_REWARD = 5000 * 10000 -- 5000g cap
 local KEEP_CLOSED = 14 * BM.DAY
@@ -794,6 +794,19 @@ function BM.UpsertRemote(data, fromSync)
     return c, true
 end
 
+function BM.CountMyOpenBounties()
+    local me = BM.Me()
+    if not me then return 0 end
+    local now = time()
+    local n = 0
+    for _, c in pairs(BM.ActiveMap()) do
+        if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > now) and BM.SamePlayer(c.poster, me) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
 -- Post a bounty on ANY verified player (enemy OR same faction — target or recent killer, requires real GUID!)
 function BM.PostContract(targetInfo, copper, note, opts)
     opts = opts or {}
@@ -828,7 +841,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
     local ttl = (side == "friendly") and (3 * BM.DAY) or BM.DAY
     local myOpen = 0
     for _, c in pairs(map) do
-        if c.state == "o" and BM.SamePlayer(c.poster, me) then
+        if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > now) and BM.SamePlayer(c.poster, me) then
             if BM.SamePlayer(c.target, targetName) or (targetInfo.guid and c.guid == targetInfo.guid) then
                 c.reward = copper
                 c.note = note
@@ -864,7 +877,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
     end
 
     if myOpen >= MAX_OPEN_PER_POSTER then
-        return nil, ("You already have %d active bounties. Withdraw one first."):format(myOpen)
+        return nil, BM.L("ERR_POST_CAP", MAX_OPEN_PER_POSTER)
     end
 
     -- Permanent ban & 3-day unpaid lockout checks
