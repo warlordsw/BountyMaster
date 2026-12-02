@@ -125,6 +125,8 @@ SlashCmdList["BOUNTYMASTER"] = function(raw)
         if BM.KillFX then BM.KillFX.PlayDemo() end
     elseif cmd == "proof" or cmd == "ss" or cmd == "photo" then
         if BM.ProofCapture then BM.ProofCapture.StartDemo() end
+    elseif cmd == "viewproof" or cmd == "showproof" then
+        if BM.OpenProofViewer then BM.OpenProofViewer(BM.db and BM.db.latestProof or {}) end
     elseif cmd == "wanted" then
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
     elseif cmd == "companion" or cmd == "livesync" or cmd == "download" then

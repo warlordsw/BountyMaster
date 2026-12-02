@@ -200,6 +200,31 @@ local function AcquireCard(parent, idx)
         c.dHunterRows[idx] = row
     end
 
+    -- In-game Kill Proof Photo thumbnail + Zoom button inside Accordion Drawer (pre-allocated TGA slots 1..20)
+    c.dProofBar = CreateFrame("Frame", nil, c.drawer)
+    c.dProofBar:SetHeight(86)
+    c.dProofBar:SetPoint("BOTTOMLEFT", 12, 10)
+    c.dProofBar:SetPoint("BOTTOMRIGHT", -12, 10)
+    T.Box(c.dProofBar, T.C.inset, T.C.gold, T.C.goldBright)
+
+    c.dProofThumb = c.dProofBar:CreateTexture(nil, "ARTWORK")
+    c.dProofThumb:SetSize(152, 76)
+    c.dProofThumb:SetPoint("LEFT", 6, 0)
+
+    c.dProofTitle = c.dProofBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dProofTitle, 11, T.C.goldBright)
+    c.dProofTitle:SetPoint("TOPLEFT", c.dProofThumb, "TOPRIGHT", 12, -12)
+
+    c.dProofSub = c.dProofBar:CreateFontString(nil, "OVERLAY")
+    T.Font(c.dProofSub, 9, T.C.muted)
+    c.dProofSub:SetPoint("TOPLEFT", c.dProofTitle, "BOTTOMLEFT", 0, -4)
+    c.dProofSub:SetWidth(210)
+    c.dProofSub:SetJustifyH("LEFT")
+
+    c.dProofBtn = T.Button(c.dProofBar, "View Kill Proof Photo", 148, 28, "gold")
+    c.dProofBtn:SetPoint("RIGHT", -12, 0)
+    c.dProofBar:Hide()
+
     c.drawer:Hide()
     cardPool[idx] = c
     return c
@@ -638,6 +663,32 @@ local function PopulateCard(card, data)
 
         local gridRows = math.max(1, math.ceil(shownRows / 2))
         local drawerH = 98 + gridRows * 20
+
+        local proofSlot = BM.GetProofSlot and BM.GetProofSlot(data) or nil
+        if proofSlot then
+            card.dProofThumb:SetTexture(nil)
+            card.dProofThumb:SetTexture(BM.MEDIA .. "proof_slot_" .. tostring(proofSlot))
+            card.dProofTitle:SetText(BM.L("BTN_VIEW_PROOF"))
+            card.dProofSub:SetText(("Slot %d/20 • %s"):format(proofSlot, BM.ShortDisplay(data.doneBy or data.poster)))
+            card.dProofBtn:SetLabel(BM.L("BTN_VIEW_PROOF"))
+            card.dProofBtn:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                if BM.OpenProofViewer then
+                    BM.OpenProofViewer({
+                        slot = proofSlot,
+                        target = data.target,
+                        hunter = data.doneBy or data.poster,
+                        zone = data.zone or zLabel,
+                        reward = pot,
+                    })
+                end
+            end)
+            card.dProofBar:Show()
+            drawerH = drawerH + 96
+        else
+            card.dProofBar:Hide()
+        end
+
         card.drawer:SetHeight(drawerH)
         card.drawer:Show()
         card:SetHeight(CARD_H + drawerH + 10)

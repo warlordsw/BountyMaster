@@ -303,6 +303,120 @@ def find_latest_screenshot_for_proof(proof_at: int, custom_dir: str = ""):
     return best_path
 
 
+def load_proof_slot_state() -> dict:
+    """Persist rotating 1..20 in-game WoW TGA proof slots."""
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        p = os.path.join(local_app, "BountyMaster", "proof_slots.json")
+        if os.path.isfile(p):
+            data = json.load(open(p, "r", encoding="utf-8"))
+            if isinstance(data, dict):
+                data.setdefault("nextSlot", 1)
+                data.setdefault("slots", {})
+                return data
+    except Exception:
+        pass
+    return {"nextSlot": 1, "slots": {}, "latestProof": None}
+
+
+def save_proof_slot_state(state: dict):
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        d = os.path.join(local_app, "BountyMaster")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "proof_slots.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except Exception:
+        pass
+
+
+def find_addon_media_dirs(custom_dir: str = ""):
+    out, seen = [], set()
+    for root in discover_wow_forever_roots(custom_dir):
+        media_dir = os.path.join(root, "Interface", "AddOns", "BountyMaster", "Media")
+        if os.path.isdir(media_dir):
+            norm = os.path.normcase(os.path.abspath(media_dir))
+            if norm not in seen:
+                seen.add(norm)
+                out.append(media_dir)
+    return out
+
+
+def allocate_and_write_ingame_tga(
+    slot_state: dict,
+    contract_key: str,
+    target: str,
+    hunter: str,
+    zone: str,
+    reward: int,
+    custom_dir: str = "",
+    img_path: str = "",
+    img_b64: str = "",
+    crop_x=None,
+    crop_y=None,
+    has_plate: bool = False,
+    is_plate: bool = False,
+):
+    """
+    Write a zoomed 512x256 uncompressed 32-bit RGBA TGA directly into the next
+    pre-allocated slot (Media/proof_slot_1..20.tga) so WoW renders it natively in-game!
+    """
+    media_dirs = find_addon_media_dirs(custom_dir)
+    if not media_dirs:
+        return None
+    try:
+        from PIL import Image
+        if img_b64:
+            im = Image.open(io.BytesIO(base64.b64decode(img_b64))).convert("RGBA")
+        elif img_path and os.path.isfile(img_path):
+            im = load_zoomed_proof_image(
+                img_path, crop_x=crop_x, crop_y=crop_y, has_plate=has_plate, is_plate=is_plate
+            ).convert("RGBA")
+        else:
+            return None
+        # WoW requires exact power-of-2 uncompressed 32-bit RGBA TGA (512x256)
+        tga_im = im.resize((512, 256), Image.Resampling.LANCZOS)
+    except Exception:
+        return None
+
+    slot = int(slot_state.get("nextSlot") or 1)
+    if slot < 1 or slot > 20:
+        slot = 1
+
+    wrote = False
+    for mdir in media_dirs:
+        dst = os.path.join(mdir, f"proof_slot_{slot}.tga")
+        tmp = dst + ".bm.tmp"
+        try:
+            tga_im.save(tmp, format="TGA", compression=None)
+            os.replace(tmp, dst)
+            wrote = True
+        except OSError:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+    if not wrote:
+        return None
+
+    slot_state["slots"][contract_key] = slot
+    slot_state["nextSlot"] = (slot % 20) + 1
+    slot_state["latestProof"] = {
+        "key": contract_key,
+        "slot": slot,
+        "target": target,
+        "hunter": hunter,
+        "zone": zone,
+        "reward": int(reward or 0),
+        "at": int(time.time()),
+    }
+    save_proof_slot_state(slot_state)
+    print(f"[Proof] Wrote zoomed 512x256 in-game TGA to proof_slot_{slot}.tga ({target} slain by {hunter})")
+    return slot
+
+
 def load_seen_state() -> set:
     """Persist already-shown proof/alert IDs on disk so popups NEVER repeat across sync loops or restarts."""
     try:
@@ -869,7 +983,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     bounties_on_me = []
     inbound_lb = []
 
-    # Auto-attach real WoW corpse proof screenshot to FULFILL events & preview local DEMO_PROOF events!
+    # Auto-attach real WoW corpse proof screenshot to FULFILL events & write DEMO_PROOF straight into in-game TGA slots!
+    slot_state = load_proof_slot_state()
     events_for_api = []
     seen_dirty = False
     for ev in pending_events:
@@ -881,32 +996,26 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             if aid and aid not in existing_acks:
                 existing_acks.add(aid)
                 new_acks.append(aid)
-            # CRITICAL: Check persistent seen_alerts so each DEMO_PROOF opens ONCE and NEVER spams!
             if aid and seen_key not in seen_alerts:
                 seen_alerts.add(seen_key)
                 seen_dirty = True
                 p_at = int(ev_data.get("proofAt") or time.time())
-                # Only pop up fresh proofs taken in the last 10 minutes
                 if abs(time.time() - p_at) <= 600:
                     ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
-                    if show_overlay and ss_path:
-                        copper = int(ev_data.get("reward") or 0)
-                        rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
-                        b64 = encode_proof_jpeg_b64(
-                            ss_path,
+                    if ss_path:
+                        allocate_and_write_ingame_tga(
+                            slot_state,
+                            contract_key=str(ev_data.get("key") or ("demo#" + aid)),
+                            target=str(ev_data.get("target") or "Target"),
+                            hunter=str(ev_data.get("doneBy") or "Hunter"),
+                            zone=str(ev_data.get("zone") or "Azeroth"),
+                            reward=int(ev_data.get("reward") or 0),
+                            custom_dir=custom_dir,
+                            img_path=ss_path,
                             crop_x=ev_data.get("cropX"),
                             crop_y=ev_data.get("cropY"),
                             has_plate=bool(ev_data.get("hasPlate")),
                             is_plate=bool(ev_data.get("isPlate")),
-                        )
-                        show_trophy_proof_window(
-                            target=str(ev_data.get("target") or "Target"),
-                            hunter=str(ev_data.get("doneBy") or "Hunter"),
-                            zone=str(ev_data.get("zone") or "Azeroth"),
-                            reward_text=rtxt,
-                            img_b64=b64,
-                            img_path=ss_path,
-                            parent_root=parent_root,
                         )
             continue
         if ev_type == "FULFILL" and not ev_data.get("proofImage"):
@@ -965,27 +1074,26 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             parent_root=parent_root,
                         )
 
-            # Automatically display corpse proof photo when a bounty YOU posted is fulfilled!
+            # Write fulfilled proof photos straight into WoW's pre-allocated in-game TGA slots (1..20)!
             for pr in fulfilled_proofs:
                 pkey = "proof:" + str(pr.get("key") or "")
                 if pkey != "proof:" and pkey not in seen_alerts and pr.get("proofImage"):
                     seen_alerts.add(pkey)
                     save_seen_state(seen_alerts)
-                    copper = int(pr.get("reward") or 0)
-                    rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
-                    if show_overlay:
-                        show_trophy_proof_window(
-                            target=str(pr.get("target") or "Target"),
-                            hunter=str(pr.get("doneBy") or "Hunter"),
-                            zone=str(pr.get("zone") or "Azeroth"),
-                            reward_text=rtxt,
-                            img_b64=str(pr.get("proofImage")),
-                            parent_root=parent_root,
-                        )
+                    allocate_and_write_ingame_tga(
+                        slot_state,
+                        contract_key=str(pr.get("key") or ""),
+                        target=str(pr.get("target") or "Target"),
+                        hunter=str(pr.get("doneBy") or "Hunter"),
+                        zone=str(pr.get("zone") or "Azeroth"),
+                        reward=int(pr.get("reward") or 0),
+                        custom_dir=custom_dir,
+                        img_b64=str(pr.get("proofImage")),
+                    )
 
     now = int(time.time())
     # Primary Raider.IO-style bridge: write Interface\AddOns\BountyMaster\Core\CompanionData.lua
-    # WoW NEVER overwrites addon .lua files during /reload, so connected=true persists reliably!
+    # WoW NEVER overwrites addon .lua files during /reload, so connected=true & proofSlots persist reliably!
     if write_addon_bridge:
         bridge_paths = find_addon_companion_data_paths(custom_dir)
         if bridge_paths:
@@ -998,6 +1106,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 "contracts": inbound_contracts,
                 "bountiesOnMe": bounties_on_me,
                 "leaderboard": inbound_lb,
+                "proofSlots": slot_state.get("slots") or {},
+                "latestProof": slot_state.get("latestProof"),
             }
             info["bridge_written"] = write_companion_data_lua(bridge_paths, bridge_payload)
 

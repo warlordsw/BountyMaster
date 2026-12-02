@@ -55,6 +55,9 @@ local DB_DEFAULTS = {
     companionOut = {},            -- Outbound events written by Addon for Companion to push
     companionAck = {},            -- Event IDs acknowledged by Companion/Server
     companionLeaderboard = {},    -- Global cross-faction leaderboard synced from Server
+    proofSlots = {},              -- [contractKey] = slot (1..20) pointing to Media/proof_slot_N.tga
+    seenInGameProofs = {},        -- [proofKey] = ts (already popped up in-game)
+    latestProof = nil,            -- Latest synced proof metadata for /bm viewproof
     bountiesOnMe = {},            -- Active bounties targeting this player (delivered by Companion)
     seenOnMeKeys = {},            -- Already-alerted bounties targeting this player
 }
@@ -117,6 +120,8 @@ function BM.InitStore()
     BM.db.companionOut = BM.db.companionOut or {}
     BM.db.companionAck = BM.db.companionAck or {}
     BM.db.companionLeaderboard = BM.db.companionLeaderboard or {}
+    BM.db.proofSlots = BM.db.proofSlots or {}
+    BM.db.seenInGameProofs = BM.db.seenInGameProofs or {}
     BM.db.bountiesOnMe = BM.db.bountiesOnMe or {}
     BM.db.seenOnMeKeys = BM.db.seenOnMeKeys or {}
     BM.char.repTargetCooldown = BM.char.repTargetCooldown or {}
@@ -311,6 +316,22 @@ end
 -- ---------------------------------------------------------------------------
 local companionOutSeq = 0
 
+function BM.GetProofSlot(c)
+    if not c then return nil end
+    if c.proofSlot and c.proofSlot >= 1 and c.proofSlot <= 20 then
+        return c.proofSlot
+    end
+    if BM.db and BM.db.proofSlots and c.key and BM.db.proofSlots[c.key] then
+        return BM.db.proofSlots[c.key]
+    end
+    -- In Demo Mode, attach your latest real /bm proof slot onto fulfilled demo cards so you can inspect it inside Accordion!
+    if BM.demoMode and (c.state == "d" or c.state == "p") and BM.db and type(BM.db.latestProof) == "table" then
+        local s = tonumber(BM.db.latestProof.slot)
+        if s and s >= 1 and s <= 20 then return s end
+    end
+    return nil
+end
+
 function BM.IsCompanionConnected()
     return BM.companionSessionActive and true or false
 end
@@ -378,6 +399,30 @@ function BM.IngestCompanionData()
             end
         end
     end
+    -- Ingest pre-allocated in-game proof photo slots (Media/proof_slot_1..20.tga)
+    if ext and type(ext.proofSlots) == "table" then
+        BM.db.proofSlots = BM.db.proofSlots or {}
+        for pKey, slotNum in pairs(ext.proofSlots) do
+            local n = tonumber(slotNum)
+            if n and n >= 1 and n <= 20 then
+                BM.db.proofSlots[pKey] = n
+                local c = BM.db.contracts and BM.db.contracts[pKey]
+                if c then c.proofSlot = n end
+            end
+        end
+    end
+    if ext and type(ext.latestProof) == "table" and ext.latestProof.slot then
+        BM.db.latestProof = ext.latestProof
+        local lpKey = tostring(ext.latestProof.key or "") .. "#" .. tostring(ext.latestProof.at or 0)
+        if lpKey ~= "#0" and not BM.db.seenInGameProofs[lpKey] then
+            BM.db.seenInGameProofs[lpKey] = time()
+            local infoCopy = CopyTable(ext.latestProof)
+            C_Timer.After(1.2, function()
+                if BM.OpenProofViewer then BM.OpenProofViewer(infoCopy) end
+            end)
+        end
+    end
+
     local onMe = (ext and type(ext.bountiesOnMe) == "table" and #ext.bountiesOnMe > 0) and ext.bountiesOnMe or BM.db.bountiesOnMe
     if type(onMe) == "table" and #onMe > 0 then
         local me = BM.Me()

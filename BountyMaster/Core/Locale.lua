@@ -234,6 +234,11 @@ local LOCALES = {
         DRAWER_HUNTER_WON    = "COMPLETED",
         DRAWER_HUNTER_TIME   = "FAILED (1h)",
         DRAWER_HUNTER_CLAIM  = "FAILED",
+        BTN_VIEW_PROOF       = "View Kill Proof Photo",
+        PROOF_VIEW_KICKER    = "CONTRACT FULFILLED  •  VERIFIED CORPSE PROOF PHOTO",
+        PROOF_VIEW_SUB       = "%s slain by %s  •  %s  •  %s",
+        PROOF_VIEW_FOOT      = "Loaded natively in-game (Slot %d/20) • Open Mailbox to pay hunter!",
+        PROOF_VIEW_NONE      = "No kill proof photo synced yet. Run /bm proof (with Companion running) then /reload!",
     },
 
     tr = {
@@ -468,6 +473,11 @@ local LOCALES = {
         DRAWER_HUNTER_WON    = "TAMAMLADI",
         DRAWER_HUNTER_TIME   = "BAŞARISIZ (1s)",
         DRAWER_HUNTER_CLAIM  = "BAŞARISIZ",
+        BTN_VIEW_PROOF       = "Kanıt Fotoğrafını Gör",
+        PROOF_VIEW_KICKER    = "KONTRAT TAMAMLANDI  •  DOĞRULANMIŞ CESET KANIT FOTOĞRAFI",
+        PROOF_VIEW_SUB       = "%s -> %s tarafından indirildi  •  %s  •  %s",
+        PROOF_VIEW_FOOT      = "Oyun içinde yüklendi (Slot %d/20) • Ödeme için Mailbox'ı aç!",
+        PROOF_VIEW_NONE      = "Henüz eşleşmiş kanıt fotoğrafı yok. Companion açıkken /bm proof + /reload yap!",
     },
 }
 
