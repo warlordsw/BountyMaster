@@ -11,11 +11,39 @@ BM.ProofCapture = Proof
 
 local promptFrame
 local sealFrame
-local pending = nil   -- { contracts, victimName, victimGUID, zone, hunter, killerLevel, startedAt, expiresAt, isDemo }
+local pending = nil   -- { contracts, victimName, victimGUID, zone, hunter, killerLevel, startedAt, expiresAt, isDemo, clickX, clickY }
 local ticker
 local snapping = false
+local lastTargetClickX, lastTargetClickY = nil, nil
 
 local PROOF_WINDOW_SEC = 120
+
+local function RecordTargetClickPos()
+    if not (UnitExists("target") and GetCursorPosition and UIParent) then return end
+    local cx, cy = GetCursorPosition()
+    local eff = UIParent:GetEffectiveScale() or 1
+    local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
+    if cx and cy and uiW and uiH and uiW > 0 and uiH > 0 then
+        local nx = (cx / eff) / uiW
+        local ny = 1.0 - ((cy / eff) / uiH)
+        -- Only record when user clicked in the 3D world (away from edge HUD bars)
+        if nx >= 0.06 and nx <= 0.94 and ny >= 0.06 and ny <= 0.86 then
+            lastTargetClickX = nx
+            lastTargetClickY = ny
+        end
+    end
+    if pending and pending.isDemo then
+        local tName = BM.UnitKey("target") or UnitName("target")
+        if tName and tName ~= "" and not BM.IsSecret(tName) then
+            pending.victimName = tName
+        end
+        pending.clickX = lastTargetClickX
+        pending.clickY = lastTargetClickY
+    elseif pending and IsTargetValidCorpse and lastTargetClickX then
+        pending.clickX = lastTargetClickX
+        pending.clickY = lastTargetClickY
+    end
+end
 
 local function IsTargetValidCorpse()
     if not pending then return false end
@@ -148,9 +176,9 @@ local function ExecuteProofSnap()
 
     local snapEpoch = time()
     C_Timer.After(0.24, function()
-        -- Read exact normalized screen coordinates of the target's nameplate so Companion
-        -- automatically crops & zooms tightly onto ONLY the target character + nameplate!
-        local cropX, cropY, hasPlate = 0.50, 0.46, false
+        -- 1) Prefer live Nameplate coordinates if target has an active nameplate
+        -- 2) Otherwise use exact cursor click coordinates from clicking the corpse/character in the 3D world!
+        local cropX, cropY, hasPlate, isPlate = 0.50, 0.46, false, false
         if C_NamePlate and C_NamePlate.GetNamePlateForUnit and UIParent then
             local plate = C_NamePlate.GetNamePlateForUnit("target")
             if plate and plate.GetCenter then
@@ -161,8 +189,15 @@ local function ExecuteProofSnap()
                     cropX = math.max(0.05, math.min(0.95, (px * scale) / uiW))
                     cropY = math.max(0.05, math.min(0.95, 1.0 - ((py * scale) / uiH)))
                     hasPlate = true
+                    isPlate = true
                 end
             end
+        end
+        if not hasPlate and (job.clickX or lastTargetClickX) and (job.clickY or lastTargetClickY) then
+            cropX = job.clickX or lastTargetClickX
+            cropY = job.clickY or lastTargetClickY
+            hasPlate = true
+            isPlate = false
         end
 
         if Screenshot then
@@ -180,7 +215,7 @@ local function ExecuteProofSnap()
 
             if job.isDemo then
                 BM.Print(BM.L("PROOF_DEMO_DONE"))
-                -- Queue a DEMO_PROOF event with exact target nameplate coordinates for zoomed Trophy Viewer!
+                -- Queue a DEMO_PROOF event with exact target coordinates for zoomed Trophy Viewer!
                 if BM.QueueCompanionOut then
                     BM.QueueCompanionOut("DEMO_PROOF", {
                         key = "demo#proof_" .. tostring(snapEpoch),
@@ -193,6 +228,7 @@ local function ExecuteProofSnap()
                         cropX = math.floor(cropX * 1000) / 1000,
                         cropY = math.floor(cropY * 1000) / 1000,
                         hasPlate = hasPlate,
+                        isPlate = isPlate,
                     })
                 end
                 if BM.KillFX then BM.KillFX.PlayDemo() end
@@ -208,6 +244,7 @@ local function ExecuteProofSnap()
                     cropX = math.floor(cropX * 1000) / 1000,
                     cropY = math.floor(cropY * 1000) / 1000,
                     hasPlate = hasPlate,
+                    isPlate = isPlate,
                 })
             end
             BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))
@@ -330,6 +367,9 @@ function Proof.StartDemo()
 end
 
 function Proof.Start()
-    BM.On("PLAYER_TARGET_CHANGED", RefreshPrompt)
+    BM.On("PLAYER_TARGET_CHANGED", function()
+        RecordTargetClickPos()
+        RefreshPrompt()
+    end)
     BM.Listen("LANG_CHANGED", RefreshPrompt)
 end

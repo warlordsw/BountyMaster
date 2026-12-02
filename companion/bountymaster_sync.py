@@ -303,9 +303,35 @@ def find_latest_screenshot_for_proof(proof_at: int, custom_dir: str = ""):
     return best_path
 
 
-def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False):
+def load_seen_state() -> set:
+    """Persist already-shown proof/alert IDs on disk so popups NEVER repeat across sync loops or restarts."""
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        p = os.path.join(local_app, "BountyMaster", "seen_alerts.json")
+        if os.path.isfile(p):
+            data = json.load(open(p, "r", encoding="utf-8"))
+            if isinstance(data, list):
+                return set(str(x) for x in data)
+    except Exception:
+        pass
+    return set()
+
+
+def save_seen_state(seen: set):
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        d = os.path.join(local_app, "BountyMaster")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "seen_alerts.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(list(seen)[-400:], f)
+    except Exception:
+        pass
+
+
+def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False, is_plate: bool = False):
     """
-    Crop & zoom tightly onto ONLY the targeted character + their floating Nameplate,
+    Crop & zoom tightly onto ONLY the targeted character + their floating Nameplate/Name,
     stripping away WoW chat, action bars, minimap, and quest tracker!
     """
     from PIL import Image
@@ -313,17 +339,17 @@ def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: 
     w, h = im.size
 
     if has_plate and crop_x is not None and crop_y is not None:
-        # Nameplate sits right above the character's head -> shift vertical center slightly below plate
         cx = max(0.05, min(0.95, float(crop_x))) * w
-        cy = max(0.05, min(0.95, float(crop_y) + 0.085)) * h
-        box_w = int(w * 0.34)
-        box_h = int(h * 0.44)
+        # If coordinate came from Nameplate (above head), shift slightly down; if from direct corpse click, center on character + name above
+        y_shift = 0.055 if is_plate else -0.025
+        cy = max(0.05, min(0.95, float(crop_y) + y_shift)) * h
+        box_w = int(w * 0.24)
+        box_h = int(h * 0.30)
     else:
-        # Clean center-playfield zoom (removes chat, minimap, quest tracker, and bottom action bars)
         cx = w * 0.50
         cy = h * 0.48
-        box_w = int(w * 0.44)
-        box_h = int(h * 0.50)
+        box_w = int(w * 0.34)
+        box_h = int(h * 0.40)
 
     x1 = int(max(0, min(w - box_w, cx - box_w / 2)))
     y1 = int(max(0, min(h - box_h, cy - box_h / 2)))
@@ -335,21 +361,24 @@ def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: 
     return cropped
 
 
-def encode_proof_jpeg_b64(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False) -> str:
+def encode_proof_jpeg_b64(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False, is_plate: bool = False) -> str:
     """Crop-zoom onto target + nameplate and encode to ~50-85KB JPEG base64."""
     if not img_path or not os.path.isfile(img_path):
         return ""
     try:
-        zoomed = load_zoomed_proof_image(img_path, crop_x=crop_x, crop_y=crop_y, has_plate=has_plate)
+        zoomed = load_zoomed_proof_image(img_path, crop_x=crop_x, crop_y=crop_y, has_plate=has_plate, is_plate=is_plate)
         buf = io.BytesIO()
-        zoomed.save(buf, format="JPEG", quality=80, optimize=True)
+        zoomed.save(buf, format="JPEG", quality=82, optimize=True)
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return ""
 
 
+_active_trophy_win = None
+
+
 def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: str, img_b64: str = "", img_path: str = "", parent_root=None):
-    """Display an Obsidian & Gold 'YOUR BOUNTY WAS FULFILLED' window with the slain enemy's corpse screenshot!"""
+    """Display an Obsidian & Gold 'YOUR BOUNTY WAS FULFILLED' window with the zoomed corpse screenshot (never stacks multiple windows!)."""
     try:
         import tkinter as tk
         from PIL import Image, ImageTk
@@ -358,6 +387,13 @@ def show_trophy_proof_window(target: str, hunter: str, zone: str, reward_text: s
         return
 
     def _open(win):
+        global _active_trophy_win
+        try:
+            if _active_trophy_win is not None and _active_trophy_win.winfo_exists():
+                _active_trophy_win.destroy()
+        except Exception:
+            pass
+        _active_trophy_win = win
         win.title(f"Bounty Master — Kill Proof: {target} Slain!")
         win.geometry("820x572")
         win.resizable(False, False)
@@ -835,34 +871,43 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
 
     # Auto-attach real WoW corpse proof screenshot to FULFILL events & preview local DEMO_PROOF events!
     events_for_api = []
+    seen_dirty = False
     for ev in pending_events:
         ev_type = ev.get("type")
         ev_data = ev.get("data") if isinstance(ev.get("data"), dict) else {}
         if ev_type == "DEMO_PROOF":
             aid = str(ev.get("eventId") or "")
+            seen_key = "demo_proof:" + aid
             if aid and aid not in existing_acks:
                 existing_acks.add(aid)
                 new_acks.append(aid)
+            # CRITICAL: Check persistent seen_alerts so each DEMO_PROOF opens ONCE and NEVER spams!
+            if aid and seen_key not in seen_alerts:
+                seen_alerts.add(seen_key)
+                seen_dirty = True
                 p_at = int(ev_data.get("proofAt") or time.time())
-                ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
-                if show_overlay and ss_path:
-                    copper = int(ev_data.get("reward") or 0)
-                    rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
-                    b64 = encode_proof_jpeg_b64(
-                        ss_path,
-                        crop_x=ev_data.get("cropX"),
-                        crop_y=ev_data.get("cropY"),
-                        has_plate=bool(ev_data.get("hasPlate")),
-                    )
-                    show_trophy_proof_window(
-                        target=str(ev_data.get("target") or "Target"),
-                        hunter=str(ev_data.get("doneBy") or "Hunter"),
-                        zone=str(ev_data.get("zone") or "Azeroth"),
-                        reward_text=rtxt,
-                        img_b64=b64,
-                        img_path=ss_path,
-                        parent_root=parent_root,
-                    )
+                # Only pop up fresh proofs taken in the last 10 minutes
+                if abs(time.time() - p_at) <= 600:
+                    ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
+                    if show_overlay and ss_path:
+                        copper = int(ev_data.get("reward") or 0)
+                        rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                        b64 = encode_proof_jpeg_b64(
+                            ss_path,
+                            crop_x=ev_data.get("cropX"),
+                            crop_y=ev_data.get("cropY"),
+                            has_plate=bool(ev_data.get("hasPlate")),
+                            is_plate=bool(ev_data.get("isPlate")),
+                        )
+                        show_trophy_proof_window(
+                            target=str(ev_data.get("target") or "Target"),
+                            hunter=str(ev_data.get("doneBy") or "Hunter"),
+                            zone=str(ev_data.get("zone") or "Azeroth"),
+                            reward_text=rtxt,
+                            img_b64=b64,
+                            img_path=ss_path,
+                            parent_root=parent_root,
+                        )
             continue
         if ev_type == "FULFILL" and not ev_data.get("proofImage"):
             p_at = int(ev_data.get("proofAt") or ev_data.get("doneAt") or time.time())
@@ -873,6 +918,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                     crop_x=ev_data.get("cropX"),
                     crop_y=ev_data.get("cropY"),
                     has_plate=bool(ev_data.get("hasPlate")),
+                    is_plate=bool(ev_data.get("isPlate")),
                 )
                 if b64:
                     ev_data = dict(ev_data)
@@ -880,6 +926,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                     ev = dict(ev)
                     ev["data"] = ev_data
         events_for_api.append(ev)
+    if seen_dirty:
+        save_seen_state(seen_alerts)
 
     if api_url:
         if events_for_api:
@@ -922,6 +970,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 pkey = "proof:" + str(pr.get("key") or "")
                 if pkey != "proof:" and pkey not in seen_alerts and pr.get("proofImage"):
                     seen_alerts.add(pkey)
+                    save_seen_state(seen_alerts)
                     copper = int(pr.get("reward") or 0)
                     rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
                     if show_overlay:
@@ -997,7 +1046,7 @@ class CompanionApp:
         self.interval = max(4, interval)
         self.explicit_sv = explicit_sv
         self.custom_dir = ""
-        self.seen_alerts = set()
+        self.seen_alerts = load_seen_state()
         self.stop_event = threading.Event()
         self.tray_icon = None
         self.has_tray = False
