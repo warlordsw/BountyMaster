@@ -35,11 +35,11 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
-UPDATE_CHECK_INTERVAL_SEC = 1800
+UPDATE_CHECK_INTERVAL_SEC = 900
 # Global Sync Write API (Cloudflare Workers — ONLY called on actual POST/TAKE_JOB/FULFILL/PAID/WITHDRAW writes!)
 DEFAULT_API_URL = os.environ.get("BM_API_URL", "https://bountymaster-api.bountymaster-wow.workers.dev").strip()
 # Global Public Static CDN (Cloudflare R2 — zero Worker cost for 1,000-10,000+ players reading board.json & proofs!)
@@ -1918,6 +1918,8 @@ class CompanionApp:
         self.latest_release = None
         self.updating = False
         self._update_banner_visible = False
+        self._announced_update_tag = ""
+        self._last_update_check_ts = 0.0
 
         self.root = tk.Tk()
         self.root.title(f"Bounty Master — Live Sync Companion v{VERSION}")
@@ -2111,7 +2113,8 @@ class CompanionApp:
                 pass
         threading.Thread(target=self._run_update_check, args=(manual,), daemon=True).start()
 
-    def _run_update_check(self, manual: bool = False):
+    def _run_update_check(self, manual: bool = False, on_startup: bool = False):
+        self._last_update_check_ts = time.monotonic()
         rel = check_latest_github_release()
         has_new = bool(rel and is_newer_version(rel.get("tag") or "", VERSION))
         if has_new:
@@ -2122,7 +2125,9 @@ class CompanionApp:
                 self.btn_check_upd.config(text="Check Updates", state="normal")
             if has_new and rel:
                 tag = rel.get("tag") or "latest"
-                self.lbl_update_title.config(text=f"★ New Update Available: {tag}  (Current: v{VERSION})")
+                first_for_tag = (tag != self._announced_update_tag)
+                self._announced_update_tag = tag
+                self.lbl_update_title.config(text=f"★ Update Available: {tag} — Please Update  (Current: v{VERSION})")
                 self.lbl_update_sub.config(
                     text="Click 'Update Now' to update Companion .exe + WoW AddOn automatically.",
                     fg="#d8ccb8",
@@ -2131,12 +2136,19 @@ class CompanionApp:
                     self._update_banner_visible = True
                     self.root.geometry("500x444")
                     self.update_banner.pack(before=self.card, fill="x", padx=18, pady=(12, 0))
+                if on_startup and first_for_tag:
+                    try:
+                        self.root.deiconify()
+                        self.root.lift()
+                        self.root.focus_force()
+                    except Exception:
+                        pass
                 if self.tray_icon:
                     try:
                         self.tray_icon.title = f"Bounty Master v{VERSION} — Update {tag} Available!"
-                        if not manual:
+                        if not manual and first_for_tag:
                             self.tray_icon.notify(
-                                f"Bounty Master {tag} is ready! Open Companion to update in 1 click.",
+                                f"Bounty Master {tag} is ready! Open Companion and click 'Update Now'.",
                                 "Bounty Master Update Available",
                             )
                     except Exception:
@@ -2152,12 +2164,14 @@ class CompanionApp:
             pass
 
     def update_check_loop(self):
-        # Initial check 3 seconds after launch, then every 30 minutes
-        if self.stop_event.wait(3.0):
+        # Immediate check right after launch (0.4s), then every 15 minutes
+        if self.stop_event.wait(0.4):
             return
+        first = True
         while not self.stop_event.is_set():
             if not self.updating:
-                self._run_update_check(manual=False)
+                self._run_update_check(manual=False, on_startup=first)
+                first = False
             if self.stop_event.wait(UPDATE_CHECK_INTERVAL_SEC):
                 break
 
@@ -2557,6 +2571,8 @@ class CompanionApp:
 
     def show_window(self):
         self.root.after(0, lambda: (self.root.deiconify(), self.root.lift(), self.root.focus_force()))
+        if not self.updating and (time.monotonic() - self._last_update_check_ts) > 120:
+            self.trigger_update_check(manual=False)
 
     def hide_to_tray(self):
         if self.has_tray:
