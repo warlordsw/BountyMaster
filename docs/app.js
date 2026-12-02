@@ -73,6 +73,7 @@
     dl2_tag: "ADIM 2 • TAM SENKRONİZASYON İÇİN ÖNERİLİR",
     dl2_desc: "7/24 offline global tahtayı, anlık \"Üzerine Bounty Konuldu!\" uyarılarını ve Karşı Faction 2× Rep kontratlarını açar. .exe yerine doğrudan Python kaynak kodunu çalıştırmak istersen o da burada!",
     dl2_meta: "Windows 10/11 • Şeffaf GitHub Actions derlemesi + açık .py kaynak kodu",
+    dl2_smartscreen: "Not: Ücretsiz ve imzasız açık kaynak bir proje olduğu için Windows SmartScreen ilk açılışta uyarı verebilir ('Ek bilgi → Yine de çalıştır'). Dilersen kaynak kodunu inceleyip .py dosyasını doğrudan çalıştırabilirsin.",
     dl2_btn_exe: "Companion'ı İndir (.exe)",
     dl2_btn_src: "Python Kaynak Kodunu Gör / Çalıştır",
     feat_title: "World PvP İçin Dövüldü",

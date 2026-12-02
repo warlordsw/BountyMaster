@@ -35,8 +35,13 @@ jobs:
       - name: Build transparent BountyMaster-Companion.exe from open source
         shell: pwsh
         run: |
-          pip install pyinstaller
-          pyinstaller --onefile --noconsole --name BountyMaster-Companion companion/bountymaster_sync.py
+          pip install pyinstaller pystray pillow
+          pyinstaller --onefile --noconsole `
+            --name BountyMaster-Companion `
+            --icon companion/bountymaster.ico `
+            --add-data "companion/bountymaster.ico;." `
+            --add-data "companion/bountymaster.png;." `
+            companion/bountymaster_sync.py
 
       - name: Generate SHA256 Checksums
         shell: pwsh

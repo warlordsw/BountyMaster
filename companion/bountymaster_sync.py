@@ -9,8 +9,9 @@ Bounty Master - Open-Source Live Sync Companion (MIT License)
     and displays a transparent desktop overlay when a bounty is placed on your head.
 
 Usage:
-  python bountymaster_sync.py                 # Start silent background sync
-  python bountymaster_sync.py --once          # Run one sync cycle and exit
+  python bountymaster_sync.py                 # Launch with Status Window + System Tray
+  python bountymaster_sync.py --minimized     # Start directly in System Tray
+  python bountymaster_sync.py --once          # Run one headless sync cycle and exit
   python bountymaster_sync.py --test-overlay  # Preview the 'WANTED' desktop overlay
 """
 
@@ -27,9 +28,19 @@ import urllib.parse
 import urllib.request
 
 VERSION = "1.1.0"
-# Will be set to your live Cloudflare Workers URL once deployed (e.g. https://bountymaster-api.<subdomain>.workers.dev)
+# Updated automatically once your Cloudflare Workers API is deployed
 DEFAULT_API_URL = os.environ.get("BM_API_URL", "").strip()
 POLL_INTERVAL_SEC = 10
+
+
+def resource_path(filename: str) -> str:
+    """Resolve bundled icon/image assets both in PyInstaller --onefile and raw .py runs."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    p = os.path.join(base, filename)
+    if os.path.isfile(p):
+        return p
+    alt = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+    return alt if os.path.isfile(alt) else p
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +119,7 @@ class LuaParser:
         raise LuaParseError(f"Unexpected char {c!r} at {self.i}")
 
     def parse_table(self):
-        self.i += 1  # skip '{'
+        self.i += 1
         arr = []
         obj = {}
         is_dict = False
@@ -132,7 +143,6 @@ class LuaParser:
                 obj[key] = val
                 is_dict = True
             else:
-                # Could be `ident = value` or positional value
                 m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*=", self.s[self.i :])
                 if m:
                     key = m.group(1)
@@ -146,7 +156,6 @@ class LuaParser:
             if self.i < self.n and self.s[self.i] in ",;":
                 self.i += 1
         if is_dict and not arr:
-            # Convert integer-only 1..k dicts to Python lists for convenience
             if obj and all(isinstance(k, int) for k in obj.keys()):
                 keys = sorted(obj.keys())
                 if keys == list(range(1, len(keys) + 1)):
@@ -177,18 +186,25 @@ def parse_saved_vars_db(content: str) -> dict:
 # ---------------------------------------------------------------------------
 # SavedVariables Discovery & Lua Serializer
 # ---------------------------------------------------------------------------
-def find_wow_saved_variables():
+def find_wow_saved_variables(custom_dir: str = ""):
     candidates = []
-    roots = [
+    roots = []
+    if custom_dir and os.path.isdir(custom_dir):
+        roots.append(custom_dir)
+    roots.extend([
         r"C:\Program Files (x86)\World of Warcraft\_forever_\WTF\Account",
         r"C:\Program Files\World of Warcraft\_forever_\WTF\Account",
         r"D:\World of Warcraft\_forever_\WTF\Account",
         r"D:\Games\World of Warcraft\_forever_\WTF\Account",
         r"E:\World of Warcraft\_forever_\WTF\Account",
-    ]
+    ])
     for root in roots:
         if not os.path.isdir(root):
             continue
+        # If user selected a folder directly containing SavedVariables or BountyMaster.lua
+        direct_lua = os.path.join(root, "BountyMaster.lua")
+        if os.path.isfile(direct_lua):
+            candidates.append(direct_lua)
         for acct in os.listdir(root):
             if acct.upper() == "SAVEDVARIABLES":
                 continue
@@ -246,7 +262,6 @@ def to_lua(val, indent=0) -> str:
 
 
 def replace_lua_top_table_field(content: str, field_name: str, new_lua_value: str) -> str:
-    """Safely replace or inject a top-level field inside BountyMasterDB = { ... }."""
     pattern = re.compile(
         rf'(\n\t\["{re.escape(field_name)}"\]\s*=\s*)(\{{\}}|\{{.*?\n\t\}}),',
         re.DOTALL,
@@ -264,35 +279,68 @@ def replace_lua_top_table_field(content: str, field_name: str, new_lua_value: st
 
 
 # ---------------------------------------------------------------------------
+# Windows Startup Registry Helper (Current User only, zero admin needed)
+# ---------------------------------------------------------------------------
+def get_windows_startup() -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as k:
+            winreg.QueryValueEx(k, "BountyMasterCompanion")
+            return True
+    except Exception:
+        return False
+
+
+def set_windows_startup(enable: bool) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+            if enable:
+                exe = sys.executable if getattr(sys, "frozen", False) else f'"{sys.executable}" "{os.path.abspath(__file__)}"'
+                cmd = f'"{exe}" --minimized' if getattr(sys, "frozen", False) else f"{exe} --minimized"
+                winreg.SetValueEx(k, "BountyMasterCompanion", 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(k, "BountyMasterCompanion")
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------------------
 # Transparent Desktop "WANTED!" Overlay (Zero WoW Memory Interaction)
 # ---------------------------------------------------------------------------
-def show_wanted_overlay(poster: str, reward_text: str, note: str = "", duration: float = 9.0):
+def show_wanted_overlay(poster: str, reward_text: str, note: str = "", duration: float = 9.0, parent_root=None):
     try:
         import tkinter as tk
     except Exception:
         print(f"[WANTED ALERT] {poster} placed a {reward_text} bounty on your head! {note}")
         return
 
-    def _run():
-        root = tk.Tk()
-        root.overrideredirect(True)
-        root.attributes("-topmost", True)
+    def _build(win):
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
         try:
-            root.attributes("-alpha", 0.94)
+            win.attributes("-alpha", 0.94)
         except Exception:
             pass
         w, h = 520, 118
-        sw = root.winfo_screenwidth()
+        sw = win.winfo_screenwidth()
         x = (sw - w) // 2
         y = 70
-        root.geometry(f"{w}x{h}+{x}+{y}")
-        root.configure(bg="#d4a84b")
+        win.geometry(f"{w}x{h}+{x}+{y}")
+        win.configure(bg="#d4a84b")
 
-        inner = tk.Frame(root, bg="#140d14", bd=0)
+        inner = tk.Frame(win, bg="#140d14", bd=0)
         inner.place(x=2, y=2, width=w - 4, height=h - 4)
 
-        strip = tk.Frame(inner, bg="#d94148", width=6)
-        strip.pack(side="left", fill="y")
+        tk.Frame(inner, bg="#d94148", width=6).pack(side="left", fill="y")
 
         body = tk.Frame(inner, bg="#140d14", padx=14, pady=10)
         body.pack(side="left", fill="both", expand=True)
@@ -334,17 +382,22 @@ def show_wanted_overlay(poster: str, reward_text: str, note: str = "", duration:
             padx=10,
         )
         close_lbl.pack(side="right", anchor="n", pady=4)
-        close_lbl.bind("<Button-1>", lambda _e: root.destroy())
-        inner.bind("<Button-1>", lambda _e: root.destroy())
+        close_lbl.bind("<Button-1>", lambda _e: win.destroy())
+        inner.bind("<Button-1>", lambda _e: win.destroy())
+        win.after(int(duration * 1000), win.destroy)
 
-        root.after(int(duration * 1000), root.destroy)
-        root.mainloop()
-
-    threading.Thread(target=_run, daemon=True).start()
+    if parent_root is not None:
+        parent_root.after(0, lambda: _build(tk.Toplevel(parent_root)))
+    else:
+        def _run():
+            r = tk.Tk()
+            _build(r)
+            r.mainloop()
+        threading.Thread(target=_run, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------
-# HTTP Sync Client
+# HTTP Sync Client & Sync Cycle
 # ---------------------------------------------------------------------------
 def api_request(api_url: str, path: str, payload=None):
     if not api_url:
@@ -368,22 +421,33 @@ def api_request(api_url: str, path: str, payload=None):
         return None
 
 
-def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_overlay: bool = True):
+def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_overlay: bool = True, parent_root=None):
+    info = {
+        "ok": False,
+        "sv_path": sv_path,
+        "player": "",
+        "faction": "Unknown",
+        "contracts_in": 0,
+        "pushed": 0,
+        "api_ok": False,
+    }
     if not os.path.isfile(sv_path):
-        return False
+        return info
     try:
         with open(sv_path, "r", encoding="utf-8", errors="ignore") as f:
             content = f.read()
     except OSError:
-        return False
+        return info
 
     if "BountyMasterDB = {" not in content:
-        return False
+        return info
 
     db = parse_saved_vars_db(content)
     player_info = db.get("companionPlayer") if isinstance(db.get("companionPlayer"), dict) else {}
     player_name = str(player_info.get("name") or "").strip()
     player_faction = str(player_info.get("faction") or "Unknown").strip()
+    info["player"] = player_name
+    info["faction"] = player_faction
 
     existing_acks = set(str(x) for x in (db.get("companionAck") or []) if isinstance(x, (str, int)))
     outbound = db.get("companionOut") if isinstance(db.get("companionOut"), list) else []
@@ -398,10 +462,10 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     inbound_lb = []
 
     if api_url:
-        # 1. Push outbound events (POST / FULFILL / PAID / WITHDRAW)
         if pending_events:
             push_res = api_request(api_url, "/api/events", {"events": pending_events})
             if isinstance(push_res, dict) and push_res.get("ok"):
+                info["pushed"] = len(pending_events)
                 for aid in push_res.get("ackIds") or []:
                     s_aid = str(aid)
                     if s_aid and s_aid not in existing_acks:
@@ -409,13 +473,14 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                         new_acks.append(s_aid)
                 print(f"[Sync] Pushed {len(pending_events)} event(s) to global server.")
 
-        # 2. Pull global & cross-faction bounties + bounties targeting this player + leaderboard
         qs = urllib.parse.urlencode({"faction": player_faction, "player": player_name})
         remote = api_request(api_url, f"/api/bounties?{qs}")
         if isinstance(remote, dict) and remote.get("ok"):
+            info["api_ok"] = True
             inbound_contracts = remote.get("contracts") or []
             bounties_on_me = remote.get("bountiesOnMe") or []
             inbound_lb = remote.get("leaderboard") or []
+            info["contracts_in"] = len(inbound_contracts)
 
             for b in bounties_on_me:
                 key = str(b.get("key") or "")
@@ -428,6 +493,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                             poster=str(b.get("poster") or "Rival"),
                             reward_text=rtxt,
                             note=str(b.get("note") or ""),
+                            parent_root=parent_root,
                         )
 
     now = int(time.time())
@@ -441,7 +507,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     updated = replace_lua_top_table_field(content, "companion", to_lua(companion_meta, 1))
     if new_acks:
         updated = replace_lua_top_table_field(updated, "companionAck", to_lua(new_acks[-200:], 1))
-    if api_url:
+    if api_url and info["api_ok"]:
         updated = replace_lua_top_table_field(updated, "companionIn", to_lua(inbound_contracts, 1))
         updated = replace_lua_top_table_field(updated, "bountiesOnMe", to_lua(bounties_on_me, 1))
         updated = replace_lua_top_table_field(updated, "companionLeaderboard", to_lua(inbound_lb, 1))
@@ -452,24 +518,272 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             with open(tmp_path, "w", encoding="utf-8") as f:
                 f.write(updated)
             os.replace(tmp_path, sv_path)
-            return True
         except OSError:
             if os.path.exists(tmp_path):
                 try:
                     os.remove(tmp_path)
                 except OSError:
                     pass
-    return False
+    info["ok"] = True
+    return info
+
+
+# ---------------------------------------------------------------------------
+# Obsidian & Burnished Gold Status Window + Windows System Tray
+# ---------------------------------------------------------------------------
+class CompanionApp:
+    def __init__(self, api_url: str, interval: int, explicit_sv: str = "", start_minimized: bool = False):
+        import tkinter as tk
+        from tkinter import filedialog
+
+        self.tk = tk
+        self.filedialog = filedialog
+        self.api_url = api_url
+        self.interval = max(4, interval)
+        self.explicit_sv = explicit_sv
+        self.custom_dir = ""
+        self.seen_alerts = set()
+        self.stop_event = threading.Event()
+        self.tray_icon = None
+        self.has_tray = False
+
+        self.root = tk.Tk()
+        self.root.title(f"Bounty Master — Live Sync Companion v{VERSION}")
+        self.root.geometry("500x366")
+        self.root.resizable(False, False)
+        self.root.configure(bg="#0f0c14")
+
+        ico = resource_path("bountymaster.ico")
+        if os.path.isfile(ico):
+            try:
+                self.root.iconbitmap(ico)
+            except Exception:
+                pass
+
+        # Header
+        hdr = tk.Frame(self.root, bg="#191320", height=62)
+        hdr.pack(fill="x")
+        hdr.pack_propagate(False)
+        tk.Frame(self.root, bg="#d4a84b", height=2).pack(fill="x")
+
+        tk.Label(
+            hdr,
+            text="BOUNTY MASTER  •  LIVE SYNC COMPANION",
+            fg="#f4d37e",
+            bg="#191320",
+            font=("Segoe UI", 12, "bold"),
+        ).place(x=18, y=10)
+        tk.Label(
+            hdr,
+            text=f"v{VERSION}  •  100% Open Source (MIT)  •  Zero Memory Reading",
+            fg="#a69bb0",
+            bg="#191320",
+            font=("Segoe UI", 9),
+        ).place(x=18, y=34)
+
+        # Status Card
+        card = tk.Frame(self.root, bg="#17121d", highlightbackground="#5e4920", highlightthickness=1)
+        card.pack(fill="x", padx=18, pady=(16, 10))
+
+        self.lbl_status = tk.Label(
+            card, text="Scanning for WoW: Forever...", fg="#f4d37e", bg="#17121d",
+            font=("Segoe UI", 10, "bold"), anchor="w",
+        )
+        self.lbl_status.pack(fill="x", padx=14, pady=(12, 4))
+
+        self.lbl_wow = tk.Label(
+            card, text="WoW SavedVariables: Checking...", fg="#efe8da", bg="#17121d",
+            font=("Segoe UI", 9), anchor="w",
+        )
+        self.lbl_wow.pack(fill="x", padx=14, pady=2)
+
+        self.lbl_char = tk.Label(
+            card, text="Active Character: Waiting for WoW login...", fg="#a69bb0", bg="#17121d",
+            font=("Segoe UI", 9), anchor="w",
+        )
+        self.lbl_char.pack(fill="x", padx=14, pady=2)
+
+        self.lbl_server = tk.Label(
+            card, text="Global Sync API: Connecting...", fg="#a69bb0", bg="#17121d",
+            font=("Segoe UI", 9), anchor="w",
+        )
+        self.lbl_server.pack(fill="x", padx=14, pady=(2, 12))
+
+        # Tip
+        tk.Label(
+            self.root,
+            text="Tip: Leave running silently in your bottom-right System Tray.\nIn WoW, type /reload once to see [ON] Live Sync & unlock Cross-Faction 2x Rep!",
+            fg="#a69bb0",
+            bg="#0f0c14",
+            font=("Segoe UI", 9),
+            justify="left",
+        ).pack(fill="x", padx=18, pady=(2, 10))
+
+        # Startup checkbox
+        self.startup_var = tk.BooleanVar(value=get_windows_startup())
+        tk.Checkbutton(
+            self.root,
+            text="Start automatically with Windows (minimized to system tray)",
+            variable=self.startup_var,
+            command=lambda: set_windows_startup(self.startup_var.get()),
+            fg="#efe8da",
+            bg="#0f0c14",
+            activebackground="#0f0c14",
+            activeforeground="#f4d37e",
+            selectcolor="#1d1724",
+            font=("Segoe UI", 9),
+        ).pack(anchor="w", padx=16, pady=(0, 12))
+
+        # Buttons Row
+        btn_row = tk.Frame(self.root, bg="#0f0c14")
+        btn_row.pack(fill="x", padx=18)
+
+        tk.Button(
+            btn_row, text="Sync Now", command=self.trigger_sync,
+            bg="#d4a84b", fg="#140f08", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=12, pady=6, cursor="hand2",
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            btn_row, text="Test 'WANTED!' Alert", command=self.test_overlay,
+            bg="#9f2228", fg="#fff6f2", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=12, pady=6, cursor="hand2",
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            btn_row, text="Select WoW Folder", command=self.pick_folder,
+            bg="#261f30", fg="#efe8da", font=("Segoe UI", 9),
+            relief="flat", padx=10, pady=6, cursor="hand2",
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            btn_row, text="Hide to Tray", command=self.hide_to_tray,
+            bg="#261f30", fg="#f4d37e", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=10, pady=6, cursor="hand2",
+        ).pack(side="right")
+
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close_window)
+        self.setup_tray()
+        if start_minimized and self.has_tray:
+            self.root.withdraw()
+
+        threading.Thread(target=self.sync_loop, daemon=True).start()
+
+    def setup_tray(self):
+        try:
+            import pystray
+            from PIL import Image
+            png = resource_path("bountymaster.png")
+            if os.path.isfile(png):
+                img = Image.open(png).convert("RGBA")
+            else:
+                img = Image.new("RGBA", (64, 64), (212, 168, 75, 255))
+
+            menu = pystray.Menu(
+                pystray.MenuItem("Open Bounty Master Status", lambda _i, _m: self.show_window(), default=True),
+                pystray.MenuItem("Sync Now", lambda _i, _m: self.trigger_sync()),
+                pystray.MenuItem("Test 'WANTED!' Overlay", lambda _i, _m: self.test_overlay()),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Quit Companion", lambda _i, _m: self.quit_app()),
+            )
+            self.tray_icon = pystray.Icon("BountyMaster", img, f"Bounty Master Live Sync v{VERSION}", menu)
+            threading.Thread(target=self.tray_icon.run, daemon=True).start()
+            self.has_tray = True
+        except Exception:
+            self.has_tray = False
+
+    def show_window(self):
+        self.root.after(0, lambda: (self.root.deiconify(), self.root.lift(), self.root.focus_force()))
+
+    def hide_to_tray(self):
+        if self.has_tray:
+            self.root.withdraw()
+        else:
+            self.root.iconify()
+
+    def on_close_window(self):
+        if self.has_tray:
+            self.root.withdraw()
+        else:
+            self.quit_app()
+
+    def quit_app(self):
+        self.stop_event.set()
+        if self.tray_icon:
+            try:
+                self.tray_icon.stop()
+            except Exception:
+                pass
+        self.root.after(0, self.root.destroy)
+
+    def pick_folder(self):
+        chosen = self.filedialog.askdirectory(title="Select WoW _forever_\\WTF\\Account folder")
+        if chosen:
+            self.custom_dir = chosen
+            self.trigger_sync()
+
+    def test_overlay(self):
+        show_wanted_overlay(
+            poster="Vexblade",
+            reward_text="25g 00s",
+            note="Camped me in Stranglethorn Vale — finish them!",
+            duration=7.0,
+            parent_root=self.root,
+        )
+
+    def trigger_sync(self):
+        threading.Thread(target=self.run_one_sync, daemon=True).start()
+
+    def run_one_sync(self):
+        sv_files = [self.explicit_sv] if self.explicit_sv else find_wow_saved_variables(self.custom_dir)
+        last_info = None
+        for p in sv_files:
+            res = sync_saved_vars_file(p, self.api_url, self.seen_alerts, show_overlay=True, parent_root=self.root)
+            if res.get("ok"):
+                last_info = res
+
+        ts = time.strftime("%H:%M:%S")
+        def _update_ui():
+            if last_info:
+                self.lbl_status.config(text=f"● CONNECTED & SYNCING  (Last sync: {ts})", fg="#38b27a")
+                short_p = last_info["sv_path"]
+                if len(short_p) > 58:
+                    short_p = "..." + short_p[-55:]
+                self.lbl_wow.config(text=f"WoW AddOn DB: {short_p}", fg="#efe8da")
+                if last_info["player"]:
+                    self.lbl_char.config(text=f"Active Character: {last_info['player']} ({last_info['faction']})", fg="#f4d37e")
+                else:
+                    self.lbl_char.config(text="Active Character: Log into WoW & /reload once to link", fg="#a69bb0")
+                if self.api_url:
+                    if last_info["api_ok"]:
+                        self.lbl_server.config(text=f"Global API: Online ({last_info['contracts_in']} active global contracts)", fg="#38b27a")
+                    else:
+                        self.lbl_server.config(text=f"Global API: Retrying {self.api_url}...", fg="#e5a93b")
+                else:
+                    self.lbl_server.config(text="Global API: Local AddOn Bridge Active (Ready for Cloud URL)", fg="#38b27a")
+            else:
+                self.lbl_status.config(text="Waiting for WoW: Forever BountyMaster.lua...", fg="#e5a93b")
+                self.lbl_wow.config(text="WoW AddOn DB: Not found yet — click 'Select WoW Folder' or log into WoW once", fg="#ff8a90")
+        try:
+            self.root.after(0, _update_ui)
+        except Exception:
+            pass
+
+    def sync_loop(self):
+        while not self.stop_event.is_set():
+            self.run_one_sync()
+            self.stop_event.wait(self.interval)
+
+    def run(self):
+        self.root.mainloop()
 
 
 def acquire_single_instance_mutex():
-    """Prevent duplicate background Companion processes on Windows."""
     if os.name != "nt":
         return None
     try:
         mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\BountyMasterLiveSyncCompanion")
-        last_err = ctypes.windll.kernel32.GetLastError()
-        if last_err == 183:  # ERROR_ALREADY_EXISTS
+        if ctypes.windll.kernel32.GetLastError() == 183:
             return False
         return mutex
     except Exception:
@@ -481,13 +795,13 @@ def main():
     parser.add_argument("--api", default=DEFAULT_API_URL, help="Bounty Master Global Sync API URL")
     parser.add_argument("--sv", default="", help="Optional explicit SavedVariables\\BountyMaster.lua path")
     parser.add_argument("--interval", type=int, default=POLL_INTERVAL_SEC, help="Sync interval in seconds")
-    parser.add_argument("--once", action="store_true", help="Run a single sync pass and exit")
+    parser.add_argument("--once", action="store_true", help="Run a single headless sync pass and exit")
+    parser.add_argument("--minimized", action="store_true", help="Start minimized in system tray")
     parser.add_argument("--no-overlay", action="store_true", help="Disable desktop overlay (for headless/testing)")
     parser.add_argument("--test-overlay", action="store_true", help="Preview the WANTED desktop alert overlay")
     args = parser.parse_args()
 
     if args.test_overlay:
-        print("Showing preview WANTED overlay for 7 seconds...")
         show_wanted_overlay(
             poster="Vexblade",
             reward_text="25g 00s",
@@ -497,26 +811,33 @@ def main():
         time.sleep(7.5)
         return
 
-    if not args.once:
-        mutex = acquire_single_instance_mutex()
-        if mutex is False:
-            print("Bounty Master Live Sync Companion is already running in the background.")
-            return
+    if args.once:
+        seen = set()
+        sv_files = [args.sv] if args.sv else find_wow_saved_variables()
+        for p in sv_files:
+            sync_saved_vars_file(p, args.api, seen, show_overlay=not args.no_overlay)
+        return
 
-    print(f"Bounty Master Live Sync Companion v{VERSION} (MIT Open Source)")
-    print(f"API: {args.api or '(local bridge mode)'}")
+    mutex = acquire_single_instance_mutex()
+    if mutex is False:
+        try:
+            ctypes.windll.user32.MessageBoxW(
+                0,
+                "Bounty Master Live Sync Companion is already running!\n\nLook for the golden Bounty Master icon in your bottom-right Windows System Tray (near the clock).",
+                "Bounty Master — Already Running",
+                0x40,
+            )
+        except Exception:
+            print("Bounty Master Live Sync Companion is already running.")
+        return
 
-    seen_alerts = set()
-    try:
-        while True:
-            sv_files = [args.sv] if args.sv else find_wow_saved_variables()
-            for p in sv_files:
-                sync_saved_vars_file(p, args.api, seen_alerts, show_overlay=not args.no_overlay)
-            if args.once:
-                break
-            time.sleep(max(4, args.interval))
-    except KeyboardInterrupt:
-        print("\nStopped Bounty Master Live Sync Companion.")
+    app = CompanionApp(
+        api_url=args.api,
+        interval=args.interval,
+        explicit_sv=args.sv,
+        start_minimized=args.minimized,
+    )
+    app.run()
 
 
 if __name__ == "__main__":
