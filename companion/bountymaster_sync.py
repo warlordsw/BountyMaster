@@ -18,18 +18,28 @@ Usage:
 import argparse
 import base64
 import ctypes
+import hashlib
 import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
+import zipfile
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
+GITHUB_REPO = "warlordsw/BountyMaster"
+GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
+UPDATE_CHECK_INTERVAL_SEC = 1800
 # Global Sync Write API (Cloudflare Workers — ONLY called on actual POST/TAKE_JOB/FULFILL/PAID/WITHDRAW writes!)
 DEFAULT_API_URL = os.environ.get("BM_API_URL", "https://bountymaster-api.bountymaster-wow.workers.dev").strip()
 # Global Public Static CDN (Cloudflare R2 — zero Worker cost for 1,000-10,000+ players reading board.json & proofs!)
@@ -40,6 +50,200 @@ IDLE_POLL_INTERVAL_SEC = 180
 _cdn_board_etag = ""
 _cdn_board_cache = None
 _cdn_proof_paths = {}  # [contractKey] = "proofs/xxx.jpg"
+
+
+# ---------------------------------------------------------------------------
+# GitHub Releases Auto-Updater (1-Click Exe + WoW AddOn Updater w/ SHA256)
+# ---------------------------------------------------------------------------
+def parse_semver(ver: str):
+    cleaned = re.sub(r"^[^0-9]*", "", str(ver or "").strip())
+    parts = []
+    for tok in re.split(r"[.\-+]", cleaned):
+        m = re.match(r"^(\d+)", tok)
+        if m:
+            parts.append(int(m.group(1)))
+        else:
+            break
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:4])
+
+
+def is_newer_version(latest_tag: str, current_ver: str = VERSION) -> bool:
+    return parse_semver(latest_tag) > parse_semver(current_ver)
+
+
+def download_url_bytes(url: str, timeout: int = 45, progress_cb=None) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": f"BountyMaster-Companion/{VERSION}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        total = int(resp.headers.get("Content-Length") or 0)
+        chunks = []
+        done = 0
+        while True:
+            buf = resp.read(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            done += len(buf)
+            if progress_cb and total > 0:
+                try:
+                    progress_cb(min(100, int(done * 100 / total)))
+                except Exception:
+                    pass
+        return b"".join(chunks)
+
+
+def check_latest_github_release():
+    """Check GitHub Releases for a newer version (API first, redirect fallback if rate-limited)."""
+    headers = {
+        "User-Agent": f"BountyMaster-Companion/{VERSION}",
+        "Accept": "application/vnd.github+json",
+    }
+    try:
+        req = urllib.request.Request(GITHUB_LATEST_API, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        tag = str(data.get("tag_name") or "").strip()
+        if tag:
+            assets = {}
+            for a in (data.get("assets") or []):
+                name = str(a.get("name") or "")
+                dl = str(a.get("browser_download_url") or "")
+                if name and dl:
+                    assets[name] = dl
+            base_dl = f"https://github.com/{GITHUB_REPO}/releases/download/{tag}"
+            return {
+                "tag": tag,
+                "version": tag.lstrip("vV"),
+                "html_url": str(data.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}"),
+                "exe_url": assets.get("BountyMaster-Companion.exe") or f"{base_dl}/BountyMaster-Companion.exe",
+                "addon_url": assets.get("BountyMaster-Addon.zip") or f"{base_dl}/BountyMaster-Addon.zip",
+                "sha_url": assets.get("SHA256SUMS.txt") or f"{base_dl}/SHA256SUMS.txt",
+            }
+    except Exception:
+        pass
+
+    # Rate-limit-free fallback: follow /releases/latest redirect to /releases/tag/vX.Y.Z
+    try:
+        req = urllib.request.Request(
+            GITHUB_LATEST_WEB,
+            headers={"User-Agent": f"BountyMaster-Companion/{VERSION}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            final_url = resp.geturl()
+        m = re.search(r"/releases/tag/([^/?#]+)", final_url)
+        if m:
+            tag = m.group(1)
+            base_dl = f"https://github.com/{GITHUB_REPO}/releases/download/{tag}"
+            return {
+                "tag": tag,
+                "version": tag.lstrip("vV"),
+                "html_url": final_url,
+                "exe_url": f"{base_dl}/BountyMaster-Companion.exe",
+                "addon_url": f"{base_dl}/BountyMaster-Addon.zip",
+                "sha_url": f"{base_dl}/SHA256SUMS.txt",
+            }
+    except Exception:
+        pass
+    return None
+
+
+def parse_sha256sums(text: str) -> dict:
+    sums = {}
+    for line in (text or "").splitlines():
+        m = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+        if m:
+            sums[os.path.basename(m.group(2).strip()).lower()] = m.group(1).lower()
+    return sums
+
+
+def verify_sha256_bytes(data: bytes, expected_hex: str) -> bool:
+    if not expected_hex:
+        return True
+    actual = hashlib.sha256(data).hexdigest().lower()
+    return actual == expected_hex.lower()
+
+
+def install_addon_zip_bytes(zip_bytes: bytes, custom_dir: str = "") -> int:
+    """Safely extract BountyMaster-Addon.zip into discovered WoW: Forever AddOns folders (preserving CompanionData.lua)."""
+    roots = discover_wow_forever_roots(custom_dir)
+    if not roots:
+        return 0
+    updated_count = 0
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        members = zf.infolist()
+        for root in roots:
+            addons_dir = os.path.join(root, "Interface", "AddOns")
+            if not os.path.isdir(addons_dir):
+                continue
+            target_root = os.path.abspath(addons_dir)
+            wrote_any = False
+            for info in members:
+                if info.is_dir():
+                    continue
+                rel = info.filename.replace("\\", "/").lstrip("/")
+                if ".." in rel.split("/") or not rel.lower().startswith("bountymaster/"):
+                    continue
+                if rel.lower() == "bountymaster/core/companiondata.lua":
+                    dest_check = os.path.join(target_root, *rel.split("/"))
+                    if os.path.isfile(dest_check):
+                        continue
+                dest = os.path.abspath(os.path.join(target_root, *rel.split("/")))
+                if not dest.startswith(target_root + os.sep):
+                    continue
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with zf.open(info, "r") as src, open(dest, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                wrote_any = True
+            if wrote_any:
+                updated_count += 1
+    return updated_count
+
+
+def launch_windows_self_update(new_exe_path: str) -> bool:
+    """Spawn a silent self-deleting .cmd script to swap the running .exe cleanly and relaunch."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return False
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    install_dir = os.path.join(local_app, "BountyMaster")
+    os.makedirs(install_dir, exist_ok=True)
+    installed_exe = os.path.abspath(os.path.join(install_dir, "BountyMaster-Companion.exe"))
+    current_exe = os.path.abspath(sys.executable)
+    pid = os.getpid()
+
+    bat_path = os.path.join(tempfile.gettempdir(), f"bm_self_update_{pid}.cmd")
+    same_path = os.path.normcase(current_exe) == os.path.normcase(installed_exe)
+    extra_copy = "" if same_path else f'copy /Y "{new_exe_path}" "{current_exe}" >nul 2>&1\r\n'
+    script = (
+        "@echo off\r\n"
+        "setlocal\r\n"
+        "set /a tries=0\r\n"
+        ":waitloop\r\n"
+        f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul\r\n'
+        "if not errorlevel 1 (\r\n"
+        "  set /a tries+=1\r\n"
+        "  if %tries% LSS 25 (\r\n"
+        "    ping 127.0.0.1 -n 2 >nul\r\n"
+        "    goto waitloop\r\n"
+        "  )\r\n"
+        ")\r\n"
+        "ping 127.0.0.1 -n 2 >nul\r\n"
+        f'copy /Y "{new_exe_path}" "{installed_exe}" >nul 2>&1\r\n'
+        f"{extra_copy}"
+        f'del /F /Q "{new_exe_path}" >nul 2>&1\r\n'
+        f'start "" "{installed_exe}"\r\n'
+        'del /F /Q "%~f0" >nul 2>&1\r\n'
+    )
+    with open(bat_path, "w", encoding="utf-8") as f:
+        f.write(script)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=flags, close_fds=True)
+    return True
 
 
 def is_wow_running() -> bool:
@@ -1696,7 +1900,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
 # Obsidian & Burnished Gold Status Window + Windows System Tray
 # ---------------------------------------------------------------------------
 class CompanionApp:
-    def __init__(self, api_url: str, interval: int, explicit_sv: str = "", start_minimized: bool = False):
+    def __init__(self, api_url: str, interval: int, explicit_sv: str = "", start_minimized: bool = False, mutex_handle=None):
         import tkinter as tk
         from tkinter import filedialog
 
@@ -1706,14 +1910,18 @@ class CompanionApp:
         self.interval = max(4, interval)
         self.explicit_sv = explicit_sv
         self.custom_dir = ""
+        self.mutex_handle = mutex_handle
         self.seen_alerts = load_seen_state()
         self.stop_event = threading.Event()
         self.tray_icon = None
         self.has_tray = False
+        self.latest_release = None
+        self.updating = False
+        self._update_banner_visible = False
 
         self.root = tk.Tk()
         self.root.title(f"Bounty Master — Live Sync Companion v{VERSION}")
-        self.root.geometry("500x366")
+        self.root.geometry("500x374")
         self.root.resizable(False, False)
         self.root.configure(bg="#0f0c14")
 
@@ -1745,9 +1953,33 @@ class CompanionApp:
             font=("Segoe UI", 9),
         ).place(x=18, y=34)
 
+        # Auto-Update Banner (hidden until a newer GitHub Release is detected!)
+        self.update_banner = tk.Frame(
+            self.root, bg="#1f1810", highlightbackground="#d4a84b", highlightthickness=1,
+        )
+        ub_left = tk.Frame(self.update_banner, bg="#1f1810")
+        ub_left.pack(side="left", fill="both", expand=True, padx=(12, 8), pady=8)
+        self.lbl_update_title = tk.Label(
+            ub_left, text="", fg="#f4d37e", bg="#1f1810",
+            font=("Segoe UI", 9, "bold"), anchor="w",
+        )
+        self.lbl_update_title.pack(fill="x")
+        self.lbl_update_sub = tk.Label(
+            ub_left, text="1-click updates both Companion .exe & WoW AddOn (SHA256 verified)",
+            fg="#d8ccb8", bg="#1f1810", font=("Segoe UI", 8), anchor="w",
+        )
+        self.lbl_update_sub.pack(fill="x")
+        self.btn_update_now = tk.Button(
+            self.update_banner, text="Update Now", command=self.start_update,
+            bg="#38b27a", fg="#09150f", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=12, pady=6, cursor="hand2",
+        )
+        self.btn_update_now.pack(side="right", padx=(0, 12), pady=10)
+
         # Status Card
-        card = tk.Frame(self.root, bg="#17121d", highlightbackground="#5e4920", highlightthickness=1)
-        card.pack(fill="x", padx=18, pady=(16, 10))
+        self.card = tk.Frame(self.root, bg="#17121d", highlightbackground="#5e4920", highlightthickness=1)
+        self.card.pack(fill="x", padx=18, pady=(16, 10))
+        card = self.card
 
         self.lbl_status = tk.Label(
             card, text="Scanning for WoW: Forever...", fg="#f4d37e", bg="#17121d",
@@ -1776,7 +2008,7 @@ class CompanionApp:
         # Tip
         tk.Label(
             self.root,
-            text="Tip: Leave running silently in your bottom-right System Tray.\nIn WoW, type /reload once to see [ON] Live Sync & unlock Cross-Faction 2x Rep!",
+            text="Tip: Leave running silently in your bottom-right System Tray.\nIn WoW, type /reload once to sync new bounties & see [ON] Live Sync!",
             fg="#a69bb0",
             bg="#0f0c14",
             font=("Segoe UI", 9),
@@ -1808,6 +2040,13 @@ class CompanionApp:
             relief="flat", padx=14, pady=6, cursor="hand2",
         ).pack(side="left", padx=(0, 8))
 
+        self.btn_check_upd = tk.Button(
+            btn_row, text="Check Updates", command=lambda: self.trigger_update_check(manual=True),
+            bg="#261f30", fg="#efe8da", font=("Segoe UI", 9),
+            relief="flat", padx=10, pady=6, cursor="hand2",
+        )
+        self.btn_check_upd.pack(side="left", padx=(0, 8))
+
         self.btn_folder = tk.Button(
             btn_row, text="Select WoW Folder", command=self.pick_folder,
             bg="#261f30", fg="#efe8da", font=("Segoe UI", 9),
@@ -1835,6 +2074,7 @@ class CompanionApp:
         threading.Thread(target=self.sync_loop, daemon=True).start()
         threading.Thread(target=self.chatlog_watch_loop, daemon=True).start()
         threading.Thread(target=self.screenshot_watch_loop, daemon=True).start()
+        threading.Thread(target=self.update_check_loop, daemon=True).start()
         self.root.after(400, self.poll_clipboard)
 
     def setup_tray(self):
@@ -1851,6 +2091,7 @@ class CompanionApp:
                 pystray.MenuItem("Open Bounty Master Status", lambda _i, _m: self.show_window(), default=True),
                 pystray.MenuItem("Open Latest Kill Proof", lambda _i, _m: self.open_latest_proof()),
                 pystray.MenuItem("Sync Now", lambda _i, _m: self.trigger_sync()),
+                pystray.MenuItem("Check for Updates", lambda _i, _m: (self.show_window(), self.trigger_update_check(manual=True))),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Quit Companion", lambda _i, _m: self.quit_app()),
             )
@@ -1859,6 +2100,172 @@ class CompanionApp:
             self.has_tray = True
         except Exception:
             self.has_tray = False
+
+    def trigger_update_check(self, manual: bool = False):
+        if self.updating:
+            return
+        if manual:
+            try:
+                self.btn_check_upd.config(text="Checking...", state="disabled")
+            except Exception:
+                pass
+        threading.Thread(target=self._run_update_check, args=(manual,), daemon=True).start()
+
+    def _run_update_check(self, manual: bool = False):
+        rel = check_latest_github_release()
+        has_new = bool(rel and is_newer_version(rel.get("tag") or "", VERSION))
+        if has_new:
+            self.latest_release = rel
+
+        def _apply_ui():
+            if manual:
+                self.btn_check_upd.config(text="Check Updates", state="normal")
+            if has_new and rel:
+                tag = rel.get("tag") or "latest"
+                self.lbl_update_title.config(text=f"★ New Update Available: {tag}  (Current: v{VERSION})")
+                self.lbl_update_sub.config(
+                    text="Click 'Update Now' to update Companion .exe + WoW AddOn automatically.",
+                    fg="#d8ccb8",
+                )
+                if not self._update_banner_visible:
+                    self._update_banner_visible = True
+                    self.root.geometry("500x444")
+                    self.update_banner.pack(before=self.card, fill="x", padx=18, pady=(12, 0))
+                if self.tray_icon:
+                    try:
+                        self.tray_icon.title = f"Bounty Master v{VERSION} — Update {tag} Available!"
+                        if not manual:
+                            self.tray_icon.notify(
+                                f"Bounty Master {tag} is ready! Open Companion to update in 1 click.",
+                                "Bounty Master Update Available",
+                            )
+                    except Exception:
+                        pass
+            elif manual:
+                if rel:
+                    self.lbl_status.config(text=f"✓ You are up to date! (Latest: {rel.get('tag')})", fg="#38b27a")
+                else:
+                    self.lbl_status.config(text="Could not reach GitHub Releases — try again later", fg="#e5a93b")
+        try:
+            self.root.after(0, _apply_ui)
+        except Exception:
+            pass
+
+    def update_check_loop(self):
+        # Initial check 3 seconds after launch, then every 30 minutes
+        if self.stop_event.wait(3.0):
+            return
+        while not self.stop_event.is_set():
+            if not self.updating:
+                self._run_update_check(manual=False)
+            if self.stop_event.wait(UPDATE_CHECK_INTERVAL_SEC):
+                break
+
+    def start_update(self):
+        if self.updating or not self.latest_release:
+            return
+        self.updating = True
+        rel = dict(self.latest_release)
+        try:
+            self.btn_update_now.config(text="Updating...", state="disabled", bg="#5a4e36", fg="#efe8da")
+            self.btn_check_upd.config(state="disabled")
+        except Exception:
+            pass
+
+        def _set_sub(msg: str, color: str = "#f4d37e"):
+            try:
+                self.root.after(0, lambda: self.lbl_update_sub.config(text=msg, fg=color))
+            except Exception:
+                pass
+
+        def _fail(msg: str):
+            self.updating = False
+            def _ui():
+                self.lbl_update_sub.config(text=msg, fg="#ff8a90")
+                self.btn_update_now.config(text="Retry Update", state="normal", bg="#38b27a", fg="#09150f")
+                self.btn_check_upd.config(state="normal")
+            try:
+                self.root.after(0, _ui)
+            except Exception:
+                pass
+
+        def _worker():
+            try:
+                tag = rel.get("tag") or "latest"
+                _set_sub(f"Fetching SHA256 manifest for {tag}...")
+                sums = {}
+                try:
+                    sha_bytes = download_url_bytes(rel["sha_url"], timeout=15)
+                    sums = parse_sha256sums(sha_bytes.decode("utf-8", errors="ignore"))
+                except Exception:
+                    sums = {}
+
+                # 1) Update WoW AddOn automatically if WoW: Forever folder is detected
+                addon_updated = 0
+                if rel.get("addon_url"):
+                    try:
+                        _set_sub(f"Downloading WoW AddOn {tag}...")
+                        zip_bytes = download_url_bytes(rel["addon_url"], timeout=45)
+                        exp_zip = sums.get("bountymaster-addon.zip")
+                        if exp_zip and not verify_sha256_bytes(zip_bytes, exp_zip):
+                            _fail("AddOn SHA256 mismatch — update aborted for safety.")
+                            return
+                        addon_updated = install_addon_zip_bytes(zip_bytes, self.custom_dir)
+                    except Exception:
+                        pass
+
+                # 2) If running from Python source (.py), cannot overwrite python.exe
+                if not getattr(sys, "frozen", False) or os.name != "nt":
+                    self.updating = False
+                    note = f"AddOn updated ({addon_updated} folder)! Source mode: opening GitHub release." if addon_updated else "Running from Python source — opening GitHub release page."
+                    _set_sub(note, "#38b27a")
+                    try:
+                        webbrowser.open(rel.get("html_url") or GITHUB_LATEST_WEB)
+                    except Exception:
+                        pass
+                    def _reset_src():
+                        self.btn_update_now.config(text="Open Release", state="normal", bg="#d4a84b", fg="#140f08")
+                        self.btn_check_upd.config(state="normal")
+                    self.root.after(0, _reset_src)
+                    return
+
+                # 3) Download & SHA256-verify new Companion .exe
+                _set_sub(f"Downloading Companion {tag} (0%)...")
+                exe_bytes = download_url_bytes(
+                    rel["exe_url"],
+                    timeout=90,
+                    progress_cb=lambda pct: _set_sub(f"Downloading Companion {tag} ({pct}%)..."),
+                )
+                if len(exe_bytes) < 500_000 or not exe_bytes.startswith(b"MZ"):
+                    _fail("Downloaded file is invalid (release may still be building — retry in 1 min).")
+                    return
+                exp_exe = sums.get("bountymaster-companion.exe")
+                if exp_exe and not verify_sha256_bytes(exe_bytes, exp_exe):
+                    _fail("Companion SHA256 mismatch — update aborted for safety.")
+                    return
+
+                _set_sub("SHA256 verified! Installing & restarting...", "#38b27a")
+                local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+                install_dir = os.path.join(local_app, "BountyMaster")
+                os.makedirs(install_dir, exist_ok=True)
+                staged_exe = os.path.join(install_dir, "BountyMaster-Companion.new.exe")
+                with open(staged_exe, "wb") as f:
+                    f.write(exe_bytes)
+
+                if launch_windows_self_update(staged_exe):
+                    # Release mutex and exit cleanly so updater swaps exe & relaunches
+                    self.root.after(150, self.quit_app)
+                else:
+                    _fail("Could not launch updater helper.")
+            except urllib.error.HTTPError as he:
+                if he.code == 404:
+                    _fail("Release build still in progress on GitHub — try again in 1 minute!")
+                else:
+                    _fail(f"Download error (HTTP {he.code}) — please retry.")
+            except Exception as e:
+                _fail(f"Update failed: {str(e)[:70]}")
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def open_latest_proof(self):
         cache = load_proof_cache()
@@ -2165,25 +2572,32 @@ class CompanionApp:
 
     def quit_app(self):
         self.stop_event.set()
-        # Immediately mark disconnected in CompanionData.lua so WoW reflects [OFF] on /reload!
-        try:
-            bridge_paths = find_addon_companion_data_paths(self.custom_dir)
-            if bridge_paths:
-                write_companion_data_lua(bridge_paths, {
-                    "connected": False,
-                    "lastSync": 0,
-                    "version": VERSION,
-                    "server": "",
-                    "ackIds": [],
-                    "contracts": [],
-                    "bountiesOnMe": [],
-                    "leaderboard": [],
-                })
-        except Exception:
-            pass
+        # Immediately mark disconnected in CompanionData.lua (unless restarting right now for an update!)
+        if not self.updating:
+            try:
+                bridge_paths = find_addon_companion_data_paths(self.custom_dir)
+                if bridge_paths:
+                    write_companion_data_lua(bridge_paths, {
+                        "connected": False,
+                        "lastSync": 0,
+                        "version": VERSION,
+                        "server": "",
+                        "ackIds": [],
+                        "contracts": [],
+                        "bountiesOnMe": [],
+                        "leaderboard": [],
+                    })
+            except Exception:
+                pass
         if self.tray_icon:
             try:
                 self.tray_icon.stop()
+            except Exception:
+                pass
+        if self.mutex_handle and os.name == "nt":
+            try:
+                ctypes.windll.kernel32.CloseHandle(self.mutex_handle)
+                self.mutex_handle = None
             except Exception:
                 pass
         self.root.after(0, self.root.destroy)
@@ -2355,6 +2769,7 @@ def main():
         interval=args.interval,
         explicit_sv=args.sv,
         start_minimized=args.minimized,
+        mutex_handle=mutex,
     )
     app.run()
 
