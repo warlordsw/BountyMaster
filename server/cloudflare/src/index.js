@@ -701,13 +701,13 @@ export default {
         const player = cleanStr(url.searchParams.get("player"), 40);
         const playerLower = player.toLowerCase();
 
-        // 1. Open contracts routed to hunters of `faction` (targets belong to the OPPOSITE faction!)
+        // 1. Open contracts: opposite-faction targets (huntable!) + same-faction warning marks (visible to own faction!)
         let openRows;
         if (faction !== "Unknown") {
           openRows = await db
             .prepare(
               `SELECT * FROM contracts
-               WHERE state = 'o' AND (expires = 0 OR expires > ?) AND target_faction != ?
+               WHERE state = 'o' AND (expires = 0 OR expires > ?) AND (target_faction != ? OR side = 'friendly')
                ORDER BY reward DESC, created DESC LIMIT 250`
             )
             .bind(now, faction)
@@ -744,8 +744,14 @@ export default {
           .all();
 
         const contractsMap = new Map();
-        for (const r of openRows.results || []) contractsMap.set(r.key, serializeContract(r));
-        for (const r of myPostedRows.results || []) contractsMap.set(r.key, serializeContract(r));
+        for (const r of openRows.results || []) {
+          const s = serializeContract(r, now);
+          if (faction !== "Unknown" && s.targetFaction !== faction && s.side === "friendly") {
+            s.side = "enemy";
+          }
+          contractsMap.set(r.key, s);
+        }
+        for (const r of myPostedRows.results || []) contractsMap.set(r.key, serializeContract(r, now));
 
         return json({
           ok: true,

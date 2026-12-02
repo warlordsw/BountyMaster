@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -1889,10 +1889,18 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             tf_low = str(c.get("targetFaction") or "Unknown").lower()
             poster_low = str(c.get("poster") or "").lower()
             target_low = str(c.get("target") or "").lower()
+            c_side = str(c.get("side") or "enemy").lower()
             if p_low and target_low == p_low:
                 bounties_on_me.append(c)
             if pf_low in ("alliance", "horde"):
-                if tf_low != pf_low or (p_low and poster_low == p_low):
+                if tf_low != pf_low:
+                    # Opposite-faction target -> huntable enemy contract for this player (even if poster betrayed own faction for 2x Rep!)
+                    c_out = dict(c)
+                    if c_side == "friendly":
+                        c_out["side"] = "enemy"
+                    merged[c["key"]] = c_out
+                elif c_side == "friendly" or (p_low and poster_low == p_low):
+                    # Same-faction mark -> visible to ALL same-faction players as a purple warning / group-join alert (no Take Job / Hop!)
                     merged[c["key"]] = c
             else:
                 merged[c["key"]] = c

@@ -192,7 +192,7 @@ function Alerts.Start()
             local _, cnt = BM.GetActiveHunters(c)
             hCount = cnt or 0
         end
-        local canTake = (c.state == "o") and (not isMine) and (not iHaveJob) and (hCount < (BM.MAX_HUNTERS or 10))
+        local canTake = (not isF) and (c.state == "o") and (not isMine) and (not iHaveJob) and (hCount < (BM.MAX_HUNTERS or 10))
         Alerts.Push({
             kind = isF and "friendly" or "near",
             kicker = isF and "MARKED SAME-FACTION PLAYER NEARBY!" or "WANTED TARGET NEARBY!",

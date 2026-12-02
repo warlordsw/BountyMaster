@@ -528,8 +528,16 @@ local function PopulateCard(card, data)
                 BM.PlaySFX("click")
                 BM.WithdrawContract(data)
             end)
+        elseif isFriendly then
+            -- Same-faction mark viewed by another same-faction player: community warning only (no Take Job / no Hop Layer!)
+            card.btnPrimary:Hide()
+            card.btnSecondary:SetLabel(BM.L("BTN_WHISPER"))
+            card.btnSecondary:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(data.poster)
+            end)
         else
-            -- Non-poster on an open bounty: Take Job (max 10 hunters, 1h timer, 15m retry CD)
+            -- Non-poster on an open enemy bounty: Take Job (max 10 hunters, 1h timer, 15m retry CD)
             if iHaveJob then
                 if BM.demoMode then
                     card.btnPrimary:SetLabel(BM.L("BTN_SIM_KILL"))
@@ -661,9 +669,9 @@ local function PopulateCard(card, data)
     if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(data) end
     local tLayerLabel = BM.FormatLayerLabel and BM.FormatLayerLabel(tLid, tLnum) or nil
     local onSameLayer = BM.IsOnSameLayer and BM.IsOnSameLayer(data) or false
-    local hopHosts = (data.state == "o" and not isMine and BM.Sync and BM.Sync.FindScoutsForContract) and BM.Sync.FindScoutsForContract(data) or {}
+    local hopHosts = (data.state == "o" and not isMine and not isFriendly and BM.Sync and BM.Sync.FindScoutsForContract) and BM.Sync.FindScoutsForContract(data) or {}
 
-    if data.state == "o" and not isMine and #hopHosts > 0 then
+    if data.state == "o" and not isMine and not isFriendly and #hopHosts > 0 then
         local firstRole = hopHosts[1].role
         local btnLbl = (firstRole == "poster" or firstRole == "spotter")
             and BM.L("BTN_HOP_HOST")

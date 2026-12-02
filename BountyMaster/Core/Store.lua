@@ -232,6 +232,7 @@ function BM.TakeJob(c)
     if c.state ~= "o" then return false, "This bounty is no longer active." end
     if BM.SamePlayer(c.poster, me) then return false, "You cannot take your own bounty." end
     if BM.SamePlayer(c.target, me) then return false, "You cannot take a bounty on yourself." end
+    if c.side == "friendly" and not BM.demoMode then return false, "Same-faction marks are community warnings — enemy faction hunters can hunt them for 2x Rep." end
     if not BM.demoMode and BM.IsBanned(me) then return false, "You are permanently banned from Bounty Master." end
 
     local now = time()
