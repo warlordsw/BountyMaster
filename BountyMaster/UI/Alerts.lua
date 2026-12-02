@@ -210,20 +210,26 @@ function Alerts.Start()
         })
     end)
 
-    BM.Listen("LAYER_HOP_REQUEST", function(rawSender, sender, reqLid, reqLnum, reqTarget, reqZone)
-        local lLabel = BM.FormatLayerLabel(reqLid, reqLnum) or "your layer"
+    BM.Listen("LAYER_HOP_REQUEST", function(rawSender, sender, reqLid, reqLnum, reqTarget, reqZone, reqCls, reqLvl, isDemo)
+        local locTxt = (reqZone and reqZone ~= "") and reqZone or "your layer"
+        local senderDisp = reqCls and BM.ColorName(sender or rawSender or "Bounty Hunter", reqCls) or BM.ShortDisplay(sender or rawSender or "Bounty Hunter")
         Alerts.Push({
             kind = "claim",
             kicker = BM.L("ALERT_LAYER_HOP_K"),
-            title = BM.ShortDisplay(sender or rawSender) .. " -> " .. lLabel,
-            sub = ("Hunting %s%s — click Invite to help them hop!"):format(
-                tostring(reqTarget or "target"),
-                (reqZone and reqZone ~= "") and (" in " .. reqZone) or ""
-            ),
+            title = senderDisp .. " |cFF9A92A6-> " .. locTxt .. "|r",
+            sub = ("Hunting %s — click Invite to pull them to your layer!"):format(tostring(reqTarget or "target")),
             gold = "+2 REP",
+            class = reqCls,
+            level = (reqLvl and reqLvl > 0) and reqLvl or nil,
             duration = 12.0,
             actionLabel = BM.L("BTN_INVITE_REP"),
             onAction = function()
+                if isDemo then
+                    BM.Print(("|cFF38B27A(Demo) +%d Reputation!|r Party invite sent to %s — they transfer to your layer in ~1s to hunt %s!"):format(
+                        BM.REP_LAYER_HOP or 2, BM.ShortDisplay(sender or "Lyra Dawn"), tostring(reqTarget or "Vexblade")
+                    ))
+                    return
+                end
                 local invTarget = rawSender or sender
                 if invTarget and invTarget ~= "" then
                     if C_PartyInfo and C_PartyInfo.InviteUnit then
@@ -233,11 +239,11 @@ function Alerts.Start()
                     end
                     local awarded = BM.AwardLayerScoutRep and BM.AwardLayerScoutRep(sender or rawSender)
                     if awarded then
-                        BM.Print(("|cFF38B27A+%d Reputation!|r Invited %s to %s for a bounty hunt."):format(
-                            BM.REP_LAYER_HOP or 2, BM.ShortDisplay(sender or rawSender), lLabel
+                        BM.Print(("|cFF38B27A+%d Reputation!|r Invited %s to your layer in %s for a bounty hunt."):format(
+                            BM.REP_LAYER_HOP or 2, BM.ShortDisplay(sender or rawSender), locTxt
                         ))
                     else
-                        BM.Print(("Invited %s to %s for a bounty hunt."):format(BM.ShortDisplay(sender or rawSender), lLabel))
+                        BM.Print(("Invited %s to your layer in %s for a bounty hunt."):format(BM.ShortDisplay(sender or rawSender), locTxt))
                     end
                 end
             end,

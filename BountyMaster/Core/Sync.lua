@@ -491,7 +491,8 @@ end
 function Sync.RequestLayerHop(contract)
     if not contract then return false end
     if BM.demoMode then
-        BM.Print("|cFF38B27A(Demo)|r Layer Hop request sent to Poster/Spotter! When they click [Invite (+2 Rep)] and you accept in the same zone, WoW transfers you straight to their layer.")
+        BM.Print("|cFF38B27A(Demo)|r Previewing what the Poster sees on their screen when a bounty hunter clicks 'Hop to Target Layer'!")
+        BM.Fire("LAYER_HOP_REQUEST", nil, "Lyra Dawn", 0, 0, contract.target or "Vexblade", contract.zone or BM.CurrentZone(), "ROGUE", 60, true)
         return true
     end
     local now = GetTime()
@@ -517,6 +518,8 @@ function Sync.RequestLayerHop(contract)
     local tLid, tLnum = 0, 0
     if BM.ContractLayer then tLid, tLnum = BM.ContractLayer(contract) end
 
+    local _, myCls = UnitClass and UnitClass("player")
+    local myLvl = (UnitLevel and UnitLevel("player")) or 0
     local pingedNames = {}
     for i = 1, math.min(3, #hosts) do
         local h = hosts[i]
@@ -526,6 +529,8 @@ function Sync.RequestLayerHop(contract)
             BM.Sanitize(contract.target or "Target", 26),
             BM.Sanitize(targetZone, 26),
             isDirect,
+            tostring(myCls or ""),
+            tostring(myLvl or 0),
         }, ";")
         if SendAddon(payload, "WHISPER", h.name) then
             pingedNames[#pingedNames + 1] = BM.ShortDisplay(h.name)
@@ -844,12 +849,14 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
             local reqTarget = BM.Sanitize(f[5] or "Target", 32)
             local reqZone = BM.Sanitize(f[6] or "", 32)
             local isDirect = (f[7] == "1")
+            local reqCls = BM.ValidClass and BM.ValidClass(f[8]) or nil
+            local reqLvl = tonumber(f[9]) or 0
             local myLid, myLnum = BM.GetMyLayer()
             local onReqLayer = (reqLid > 0 and myLid == reqLid) or (reqLnum > 0 and myLnum == reqLnum)
             -- Accept direct Poster/Spotter requests unconditionally (WoW Forever build 71037+ randomizes creature GUIDs!)
             if (isDirect or onReqLayer) and not BM.IsMe(sender) then
                 NotePeer(sender)
-                BM.Fire("LAYER_HOP_REQUEST", rawSender, sender, reqLid, reqLnum, reqTarget, reqZone)
+                BM.Fire("LAYER_HOP_REQUEST", rawSender, sender, reqLid, reqLnum, reqTarget, reqZone, reqCls, reqLvl, false)
             end
         end
 

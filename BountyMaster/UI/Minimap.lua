@@ -129,6 +129,8 @@ SlashCmdList["BOUNTYMASTER"] = function(raw)
         if BM.OpenProofViewer then BM.OpenProofViewer(BM.db and BM.db.latestProof or {}) end
     elseif cmd == "wanted" then
         if BM.Alerts and BM.Alerts.TestBountyOnYou then BM.Alerts.TestBountyOnYou() end
+    elseif cmd == "hop" or cmd == "layer" then
+        BM.Fire("LAYER_HOP_REQUEST", nil, "Lyra Dawn", 0, 0, "Vexblade", BM.CurrentZone(), "ROGUE", 60, true)
     elseif cmd == "companion" or cmd == "livesync" or cmd == "download" then
         if BM.OpenCompanionModal then BM.OpenCompanionModal() end
     elseif cmd == "lang" or cmd == "language" or cmd == "en" or cmd == "tr" or cmd == "lang en" or cmd == "lang tr" then
