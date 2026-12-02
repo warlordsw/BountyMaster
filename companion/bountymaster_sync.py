@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.7"
+VERSION = "1.2.8"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -2820,11 +2820,39 @@ class CompanionApp:
         except Exception:
             pass
 
+    def _snapshot_sv_mtimes(self):
+        mtimes = {}
+        sv_files = [self.explicit_sv] if self.explicit_sv else find_wow_saved_variables(self.custom_dir)
+        for p in sv_files:
+            try:
+                mtimes[p] = os.path.getmtime(p)
+            except OSError:
+                pass
+        return mtimes
+
     def sync_loop(self):
+        prev_wow = is_wow_running()
+        last_mtimes = self._snapshot_sv_mtimes()
         while not self.stop_event.is_set():
             self.run_one_sync()
-            wait_sec = self.interval if is_wow_running() else max(self.interval, IDLE_POLL_INTERVAL_SEC)
-            self.stop_event.wait(wait_sec)
+            last_mtimes = self._snapshot_sv_mtimes()
+            prev_wow = is_wow_running()
+            target_wait = self.interval if prev_wow else max(self.interval, IDLE_POLL_INTERVAL_SEC)
+            elapsed = 0.0
+            while elapsed < target_wait and not self.stop_event.is_set():
+                step = min(4.0, target_wait - elapsed)
+                if self.stop_event.wait(step):
+                    return
+                elapsed += step
+                now_wow = is_wow_running()
+                # Wake up IMMEDIATELY when WoW launches so CompanionData.lua is fresh before login!
+                if now_wow and not prev_wow:
+                    break
+                prev_wow = now_wow
+                # Wake up IMMEDIATELY when /reload or logout flushes SavedVariables to disk!
+                cur_mtimes = self._snapshot_sv_mtimes()
+                if cur_mtimes != last_mtimes:
+                    break
 
     def run(self):
         self.root.mainloop()

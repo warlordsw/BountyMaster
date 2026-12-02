@@ -141,7 +141,7 @@ function BM.InitStore()
     local ext = _G.BM_COMPANION_DATA
     if type(ext) == "table" and ext.connected then
         local last = tonumber(ext.lastSync) or 0
-        if (time() - last) <= 90 then
+        if (time() - last) <= 300 then
             BM.companionSessionActive = true
         end
     end
