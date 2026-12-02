@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -1459,40 +1459,34 @@ def ensure_installed_and_shortcuts():
         else:
             installed_ico = installed_exe
 
-        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-        start_menu = os.path.join(
-            os.environ.get("APPDATA", ""),
-            r"Microsoft\Windows\Start Menu\Programs",
+        esc_exe = installed_exe.replace("'", "''")
+        esc_dir = install_dir.replace("'", "''")
+        esc_ico = installed_ico.replace("'", "''")
+        ps_script = (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            "$targets = @(\n"
+            "  (Join-Path ($ws.SpecialFolders('Desktop')) 'Bounty Master Live Sync.lnk'),\n"
+            "  (Join-Path ($ws.SpecialFolders('Programs')) 'Bounty Master Live Sync.lnk')\n"
+            ")\n"
+            "foreach ($lnk in $targets) {\n"
+            "  if ($lnk -and (Test-Path (Split-Path $lnk -Parent))) {\n"
+            "    $s = $ws.CreateShortcut($lnk)\n"
+            f"    $s.TargetPath = '{esc_exe}'\n"
+            f"    $s.WorkingDirectory = '{esc_dir}'\n"
+            f"    $s.IconLocation = '{esc_ico}'\n"
+            "    $s.Description = 'Bounty Master Live Sync Companion for WoW: Forever'\n"
+            "    $s.Save()\n"
+            "  }\n"
+            "}\n"
         )
-        shortcuts = []
-        if os.path.isdir(desktop):
-            shortcuts.append(os.path.join(desktop, "Bounty Master Live Sync.lnk"))
-        if os.path.isdir(start_menu):
-            shortcuts.append(os.path.join(start_menu, "Bounty Master Live Sync.lnk"))
-
-        ps_lines = ["$ws = New-Object -ComObject WScript.Shell"]
-        for lnk in shortcuts:
-            esc_lnk = lnk.replace("'", "''")
-            esc_exe = installed_exe.replace("'", "''")
-            esc_dir = install_dir.replace("'", "''")
-            esc_ico = installed_ico.replace("'", "''")
-            ps_lines.append(
-                f"$s = $ws.CreateShortcut('{esc_lnk}');"
-                f"$s.TargetPath = '{esc_exe}';"
-                f"$s.WorkingDirectory = '{esc_dir}';"
-                f"$s.IconLocation = '{esc_ico}';"
-                f"$s.Description = 'Bounty Master Live Sync Companion for WoW: Forever';"
-                f"$s.Save()"
-            )
-        if len(ps_lines) > 1:
-            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            subprocess.run(
-                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "\n".join(ps_lines)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=flags,
-                timeout=10,
-            )
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            timeout=10,
+        )
 
         if first_install:
             set_windows_startup(True, target_exe=installed_exe)
