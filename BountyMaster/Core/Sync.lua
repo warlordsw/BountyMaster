@@ -512,7 +512,10 @@ function Sync.RequestLayerHop(contract)
     local curZone, curMap = BM.CurrentZone()
     local inTargetZone = BM.IsSameZone and BM.IsSameZone(contract, curZone, curMap)
     if not inTargetZone and targetZone ~= "" then
-        BM.Print(("|cFFE5A93BZone Tip:|r Travel to |cFFF2CE74%s|r first! On WoW: Forever, joining a host's party only transfers your layer when you are in the same zone."):format(targetZone))
+        -- Do NOT spam the host with a cross-zone invite (WoW Forever only transfers layers in the same zone!)
+        lastLayerHopReq = 0
+        BM.Fire("LAYER_HOP_WRONG_ZONE", targetZone, contract)
+        return false
     end
 
     local tLid, tLnum = 0, 0
@@ -538,6 +541,9 @@ function Sync.RequestLayerHop(contract)
     end
 
     if #pingedNames > 0 then
+        Sync._pendingHopAt = GetTime()
+        Sync._pendingHopTarget = contract.target or "Target"
+        BM.Fire("LAYER_HOP_SENT", table.concat(pingedNames, ", "), targetZone ~= "" and targetZone or curZone, contract)
         BM.Print(("|cFF38B27ALayer Hop request sent to %s!|r Accept their party invite in %s to hop straight to the target's layer (then leave party after ~4s)."):format(
             table.concat(pingedNames, ", "), targetZone ~= "" and targetZone or "the target's zone"
         ))
@@ -992,6 +998,14 @@ function Sync.Start()
     BM.On("CHAT_MSG_ADDON", OnAddonMessage)
     BM.On("CHAT_MSG_CHANNEL", OnChannelChat)
     BM.On("CHANNEL_UI_UPDATE", function() BM.Fire("CHANNEL_CHANGED") end)
+    -- Confirm layer transfer on WoW: Forever when joining a Layer Hop host's party!
+    pcall(BM.On, "SHARD_TRANSFER", function()
+        if Sync._pendingHopAt and (GetTime() - Sync._pendingHopAt) <= 90 then
+            local tgt = Sync._pendingHopTarget or "your target"
+            Sync._pendingHopAt = nil
+            BM.Print(("|cFF38B27ALayer transfer complete!|r You are now on the host's layer — wait ~4s, leave party, and hunt |cFFF2CE74%s|r!"):format(tgt))
+        end
+    end)
 
     local function TriggerAutoSync()
         BM.Fire("ZONE_CHANGED")

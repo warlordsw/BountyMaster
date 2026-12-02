@@ -254,6 +254,38 @@ function Alerts.Start()
         })
     end)
 
+    BM.Listen("LAYER_HOP_SENT", function(hostNames, zoneName, c)
+        local isTr = BM.GetLang and BM.GetLang() == "tr"
+        local tColored = "|cFFF2CE74" .. tostring((c and c.target) or "Target") .. "|r"
+        local sub = isTr
+            and BM.L("ALERT_HOP_SENT_SUB", tostring(zoneName or ""), "|cFFF2CE74" .. tostring(hostNames or "") .. "|r", tColored)
+            or BM.L("ALERT_HOP_SENT_SUB", "|cFFF2CE74" .. tostring(hostNames or "") .. "|r", tostring(zoneName or ""), tColored)
+        Alerts.Push({
+            kind = "claim",
+            kicker = BM.L("ALERT_HOP_SENT_K"),
+            title = BM.L("ALERT_HOP_SENT_T"),
+            sub = sub,
+            gold = "LAYER HOP",
+            class = c and c.class or nil,
+            level = c and c.level or nil,
+            duration = 8.0,
+        })
+    end)
+
+    BM.Listen("LAYER_HOP_WRONG_ZONE", function(targetZone, c)
+        local zTxt = tostring(targetZone or "Target Zone")
+        Alerts.Push({
+            kind = "new",
+            kicker = BM.L("ALERT_HOP_ZONE_K"),
+            title = BM.L("ALERT_HOP_ZONE_T", zTxt),
+            sub = BM.L("ALERT_HOP_ZONE_SUB", "|cFFF2CE74" .. zTxt .. "|r"),
+            gold = "ZONE",
+            class = c and c.class or nil,
+            level = c and c.level or nil,
+            duration = 8.0,
+        })
+    end)
+
     BM.Listen("GROUP_BOUNTY_WARNING", function(c)
         Alerts.Push({
             kind = "group",

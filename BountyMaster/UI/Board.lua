@@ -672,14 +672,21 @@ local function PopulateCard(card, data)
     local hopHosts = (data.state == "o" and not isMine and not isFriendly and BM.Sync and BM.Sync.FindScoutsForContract) and BM.Sync.FindScoutsForContract(data) or {}
 
     if data.state == "o" and not isMine and not isFriendly and #hopHosts > 0 then
-        local firstRole = hopHosts[1].role
-        local btnLbl = (firstRole == "poster" or firstRole == "spotter")
-            and BM.L("BTN_HOP_HOST")
-            or BM.L("BTN_HOP_LAYER", tLayerLabel or "Layer")
-        card.hopBtn:SetLabel(btnLbl)
-        card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
-        T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
-        card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
+        if sameZone or BM.demoMode then
+            local firstRole = hopHosts[1].role
+            local btnLbl = (firstRole == "poster" or firstRole == "spotter")
+                and BM.L("BTN_HOP_HOST")
+                or BM.L("BTN_HOP_LAYER", tLayerLabel or "Layer")
+            card.hopBtn:SetLabel(btnLbl)
+            card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
+            T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
+            card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
+        else
+            card.hopBtn:SetLabel(BM.L("BTN_HOP_GO_ZONE"))
+            card.hopBtn._bg:SetColorTexture(0.22, 0.16, 0.08, 0.92)
+            T.SetBorderColor(card.hopBtn, T.C.goldDim)
+            card.hopBtn.label:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+        end
         card.hopBtn:SetScript("OnClick", function()
             BM.PlaySFX("click")
             if BM.Sync and BM.Sync.RequestLayerHop then
