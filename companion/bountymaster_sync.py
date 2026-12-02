@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -206,43 +206,62 @@ def install_addon_zip_bytes(zip_bytes: bytes, custom_dir: str = "") -> int:
 
 
 def launch_windows_self_update(new_exe_path: str) -> bool:
-    """Spawn a silent self-deleting .cmd script to swap the running .exe cleanly and relaunch."""
+    """Spawn a hidden self-deleting PowerShell updater that waits for all PyInstaller processes to exit, swaps the .exe, and relaunches."""
     if os.name != "nt" or not getattr(sys, "frozen", False):
         return False
     local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    install_dir = os.path.join(local_app, "BountyMaster")
+    install_dir = os.path.abspath(os.path.join(local_app, "BountyMaster"))
     os.makedirs(install_dir, exist_ok=True)
     installed_exe = os.path.abspath(os.path.join(install_dir, "BountyMaster-Companion.exe"))
     current_exe = os.path.abspath(sys.executable)
+    new_exe_abs = os.path.abspath(new_exe_path)
     pid = os.getpid()
 
-    bat_path = os.path.join(tempfile.gettempdir(), f"bm_self_update_{pid}.cmd")
+    def _psq(s: str) -> str:
+        return s.replace("'", "''")
+
     same_path = os.path.normcase(current_exe) == os.path.normcase(installed_exe)
-    extra_copy = "" if same_path else f'copy /Y "{new_exe_path}" "{current_exe}" >nul 2>&1\r\n'
-    script = (
-        "@echo off\r\n"
-        "setlocal\r\n"
-        "set /a tries=0\r\n"
-        ":waitloop\r\n"
-        f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul\r\n'
-        "if not errorlevel 1 (\r\n"
-        "  set /a tries+=1\r\n"
-        "  if %tries% LSS 25 (\r\n"
-        "    ping 127.0.0.1 -n 2 >nul\r\n"
-        "    goto waitloop\r\n"
-        "  )\r\n"
-        ")\r\n"
-        "ping 127.0.0.1 -n 2 >nul\r\n"
-        f'copy /Y "{new_exe_path}" "{installed_exe}" >nul 2>&1\r\n'
-        f"{extra_copy}"
-        f'del /F /Q "{new_exe_path}" >nul 2>&1\r\n'
-        f'start "" "{installed_exe}"\r\n'
-        'del /F /Q "%~f0" >nul 2>&1\r\n'
+    extra_block = "" if same_path else (
+        f"$curExe = '{_psq(current_exe)}'\n"
+        "for ($j = 0; $j -lt 10; $j++) {\n"
+        "  try { Copy-Item -LiteralPath $newExe -Destination $curExe -Force -ErrorAction Stop; break }\n"
+        "  catch { Start-Sleep -Milliseconds 400 }\n"
+        "}\n"
     )
-    with open(bat_path, "w", encoding="utf-8") as f:
-        f.write(script)
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=flags, close_fds=True)
+    ps1_path = os.path.join(tempfile.gettempdir(), f"bm_self_update_{pid}.ps1")
+    ps_script = (
+        "$ErrorActionPreference = 'SilentlyContinue'\n"
+        f"$newExe = '{_psq(new_exe_abs)}'\n"
+        f"$instExe = '{_psq(installed_exe)}'\n"
+        f"$instDir = '{_psq(install_dir)}'\n"
+        "# Wait for PyInstaller child + bootloader parent processes to exit cleanly\n"
+        "for ($i = 0; $i -lt 35; $i++) {\n"
+        "  $procs = Get-Process -Name 'BountyMaster-Companion' -ErrorAction SilentlyContinue\n"
+        "  if (-not $procs) { break }\n"
+        "  Start-Sleep -Milliseconds 400\n"
+        "}\n"
+        "Start-Sleep -Milliseconds 500\n"
+        "# Retry copy until bootloader releases the executable file lock\n"
+        "for ($k = 0; $k -lt 15; $k++) {\n"
+        "  try { Copy-Item -LiteralPath $newExe -Destination $instExe -Force -ErrorAction Stop; break }\n"
+        "  catch { Start-Sleep -Milliseconds 400 }\n"
+        "}\n"
+        f"{extra_block}"
+        "Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue\n"
+        "Start-Process -FilePath $instExe -WorkingDirectory $instDir\n"
+        "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
+    )
+    with open(ps1_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(ps_script)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(
+        [
+            "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden",
+            "-ExecutionPolicy", "Bypass", "-File", ps1_path,
+        ],
+        creationflags=flags,
+        close_fds=True,
+    )
     return True
 
 
