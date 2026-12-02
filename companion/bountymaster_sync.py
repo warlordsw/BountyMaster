@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.6"
+VERSION = "1.2.7"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -332,11 +332,23 @@ def launch_windows_self_update(new_exe_path: str) -> bool:
         "}\n"
         f"{extra_block}"
         "Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue\n"
+        "# Reset PyInstaller onefile environment so the updated .exe unpacks its own fresh _MEI folder\n"
+        "Remove-Item Env:_MEIPASS,Env:_MEIPASS2,Env:_PYI_ARCHIVE_FILE,Env:_PYI_APPLICATION_HOME_DIR,Env:_PYI_PARENT_PROCESS_LEVEL,Env:PYTHONHOME,Env:PYTHONPATH -ErrorAction SilentlyContinue\n"
+        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
         "Start-Process -FilePath $instExe -WorkingDirectory $instDir\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
     )
     with open(ps1_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(ps_script)
+    clean_env = {
+        k: v for k, v in os.environ.items()
+        if not k.upper().startswith(("_MEI", "_PYI_", "PYTHON"))
+    }
+    if "PATH" in clean_env:
+        clean_env["PATH"] = os.pathsep.join(
+            p for p in clean_env["PATH"].split(os.pathsep) if "_MEI" not in p.upper()
+        )
+    clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen(
         [
@@ -344,6 +356,7 @@ def launch_windows_self_update(new_exe_path: str) -> bool:
             "-ExecutionPolicy", "Bypass", "-File", ps1_path,
         ],
         creationflags=flags,
+        env=clean_env,
         close_fds=True,
     )
     return True
