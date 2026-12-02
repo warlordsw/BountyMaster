@@ -19,7 +19,9 @@ local function RefreshCompanionTexts(f)
     f.dlHint:SetText(L("COMP_DL_HINT"))
     f.copyBtn:SetLabel(L("COMP_BTN_COPY"))
     f.copyFeedback:SetText(L("COMP_SRC_LINE", BM.REPO_URL or "https://github.com/warlordsw/BountyMaster"))
-    f.dontShow.text:SetText(L("COMP_DONT_SHOW"))
+    if f.dontShow and f.dontShow.title then
+        f.dontShow.title:SetText(L("COMP_DONT_SHOW"))
+    end
     f.testWantedBtn:SetLabel(L("COMP_BTN_TEST"))
 
     local isTr = BM.GetLang and BM.GetLang() == "tr"
@@ -44,7 +46,7 @@ local function BuildCompanionModal()
     if modal then return modal end
 
     local f = CreateFrame("Frame", "BountyMasterCompanionModal", UIParent)
-    f:SetSize(624, 510)
+    f:SetSize(634, 514)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 24)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -99,7 +101,7 @@ local function BuildCompanionModal()
     f.statusTxt:SetPoint("RIGHT", -12, 0)
     f.statusTxt:SetJustifyH("LEFT")
 
-    local colW = 288
+    local colW = 293
     local colH = 228
 
     -- LEFT: Addon-Only Limitations
@@ -160,26 +162,28 @@ local function BuildCompanionModal()
     f.dlHint = dlBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.dlHint, 9, T.C.muted)
     f.dlHint:SetPoint("TOPLEFT", f.dlTitle, "BOTTOMLEFT", 0, -3)
-    f.dlHint:SetWidth(564)
+    f.dlHint:SetWidth(572)
     f.dlHint:SetJustifyH("LEFT")
 
-    f.urlBox = T.Input(dlBox, 424, 28, 120, "")
+    -- Note: T.Input returns the EditBox frame directly!
+    f.urlBox = T.Input(dlBox, 428, 28, 120, nil)
     f.urlBox:SetPoint("BOTTOMLEFT", 12, 12)
-    f.urlBox.eb:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
-    f.urlBox.eb:SetScript("OnTextChanged", function(eb, userInput)
+    f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
+    f.urlBox:SetScript("OnTextChanged", function(eb, userInput)
         if userInput then
             eb:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
             eb:HighlightText()
         end
     end)
-    f.urlBox.eb:SetScript("OnEditFocusGained", function(eb)
+    f.urlBox:SetScript("OnEditFocusGained", function(eb)
+        T.SetBorderColor(eb, T.C.gold)
         eb:HighlightText()
     end)
 
-    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 138, 28, "gold", function()
-        f.urlBox.eb:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
-        f.urlBox.eb:SetFocus()
-        f.urlBox.eb:HighlightText()
+    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 140, 28, "gold", function()
+        f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
+        f.urlBox:SetFocus()
+        f.urlBox:HighlightText()
         f.copyFeedback:SetText(BM.L("COMP_COPIED"))
         BM.Print("Official Download URL: |cFFF2CE74" .. (BM.DOWNLOAD_URL or "") .. "|r")
     end)
@@ -189,11 +193,15 @@ local function BuildCompanionModal()
     T.Font(f.copyFeedback, 10, T.C.muted)
     f.copyFeedback:SetPoint("TOPLEFT", dlBox, "BOTTOMLEFT", 2, -6)
 
-    -- Footer: checkbox + buttons
-    f.dontShow = T.Check(f, "", false, function(val)
+    -- Footer: ToggleRow checkbox + buttons
+    f.dontShow = T.ToggleRow(f, "", nil, false, function(val)
         if BM.db then BM.db.hideCompanionPrompt = val end
     end)
+    f.dontShow:SetSize(256, 26)
     f.dontShow:SetPoint("BOTTOMLEFT", 18, 16)
+    if f.dontShow.title then
+        T.Font(f.dontShow.title, 10, T.C.muted)
+    end
 
     f.testWantedBtn = T.Button(f, "Preview 'Wanted' Alert", 150, 28, "dark", function()
         if BM.Alerts and BM.Alerts.TestBountyOnYou then
@@ -221,10 +229,10 @@ end
 function BM.OpenCompanionModal()
     local f = BuildCompanionModal()
     RefreshCompanionTexts(f)
-    if BM.db then
+    if BM.db and f.dontShow and f.dontShow.SetChecked then
         f.dontShow:SetChecked(BM.db.hideCompanionPrompt)
     end
-    f.urlBox.eb:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
+    f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
     f:Show()
     f:Raise()
 end

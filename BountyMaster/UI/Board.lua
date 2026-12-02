@@ -163,7 +163,7 @@ local function PopulateCard(card, data)
     local zLabel = (data.seen and data.seen.zone and data.seen.zone ~= "") and data.seen.zone
         or ((data.zone and data.zone ~= "") and data.zone or "Global")
     if sameZone and data.state == "o" then
-        card.zonePill:SetPill("● " .. zLabel, T.C.emeraldSoft, T.C.emerald, T.C.emerald)
+        card.zonePill:SetPill("• " .. zLabel, T.C.emeraldSoft, T.C.emerald, T.C.emerald)
     else
         card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
     end
@@ -956,7 +956,7 @@ local function BuildBoard()
 
     local navItems = {
         { id = "global",      label = "Global Board",   sub = "All active bounties" },
-        { id = "leaderboard", label = "★ Leaderboard",  sub = "Global Rep rankings" },
+        { id = "leaderboard", label = "* Leaderboard",  sub = "Global Rep rankings" },
         { id = "zone",        label = "Current Zone",   sub = "Local filter" },
         { id = "mine",        label = "My Contracts",   sub = "Posted & backed" },
         { id = "history",     label = "History",        sub = "Claimed & closed" },
@@ -1020,7 +1020,7 @@ local function BuildBoard()
     f.compTitle = f.compCard:CreateFontString(nil, "OVERLAY")
     T.Font(f.compTitle, 10, T.C.goldBright)
     f.compTitle:SetPoint("TOPLEFT", 9, -8)
-    f.compTitle:SetText("○ Live Sync: Offline")
+    f.compTitle:SetText("[OFF] Live Sync")
 
     f.compSub = f.compCard:CreateFontString(nil, "OVERLAY")
     T.Font(f.compSub, 9, T.C.ivory)
@@ -1164,7 +1164,7 @@ function BM.RefreshBoard()
 
     local chID = BM.Sync and BM.Sync.GetBountyChannelID()
     if chID then
-        win.chanBtn.text:SetText("● #" .. BM.Sync.ChannelName() .. " (/" .. chID .. ")")
+        win.chanBtn.text:SetText("• #" .. BM.Sync.ChannelName() .. " (/" .. chID .. ")")
         win.chanBtn.text:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
         win.chanBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], T.C.emeraldSoft[4])
         T.SetBorderColor(win.chanBtn, T.C.emerald)

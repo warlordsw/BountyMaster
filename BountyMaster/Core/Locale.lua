@@ -4,17 +4,17 @@ local ADDON, BM = ...
 local LOCALES = {
     en = {
         -- Header & Nav
-        BRAND_SUB            = "#BOUNTYMASTER GLOBAL NETWORK  •  GUILDLESS",
+        BRAND_SUB            = "GLOBAL NETWORK  •  GUILDLESS",
         BTN_POST_BOUNTY      = "+ Post Bounty",
         BTN_BANNED           = "BANNED",
         BTN_SYNC_NOW         = "Sync Now",
         BTN_SYNCING          = "Syncing...",
         BTN_PREVIEW_DEMO     = "Preview Demo",
         BTN_EXIT_DEMO        = "Exit Demo Mode",
-        MY_PROFILE_HINT      = "My Profile & Reputation  >",
+        MY_PROFILE_HINT      = "My Profile & Reputation >",
         NAV_GLOBAL           = "Global Board",
         NAV_GLOBAL_SUB       = "All active bounties",
-        NAV_LB               = "★ Leaderboard",
+        NAV_LB               = "* Leaderboard",
         NAV_LB_SUB           = "Global Rep rankings",
         NAV_ZONE             = "Current Zone",
         NAV_ZONE_SUB         = "Local filter",
@@ -26,9 +26,9 @@ local LOCALES = {
         NAV_SETTINGS_SUB     = "Sync & alerts",
 
         -- Live Sync Rail Card
-        LIVE_OFFLINE         = "|cFFFF7777○ Live Sync: Offline|r",
+        LIVE_OFFLINE         = "|cFFFF7777[OFF] Live Sync|r",
         LIVE_OFFLINE_SUB     = "See limits & 15s setup >",
-        LIVE_CONNECTED       = "|cFF38B27A● Live Sync: Connected|r",
+        LIVE_CONNECTED       = "|cFF38B27A[ON] Live Sync|r",
         LIVE_CONNECTED_SUB   = "Cross-Faction & Alerts ON",
 
         -- Toolbar & Filters
@@ -112,8 +112,8 @@ local LOCALES = {
         -- Companion Modal
         COMP_TITLE           = "BOUNTY MASTER  •  |cFFEFE8DALIVE SYNC COMPANION|r",
         COMP_SUB             = "100% OPEN SOURCE ON GITHUB  •  FREE FOREVER  •  ZERO MEMORY READING",
-        COMP_STATUS_ON       = "|cFF38B27A● LIVE SYNC CONNECTED|r  (Companion v%s)  •  Offline Board, Cross-Faction 2x Rep & Wanted Alerts ACTIVE!",
-        COMP_STATUS_OFF      = "|cFFFF6666○ ADDON-ONLY MODE|r  —  Live Sync Companion is not connected yet. See limitations & free 15s setup below.",
+        COMP_STATUS_ON       = "|cFF38B27A[ONLINE] LIVE SYNC CONNECTED|r  (v%s)  •  Offline Board, Cross-Faction 2x Rep & Wanted Alerts ACTIVE!",
+        COMP_STATUS_OFF      = "|cFFFF6666[OFFLINE] ADDON-ONLY MODE|r  —  Live Sync Companion is not connected yet. See limitations & free 15s setup below.",
         COMP_LEFT_HDR        = "WITHOUT COMPANION (ADDON-ONLY LIMITS)",
         COMP_LIM_1           = "|cFFFF6666×|r  |cFFEFE8DAOnline-Only Sync:|r Bounties only sync while same-faction addon users are online in #BountyMaster or nearby.",
         COMP_LIM_2           = "|cFFFF6666×|r  |cFFEFE8DANo Offline Persistence:|r If everyone logs off, new remote contracts cannot arrive until someone returns.",
@@ -177,17 +177,17 @@ local LOCALES = {
 
     tr = {
         -- Header & Nav
-        BRAND_SUB            = "#BOUNTYMASTER GLOBAL AĞ  •  GUİLD GEREKTİRMEZ",
+        BRAND_SUB            = "GLOBAL AĞ  •  GUILD GEREKMEZ",
         BTN_POST_BOUNTY      = "+ Bounty Koy",
         BTN_BANNED           = "BANLANDI",
         BTN_SYNC_NOW         = "Eşitle",
         BTN_SYNCING          = "Eşitleniyor...",
         BTN_PREVIEW_DEMO     = "Demo Önizleme",
         BTN_EXIT_DEMO        = "Demo'dan Çık",
-        MY_PROFILE_HINT      = "Profilim & İtibarım  >",
+        MY_PROFILE_HINT      = "Profilim & İtibarım >",
         NAV_GLOBAL           = "Global Tahta",
         NAV_GLOBAL_SUB       = "Tüm aktif bountyler",
-        NAV_LB               = "★ Sıralama",
+        NAV_LB               = "* Sıralama",
         NAV_LB_SUB           = "Global İtibar tablosu",
         NAV_ZONE             = "Bu Bölge",
         NAV_ZONE_SUB         = "Bölgesel filtre",
@@ -199,9 +199,9 @@ local LOCALES = {
         NAV_SETTINGS_SUB     = "Senkron & uyarılar",
 
         -- Live Sync Rail Card
-        LIVE_OFFLINE         = "|cFFFF7777○ Canlı Sync: Kapalı|r",
+        LIVE_OFFLINE         = "|cFFFF7777[KAPALI] Canlı Sync|r",
         LIVE_OFFLINE_SUB     = "Kısıtlamalar & 15sn kur >",
-        LIVE_CONNECTED       = "|cFF38B27A● Canlı Sync: Bağlı|r",
+        LIVE_CONNECTED       = "|cFF38B27A[AÇIK] Canlı Sync|r",
         LIVE_CONNECTED_SUB   = "Cross-Faction & Uyarı AÇIK",
 
         -- Toolbar & Filters
@@ -285,8 +285,8 @@ local LOCALES = {
         -- Companion Modal
         COMP_TITLE           = "BOUNTY MASTER  •  |cFFEFE8DACANLI SYNC COMPANION|r",
         COMP_SUB             = "GITHUB'DA %100 AÇIK KAYNAK  •  SONSUZA DEK ÜCRETSİZ  •  BELLEK OKUMA YOK",
-        COMP_STATUS_ON       = "|cFF38B27A● CANLI SYNC BAĞLI|r  (Companion v%s)  •  Offline Tahta, Cross-Faction 2x Rep ve Wanted Uyarıları AKTİF!",
-        COMP_STATUS_OFF      = "|cFFFF6666○ SADECE ADDON MODU|r  —  Canlı Sync henüz bağlı değil. Kısıtlamaları ve ücretsiz 15sn kurulumu aşağıda gör.",
+        COMP_STATUS_ON       = "|cFF38B27A[BAĞLI] CANLI SYNC AKTİF|r  (v%s)  •  Offline Tahta, Cross-Faction 2x Rep ve Wanted Uyarıları AÇIK!",
+        COMP_STATUS_OFF      = "|cFFFF6666[KAPALI] SADECE ADDON MODU|r  —  Canlı Sync henüz bağlı değil. Kısıtlamaları ve ücretsiz 15sn kurulumu aşağıda gör.",
         COMP_LEFT_HDR        = "COMPANION OLMADAN (SADECE ADDON KISITLAMALARI)",
         COMP_LIM_1           = "|cFFFF6666×|r  |cFFEFE8DASadece Online Eşleşme:|r Bountyler yalnızca aynı anda oyunda olan kendi faction kullanıcılarıyla paylaşılır.",
         COMP_LIM_2           = "|cFFFF6666×|r  |cFFEFE8DAOffline Kalıcılık Yok:|r Herkes oyundan çıkarsa uzak kontratlar biri dönene kadar güncellenmez.",
