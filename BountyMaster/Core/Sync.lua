@@ -450,7 +450,7 @@ local function SendGlobalBundleTo(requester)
     local list = {}
     local tsNow = time()
     for _, c in pairs(BM.db.contracts) do
-        if c.state == "o" and (not c.expires or c.expires > tsNow) then
+        if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > tsNow) then
             list[#list + 1] = c
         end
     end

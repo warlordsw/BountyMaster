@@ -496,7 +496,7 @@ function BM.GetContracts(filter)
     local sideFilter = filter.side or "all" -- "all" | "enemy" | "friendly"
 
     for _, c in pairs(BM.ActiveMap()) do
-        if c.state == "o" and c.expires and c.expires <= now then
+        if c.state == "o" and c.expires and c.expires > 0 and c.expires <= now then
             c.state = "e"
             c.closedAt = c.expires
         end
@@ -587,7 +587,7 @@ function BM.ExpireContracts()
     local changed = false
     local total = 0
     for key, c in pairs(map) do
-        if c.state == "o" and c.expires and c.expires <= now then
+        if c.state == "o" and c.expires and c.expires > 0 and c.expires <= now then
             c.state = "e"
             c.closedAt = c.expires
             changed = true
@@ -688,8 +688,8 @@ function BM.UpsertRemote(data, fromSync)
     end
 
     local created = tonumber(data.created) or now
-    local expires = tonumber(data.expires) or (created + (BM.db.defaultDays or 5) * BM.DAY)
-    if (data.state or "o") == "o" and expires <= now then return nil, false end
+    local expires = tonumber(data.expires) or 0
+    if (data.state or "o") == "o" and expires > 0 and expires <= now then return nil, false end
 
     local c = {
         key = key,
@@ -748,7 +748,6 @@ function BM.PostContract(targetInfo, copper, note, opts)
     if opts.mapID and opts.mapID > 0 then mapID = opts.mapID end
 
     local now = time()
-    local days = math.max(1, math.min(7, tonumber(opts.days) or (BM.db and BM.db.defaultDays) or 5))
     local map = BM.ActiveMap()
 
     local myOpen = 0
@@ -760,7 +759,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
                 c.side = side
                 c.zone = zoneName
                 c.mapID = mapID
-                c.expires = now + days * BM.DAY
+                c.expires = 0 -- Permanent until fulfilled or withdrawn by poster
                 c.class = targetInfo.class or c.class
                 c.race = targetInfo.race or c.race
                 c.level = targetInfo.level or c.level
@@ -815,7 +814,7 @@ function BM.PostContract(targetInfo, copper, note, opts)
         zone = zoneName,
         mapID = mapID,
         created = now,
-        expires = now + days * BM.DAY,
+        expires = 0, -- Permanent until fulfilled or withdrawn by poster
         state = "o",
         pot = {},
         updated = now,
@@ -1511,7 +1510,7 @@ function BM.ToggleDemoMode(force)
                 key = "Kaelen#1", id = 1, poster = "Kaelen Voss", target = "Vexblade", side = "enemy",
                 class = "ROGUE", race = "Undead", level = 60, reward = 25 * 10000,
                 note = "Camping flight master! Click Take Job (3/10 slots) -> 1h hunt timer starts.",
-                zone = zone, mapID = mapID, created = now - 420, expires = now + 5 * BM.DAY,
+                zone = zone, mapID = mapID, created = now - 420, expires = 0,
                 state = "o", pot = { ["Tharok Iron"] = 10 * 10000, ["Lyra Dawn"] = 5 * 10000 },
                 hunters = {
                     ["lyra dawn"]   = { name = "Lyra Dawn",   class = "ROGUE",   level = 60, takenAt = now - 720,  expiresAt = now + 2880, state = "active" },
@@ -1524,7 +1523,7 @@ function BM.ToggleDemoMode(force)
                 key = "Mira#2", id = 2, poster = "Mira Storm", target = "Grommashor", side = "enemy",
                 class = "WARRIOR", race = "Orc", level = 60, reward = 0,
                 note = "FULL (10/10 hunters active) — visible on board, locked until a slot frees up!",
-                zone = zone, mapID = mapID, created = now - 1600, expires = now + 4 * BM.DAY,
+                zone = zone, mapID = mapID, created = now - 1600, expires = 0,
                 state = "o", pot = {},
                 hunters = {
                     ["hunter 1"]  = { name = "Aeloria",     class = "HUNTER",  level = 60, takenAt = now - 1500, expiresAt = now + 2100, state = "active" },
@@ -1544,7 +1543,7 @@ function BM.ToggleDemoMode(force)
                 key = me .. "#3", id = 3, poster = me, target = "Netherhex", side = "enemy",
                 class = "WARLOCK", race = "Gnome", level = 58, reward = 5 * 10000 + 50 * 100,
                 note = "YOUR posted bounty — see all 3 hunters who accepted this job below!",
-                zone = "Felwood", mapID = 1448, created = now - 3600, expires = now + 5 * BM.DAY,
+                zone = "Felwood", mapID = 1448, created = now - 3600, expires = 0,
                 state = "o", pot = { ["Kaelen Voss"] = 2 * 10000 },
                 hunters = {
                     ["kaelen voss"] = { name = "Kaelen Voss", class = "WARRIOR", level = 60, takenAt = now - 1200, expiresAt = now + 2400, state = "active" },
@@ -1556,7 +1555,7 @@ function BM.ToggleDemoMode(force)
                 key = "Bram#4", id = 4, poster = "Bram Oak", target = "Frostwhisper", side = "enemy",
                 class = "MAGE", race = "Human", level = 60, reward = 20 * 10000,
                 note = "Example: Your 1h job timer expired 4m ago (15m retry CD). Bounty stays open for others!",
-                zone = "Stranglethorn Vale", mapID = 1434, created = now - 5400, expires = now + 4 * BM.DAY,
+                zone = "Stranglethorn Vale", mapID = 1434, created = now - 5400, expires = 0,
                 state = "o", pot = {},
                 hunters = {
                     [HunterKey(me) or "you"] = {

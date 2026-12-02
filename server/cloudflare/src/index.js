@@ -204,7 +204,7 @@ async function handlePostEvent(db, ev, now) {
 
   // Max active open contracts per poster
   const cntRow = await db
-    .prepare("SELECT COUNT(*) AS cnt FROM contracts WHERE poster_lower = ? AND state = 'o' AND expires > ? AND key != ?")
+    .prepare("SELECT COUNT(*) AS cnt FROM contracts WHERE poster_lower = ? AND state = 'o' AND (expires = 0 OR expires > ?) AND key != ?")
     .bind(poster.toLowerCase(), now, key)
     .first();
   if (cntRow && cntRow.cnt >= MAX_OPEN_PER_POSTER) return { ok: false, error: "poster_cap_reached" };
@@ -212,7 +212,8 @@ async function handlePostEvent(db, ev, now) {
   // Same-faction betrayal bounties ALWAYS carry 0 gold (cross-faction mail impossible -> 2x Reputation!)
   const reward = side === "friendly" ? 0 : Math.max(0, Math.min(Math.floor(Number(d.reward) || 0), MAX_REWARD_COPPER));
   const created = Math.min(now + 60, Math.max(now - 30 * DAY_SEC, Number(d.created) || now));
-  const expires = Math.min(created + 7 * DAY_SEC, Math.max(now + 3600, Number(d.expires) || created + 5 * DAY_SEC));
+  // Permanent bounties (expires = 0) stay active until fulfilled or withdrawn by poster
+  const expires = 0;
 
   await db
     .prepare(
@@ -262,7 +263,7 @@ async function handleTakeJobEvent(db, ev, now) {
   const hunter = cleanStr(d.hunter || ev.player, 40);
   if (!key || !hunter) return { ok: false, error: "missing_fields" };
 
-  const c = await db.prepare("SELECT * FROM contracts WHERE key = ? AND state = 'o' AND expires > ?").bind(key, now).first();
+  const c = await db.prepare("SELECT * FROM contracts WHERE key = ? AND state = 'o' AND (expires = 0 OR expires > ?)").bind(key, now).first();
   if (!c) return { ok: false, error: "contract_not_open" };
   const hk = hunter.toLowerCase();
   if (hk === c.poster_lower || hk === c.target_lower) return { ok: false, error: "cannot_take_own" };
@@ -431,7 +432,7 @@ export default {
                COUNT(*) AS total,
                SUM(CASE WHEN target_faction = 'Alliance' THEN 1 ELSE 0 END) AS alliance_targets,
                SUM(CASE WHEN target_faction = 'Horde' THEN 1 ELSE 0 END) AS horde_targets
-             FROM contracts WHERE state = 'o' AND expires > ?`
+             FROM contracts WHERE state = 'o' AND (expires = 0 OR expires > ?)`
           )
           .bind(now)
           .first();
@@ -448,8 +449,8 @@ export default {
       }
 
       if (url.pathname === "/api/bounties" && request.method === "GET") {
-        // Expire overdue open contracts lazily
-        await db.prepare("UPDATE contracts SET state = 'e', updated = ? WHERE state = 'o' AND expires <= ?").bind(now, now).run();
+        // Expire only legacy contracts that have an explicit positive expiry
+        await db.prepare("UPDATE contracts SET state = 'e', updated = ? WHERE state = 'o' AND expires > 0 AND expires <= ?").bind(now, now).run();
 
         const faction = normFaction(url.searchParams.get("faction"));
         const player = cleanStr(url.searchParams.get("player"), 40);
@@ -461,14 +462,14 @@ export default {
           openRows = await db
             .prepare(
               `SELECT * FROM contracts
-               WHERE state = 'o' AND expires > ? AND target_faction != ?
+               WHERE state = 'o' AND (expires = 0 OR expires > ?) AND target_faction != ?
                ORDER BY reward DESC, created DESC LIMIT 250`
             )
             .bind(now, faction)
             .all();
         } else {
           openRows = await db
-            .prepare("SELECT * FROM contracts WHERE state = 'o' AND expires > ? ORDER BY reward DESC, created DESC LIMIT 250")
+            .prepare("SELECT * FROM contracts WHERE state = 'o' AND (expires = 0 OR expires > ?) ORDER BY reward DESC, created DESC LIMIT 250")
             .bind(now)
             .all();
         }
@@ -479,7 +480,7 @@ export default {
         let proofRows = { results: [] };
         if (playerLower) {
           onMeRows = await db
-            .prepare("SELECT * FROM contracts WHERE state = 'o' AND expires > ? AND target_lower = ? ORDER BY reward DESC")
+            .prepare("SELECT * FROM contracts WHERE state = 'o' AND (expires = 0 OR expires > ?) AND target_lower = ? ORDER BY reward DESC")
             .bind(now, playerLower)
             .all();
           myPostedRows = await db

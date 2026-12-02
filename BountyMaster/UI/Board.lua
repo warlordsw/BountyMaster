@@ -356,7 +356,9 @@ local function PopulateCard(card, data)
     elseif rep.paid > 0 then
         repStr = ("  •  |cFF38B27A[Paid: %d]|r"):format(rep.paid)
     end
-    local timeStr = (data.state == "o") and BM.TimeLeft(data.expires) or BM.TimeAgo(data.closedAt or data.doneAt or data.created)
+    local timeStr = (data.state == "o" and data.expires and data.expires > 0)
+        and BM.TimeLeft(data.expires)
+        or BM.TimeAgo((data.state == "o" and data.created) or data.closedAt or data.doneAt or data.created)
     local hunterNamesStr = ""
     if isMine and data.state == "o" and hunterCount > 0 then
         local names = {}
