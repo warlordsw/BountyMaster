@@ -531,6 +531,9 @@ local function BuildProfilePane(parent)
         tile.kicker = tile:CreateFontString(nil, "OVERLAY")
         T.Font(tile.kicker, 9, T.C.gold)
         tile.kicker:SetPoint("TOPLEFT", 14, -12)
+        tile.kicker:SetWidth(266)
+        tile.kicker:SetJustifyH("LEFT")
+        tile.kicker:SetWordWrap(false)
         tile.kicker:SetText(titleTxt)
 
         tile.big = tile:CreateFontString(nil, "OVERLAY")
@@ -540,6 +543,9 @@ local function BuildProfilePane(parent)
         tile.note = tile:CreateFontString(nil, "OVERLAY")
         T.Font(tile.note, 10, T.C.muted)
         tile.note:SetPoint("BOTTOMLEFT", 14, 12)
+        tile.note:SetWidth(266)
+        tile.note:SetJustifyH("LEFT")
+        tile.note:SetWordWrap(false)
         return tile
     end
 
@@ -575,7 +581,7 @@ local function BuildProfilePane(parent)
     end)
     p.goLB:SetPoint("BOTTOMLEFT", 16, 16)
 
-    p.syncBtn = T.Button(p, BM.L("BTN_BROADCAST_REP"), 168, 30, "dark", function()
+    p.syncBtn = T.Button(p, BM.L("BTN_BROADCAST_REP"), 186, 30, "dark", function()
         if BM.Sync and BM.Sync.BroadcastReputation then
             BM.Sync.BroadcastReputation()
             BM.Print("Broadcasted your Reputation profile to the Bounty Master network.")
@@ -691,6 +697,9 @@ local function BuildSettingsPane(parent)
     p.sub = p:CreateFontString(nil, "OVERLAY")
     T.Font(p.sub, 10, T.C.muted)
     p.sub:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4)
+    p.sub:SetWidth(408)
+    p.sub:SetJustifyH("LEFT")
+    p.sub:SetWordWrap(false)
     p.sub:SetText(BM.L("SETTINGS_SUB"))
 
     -- Language selector (top-right of Settings header: default EN, optional TR)
@@ -851,11 +860,14 @@ local function BuildBoard()
     f.brandSub = f.header:CreateFontString(nil, "OVERLAY")
     T.Font(f.brandSub, 9, T.C.muted)
     f.brandSub:SetPoint("TOPLEFT", f.brand, "BOTTOMLEFT", 0, -2)
-    f.brandSub:SetText("#BOUNTYMASTER GLOBAL NETWORK  •  GUILDLESS")
+    f.brandSub:SetWidth(174)
+    f.brandSub:SetJustifyH("LEFT")
+    f.brandSub:SetWordWrap(false)
+    f.brandSub:SetText("GLOBAL NETWORK  •  GUILDLESS")
 
     f.chanBtn = CreateFrame("Button", nil, f.header)
     f.chanBtn:SetHeight(20)
-    f.chanBtn:SetPoint("LEFT", 262, 0)
+    f.chanBtn:SetPoint("LEFT", 236, 0)
     T.Box(f.chanBtn, T.C.emeraldSoft, T.C.emerald)
     f.chanBtn.text = f.chanBtn:CreateFontString(nil, "OVERLAY")
     T.Font(f.chanBtn.text, 10, T.C.emerald)
@@ -866,15 +878,15 @@ local function BuildBoard()
     end)
 
     f.peerPill = T.Pill(f.header, "Mesh Ready", T.C.inset, T.C.muted, T.C.border)
-    f.peerPill:SetPoint("LEFT", f.chanBtn, "RIGHT", 8, 0)
+    f.peerPill:SetPoint("LEFT", f.chanBtn, "RIGHT", 6, 0)
 
     f.closeBtn = T.Button(f.header, "×", 28, 28, "ghost", function() f:Hide() end)
-    f.closeBtn:SetPoint("RIGHT", -12, 0)
+    f.closeBtn:SetPoint("RIGHT", -10, 0)
 
     f.postBtn = T.Button(f.header, "+ Post Bounty", 112, 30, "gold", function()
         BM.OpenPostModal()
     end)
-    f.postBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -8, 0)
+    f.postBtn:SetPoint("RIGHT", f.closeBtn, "LEFT", -6, 0)
 
     f.syncBtn = T.Button(f.header, "Sync Now", 74, 30, "dark", function()
         if BM.Sync then
@@ -938,7 +950,10 @@ local function BuildBoard()
     f.mpHint = f.miniProfile:CreateFontString(nil, "OVERLAY")
     T.Font(f.mpHint, 9, T.C.gold)
     f.mpHint:SetPoint("BOTTOM", 0, 7)
-    f.mpHint:SetText("My Profile & Reputation  >")
+    f.mpHint:SetWidth(RAIL_W - 28)
+    f.mpHint:SetJustifyH("CENTER")
+    f.mpHint:SetWordWrap(false)
+    f.mpHint:SetText("My Profile & Reputation >")
 
     f.miniProfile:SetScript("OnClick", function()
         BM.PlaySFX("click")
@@ -979,11 +994,17 @@ local function BuildBoard()
         nb.title = nb:CreateFontString(nil, "OVERLAY")
         T.Font(nb.title, 12, item.id == "leaderboard" and T.C.goldBright or T.C.ivory)
         nb.title:SetPoint("TOPLEFT", 12, -7)
+        nb.title:SetWidth(114)
+        nb.title:SetJustifyH("LEFT")
+        nb.title:SetWordWrap(false)
         nb.title:SetText(item.label)
 
         nb.sub = nb:CreateFontString(nil, "OVERLAY")
         T.Font(nb.sub, 9, T.C.dim)
         nb.sub:SetPoint("TOPLEFT", nb.title, "BOTTOMLEFT", 0, -2)
+        nb.sub:SetWidth(114)
+        nb.sub:SetJustifyH("LEFT")
+        nb.sub:SetWordWrap(false)
         nb.sub:SetText(item.sub)
 
         nb.count = T.Pill(nb, "0", T.C.inset, T.C.goldBright, T.C.goldDim)
@@ -1020,12 +1041,18 @@ local function BuildBoard()
     f.compTitle = f.compCard:CreateFontString(nil, "OVERLAY")
     T.Font(f.compTitle, 10, T.C.goldBright)
     f.compTitle:SetPoint("TOPLEFT", 9, -8)
+    f.compTitle:SetWidth(RAIL_W - 34)
+    f.compTitle:SetJustifyH("LEFT")
+    f.compTitle:SetWordWrap(false)
     f.compTitle:SetText("[OFF] Live Sync")
 
     f.compSub = f.compCard:CreateFontString(nil, "OVERLAY")
     T.Font(f.compSub, 9, T.C.ivory)
     f.compSub:SetPoint("TOPLEFT", f.compTitle, "BOTTOMLEFT", 0, -3)
-    f.compSub:SetText("Unlock Cross-Faction & Alerts >")
+    f.compSub:SetWidth(RAIL_W - 34)
+    f.compSub:SetJustifyH("LEFT")
+    f.compSub:SetWordWrap(false)
+    f.compSub:SetText("See limits & 15s setup >")
 
     f.compCard:SetScript("OnClick", function()
         BM.PlaySFX("click")
@@ -1084,9 +1111,9 @@ local function BuildBoard()
     end
 
     local sortDefs = {
-        { id = "gold",    label = "Gold",    w = 52 },
-        { id = "newest",  label = "Newest",  w = 60 },
-        { id = "spotted", label = "Spotted", w = 62 },
+        { id = "gold",    label = "Gold",    w = 54 },
+        { id = "newest",  label = "Newest",  w = 66 },
+        { id = "spotted", label = "Spotted", w = 68 },
     }
     f.sortBtns = {}
     local sx = 0

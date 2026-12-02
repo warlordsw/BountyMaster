@@ -46,8 +46,8 @@ local function BuildCompanionModal()
     if modal then return modal end
 
     local f = CreateFrame("Frame", "BountyMasterCompanionModal", UIParent)
-    f:SetSize(634, 514)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 24)
+    f:SetSize(668, 536)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
     f:SetClampedToScreen(true)
@@ -75,10 +75,16 @@ local function BuildCompanionModal()
     f.title = hdr:CreateFontString(nil, "OVERLAY")
     T.Font(f.title, 14, T.C.goldBright)
     f.title:SetPoint("LEFT", emb, "RIGHT", 10, 6)
+    f.title:SetWidth(480)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
 
     f.subtitle = hdr:CreateFontString(nil, "OVERLAY")
     T.Font(f.subtitle, 9, T.C.muted)
     f.subtitle:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -2)
+    f.subtitle:SetWidth(480)
+    f.subtitle:SetJustifyH("LEFT")
+    f.subtitle:SetWordWrap(false)
 
     local closeBtn = T.Button(hdr, "×", 26, 26, "ghost", function() f:Hide() end)
     closeBtn:SetPoint("RIGHT", -12, 0)
@@ -90,9 +96,9 @@ local function BuildCompanionModal()
 
     -- Status banner
     f.statusBar = CreateFrame("Frame", nil, f)
-    f.statusBar:SetHeight(34)
-    f.statusBar:SetPoint("TOPLEFT", 18, -62)
-    f.statusBar:SetPoint("TOPRIGHT", -18, -62)
+    f.statusBar:SetHeight(38)
+    f.statusBar:SetPoint("TOPLEFT", 18, -60)
+    f.statusBar:SetPoint("TOPRIGHT", -18, -60)
     T.Box(f.statusBar, T.C.crimsonSoft, T.C.crimson)
 
     f.statusTxt = f.statusBar:CreateFontString(nil, "OVERLAY")
@@ -101,18 +107,21 @@ local function BuildCompanionModal()
     f.statusTxt:SetPoint("RIGHT", -12, 0)
     f.statusTxt:SetJustifyH("LEFT")
 
-    local colW = 293
-    local colH = 228
+    local colW = 310
+    local colH = 242
 
     -- LEFT: Addon-Only Limitations
     local leftBox = CreateFrame("Frame", nil, f)
     leftBox:SetSize(colW, colH)
-    leftBox:SetPoint("TOPLEFT", 18, -106)
+    leftBox:SetPoint("TOPLEFT", 18, -108)
     T.Box(leftBox, T.C.inset, T.C.crimson)
 
     f.leftHdr = leftBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.leftHdr, 10, T.C.crimson)
     f.leftHdr:SetPoint("TOPLEFT", 12, -11)
+    f.leftHdr:SetWidth(colW - 24)
+    f.leftHdr:SetJustifyH("LEFT")
+    f.leftHdr:SetWordWrap(false)
 
     f.limLines = {}
     local ly = -34
@@ -123,18 +132,21 @@ local function BuildCompanionModal()
         fs:SetWidth(colW - 24)
         fs:SetJustifyH("LEFT")
         f.limLines[i] = fs
-        ly = ly - 47
+        ly = ly - 51
     end
 
     -- RIGHT: With Live Sync Companion
     local rightBox = CreateFrame("Frame", nil, f)
     rightBox:SetSize(colW, colH)
-    rightBox:SetPoint("TOPRIGHT", -18, -106)
+    rightBox:SetPoint("TOPRIGHT", -18, -108)
     T.SkinTexture(rightBox, "card_parchment", T.C.gold, T.C.goldBright)
 
     f.rightHdr = rightBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.rightHdr, 10, T.C.emerald)
     f.rightHdr:SetPoint("TOPLEFT", 12, -11)
+    f.rightHdr:SetWidth(colW - 24)
+    f.rightHdr:SetJustifyH("LEFT")
+    f.rightHdr:SetWordWrap(false)
 
     f.perkLines = {}
     local ry = -34
@@ -145,14 +157,14 @@ local function BuildCompanionModal()
         fs:SetWidth(colW - 24)
         fs:SetJustifyH("LEFT")
         f.perkLines[i] = fs
-        ry = ry - 47
+        ry = ry - 51
     end
 
     -- Download & Trust Box
     local dlBox = CreateFrame("Frame", nil, f)
-    dlBox:SetHeight(98)
-    dlBox:SetPoint("TOPLEFT", 18, -344)
-    dlBox:SetPoint("TOPRIGHT", -18, -344)
+    dlBox:SetHeight(102)
+    dlBox:SetPoint("TOPLEFT", 18, -360)
+    dlBox:SetPoint("TOPRIGHT", -18, -360)
     T.Box(dlBox, T.C.rail, T.C.goldDim, T.C.gold)
 
     f.dlTitle = dlBox:CreateFontString(nil, "OVERLAY")
@@ -162,11 +174,11 @@ local function BuildCompanionModal()
     f.dlHint = dlBox:CreateFontString(nil, "OVERLAY")
     T.Font(f.dlHint, 9, T.C.muted)
     f.dlHint:SetPoint("TOPLEFT", f.dlTitle, "BOTTOMLEFT", 0, -3)
-    f.dlHint:SetWidth(572)
+    f.dlHint:SetWidth(606)
     f.dlHint:SetJustifyH("LEFT")
 
     -- Note: T.Input returns the EditBox frame directly!
-    f.urlBox = T.Input(dlBox, 428, 28, 120, nil)
+    f.urlBox = T.Input(dlBox, 456, 28, 120, nil)
     f.urlBox:SetPoint("BOTTOMLEFT", 12, 12)
     f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
     f.urlBox:SetScript("OnTextChanged", function(eb, userInput)
@@ -180,7 +192,7 @@ local function BuildCompanionModal()
         eb:HighlightText()
     end)
 
-    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 140, 28, "gold", function()
+    f.copyBtn = T.Button(dlBox, "Select Link (Ctrl+C)", 144, 28, "gold", function()
         f.urlBox:SetText(BM.DOWNLOAD_URL or "https://warlordsw.github.io/BountyMaster/#download")
         f.urlBox:SetFocus()
         f.urlBox:HighlightText()
@@ -197,23 +209,23 @@ local function BuildCompanionModal()
     f.dontShow = T.ToggleRow(f, "", nil, false, function(val)
         if BM.db then BM.db.hideCompanionPrompt = val end
     end)
-    f.dontShow:SetSize(256, 26)
-    f.dontShow:SetPoint("BOTTOMLEFT", 18, 16)
+    f.dontShow:SetSize(272, 26)
+    f.dontShow:SetPoint("BOTTOMLEFT", 18, 14)
     if f.dontShow.title then
         T.Font(f.dontShow.title, 10, T.C.muted)
     end
 
-    f.testWantedBtn = T.Button(f, "Preview 'Wanted' Alert", 150, 28, "dark", function()
+    f.testWantedBtn = T.Button(f, "Preview 'Wanted' Alert", 158, 28, "dark", function()
         if BM.Alerts and BM.Alerts.TestBountyOnYou then
             BM.Alerts.TestBountyOnYou()
         end
     end)
-    f.testWantedBtn:SetPoint("BOTTOMRIGHT", -196, 16)
+    f.testWantedBtn:SetPoint("BOTTOMRIGHT", -202, 14)
 
-    f.skipBtn = T.Button(f, "Continue Addon-Only", 170, 28, "ghost", function()
+    f.skipBtn = T.Button(f, "Continue Addon-Only", 176, 28, "ghost", function()
         f:Hide()
     end)
-    f.skipBtn:SetPoint("BOTTOMRIGHT", -18, 16)
+    f.skipBtn:SetPoint("BOTTOMRIGHT", -18, 14)
 
     BM.Listen("LANG_CHANGED", function()
         if modal and modal:IsShown() then

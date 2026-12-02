@@ -4,7 +4,8 @@ local ADDON, BM = ...
 local Theme = {}
 BM.Theme = Theme
 
-Theme.FONT = "Fonts\\FRIZQT__.TTF"
+Theme.FONT = BM.MEDIA .. "BountyFont.ttf"
+Theme.FONT_FALLBACK = "Fonts\\FRIZQT__.TTF"
 Theme.CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
 Theme.PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
@@ -35,7 +36,10 @@ local function Unpack(col, aOverride)
 end
 
 function Theme.Font(fs, size, color, flags)
-    fs:SetFont(Theme.FONT, size or 12, flags or "")
+    local ok = fs:SetFont(Theme.FONT, size or 12, flags or "")
+    if not ok then
+        fs:SetFont(Theme.FONT_FALLBACK, size or 12, flags or "")
+    end
     local c = color or Theme.C.ivory
     fs:SetTextColor(Unpack(c))
     return fs
@@ -196,7 +200,9 @@ function Theme.Input(parent, w, h, maxLetters, placeholder, numeric)
     e:SetAutoFocus(false)
     e:SetMaxLetters(maxLetters or 64)
     e:SetTextInsets(8, 8, 0, 0)
-    e:SetFont(Theme.FONT, 12, "")
+    if not e:SetFont(Theme.FONT, 12, "") then
+        e:SetFont(Theme.FONT_FALLBACK, 12, "")
+    end
     e:SetTextColor(Unpack(Theme.C.ivory))
     if numeric then
         e:SetNumeric(true)
@@ -297,14 +303,20 @@ function Theme.ToggleRow(parent, label, desc, checked, onToggle)
     row.fill:SetColorTexture(Unpack(Theme.C.gold))
 
     row.title = row:CreateFontString(nil, "OVERLAY")
-    Theme.Font(row.title, 12, Theme.C.ivory)
+    Theme.Font(row.title, 11, Theme.C.ivory)
     row.title:SetPoint("LEFT", row.box, "RIGHT", 10, 0)
+    row.title:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.title:SetJustifyH("LEFT")
+    row.title:SetWordWrap(false)
     row.title:SetText(label or "")
 
     if desc then
         row.desc = row:CreateFontString(nil, "OVERLAY")
-        Theme.Font(row.desc, 10, Theme.C.muted)
+        Theme.Font(row.desc, 9, Theme.C.muted)
         row.desc:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
+        row.desc:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+        row.desc:SetJustifyH("LEFT")
+        row.desc:SetWordWrap(false)
         row.desc:SetText(desc)
     end
 
