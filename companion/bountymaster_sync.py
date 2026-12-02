@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.2.4"
+VERSION = "1.2.5"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -169,8 +169,36 @@ def verify_sha256_bytes(data: bytes, expected_hex: str) -> bool:
     return actual == expected_hex.lower()
 
 
+def get_installed_addon_version(wow_root: str) -> str:
+    """Read ## Version: X.Y.Z from <wow_root>\\Interface\\AddOns\\BountyMaster\\BountyMaster.toc (empty if not installed)."""
+    toc_path = os.path.join(wow_root, "Interface", "AddOns", "BountyMaster", "BountyMaster.toc")
+    if not os.path.isfile(toc_path):
+        return ""
+    try:
+        with open(toc_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                m = re.match(r"^\s*##\s*Version:\s*([^\r\n]+)", line, re.IGNORECASE)
+                if m:
+                    return m.group(1).strip()
+    except OSError:
+        pass
+    return "0.0.0"
+
+
+def _is_valid_wow_forever_root(root: str) -> bool:
+    if not root or not os.path.isdir(root):
+        return False
+    base = os.path.basename(os.path.normpath(root)).lower()
+    if base == "_forever_":
+        return True
+    for marker in ("Interface", "WTF", "Wow.exe", "WowClassic.exe", "WowForever.exe"):
+        if os.path.exists(os.path.join(root, marker)):
+            return True
+    return False
+
+
 def install_addon_zip_bytes(zip_bytes: bytes, custom_dir: str = "") -> int:
-    """Safely extract BountyMaster-Addon.zip into discovered WoW: Forever AddOns folders (preserving CompanionData.lua)."""
+    """Safely extract BountyMaster-Addon.zip into discovered WoW: Forever AddOns folders (creating Interface\\AddOns if needed and preserving CompanionData.lua)."""
     roots = discover_wow_forever_roots(custom_dir)
     if not roots:
         return 0
@@ -178,8 +206,12 @@ def install_addon_zip_bytes(zip_bytes: bytes, custom_dir: str = "") -> int:
     with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
         members = zf.infolist()
         for root in roots:
+            if not _is_valid_wow_forever_root(root):
+                continue
             addons_dir = os.path.join(root, "Interface", "AddOns")
-            if not os.path.isdir(addons_dir):
+            try:
+                os.makedirs(addons_dir, exist_ok=True)
+            except OSError:
                 continue
             target_root = os.path.abspath(addons_dir)
             wrote_any = False
@@ -203,6 +235,58 @@ def install_addon_zip_bytes(zip_bytes: bytes, custom_dir: str = "") -> int:
             if wrote_any:
                 updated_count += 1
     return updated_count
+
+
+def ensure_addon_installed(custom_dir: str = "", status_cb=None):
+    """Auto-install (or upgrade on frozen .exe) the BountyMaster WoW AddOn if missing/outdated."""
+    roots = [r for r in discover_wow_forever_roots(custom_dir) if _is_valid_wow_forever_root(r)]
+    if not roots:
+        return 0, "no_wow"
+    is_frozen = bool(getattr(sys, "frozen", False))
+    needs_install = False
+    for r in roots:
+        ver = get_installed_addon_version(r)
+        if not ver:
+            needs_install = True
+            break
+        if is_frozen and parse_semver(ver) < parse_semver(VERSION):
+            needs_install = True
+            break
+    if not needs_install:
+        return 0, "up_to_date"
+
+    if status_cb:
+        status_cb("Installing BountyMaster WoW AddOn automatically...")
+
+    # Try matching release tag v<VERSION> first; fall back to latest GitHub release
+    tag_dl = f"https://github.com/{GITHUB_REPO}/releases/download/v{VERSION}"
+    candidates = [
+        (f"{tag_dl}/BountyMaster-Addon.zip", f"{tag_dl}/SHA256SUMS.txt"),
+    ]
+    rel = check_latest_github_release()
+    if rel and rel.get("addon_url"):
+        pair = (rel["addon_url"], rel.get("sha_url") or "")
+        if pair not in candidates:
+            candidates.append(pair)
+
+    for zip_url, sha_url in candidates:
+        try:
+            sums = {}
+            if sha_url:
+                try:
+                    sums = parse_sha256sums(download_url_bytes(sha_url, timeout=12).decode("utf-8", errors="ignore"))
+                except Exception:
+                    sums = {}
+            zip_bytes = download_url_bytes(zip_url, timeout=45)
+            exp_zip = sums.get("bountymaster-addon.zip")
+            if exp_zip and not verify_sha256_bytes(zip_bytes, exp_zip):
+                continue
+            count = install_addon_zip_bytes(zip_bytes, custom_dir)
+            if count > 0:
+                return count, "installed"
+        except Exception:
+            continue
+    return 0, "failed"
 
 
 def launch_windows_self_update(new_exe_path: str) -> bool:
@@ -1933,6 +2017,7 @@ class CompanionApp:
         self._update_banner_visible = False
         self._announced_update_tag = ""
         self._last_update_check_ts = 0.0
+        self._addon_checked_roots = set()
 
         self.root = tk.Tk()
         self.root.title(f"Bounty Master — Live Sync Companion v{VERSION}")
@@ -2652,6 +2737,22 @@ class CompanionApp:
         threading.Thread(target=self.run_one_sync, daemon=True).start()
 
     def run_one_sync(self):
+        # Auto-install (or sync version of) BountyMaster WoW AddOn if missing in discovered _forever_ folders
+        try:
+            roots = [os.path.normcase(os.path.abspath(r)) for r in discover_wow_forever_roots(self.custom_dir) if _is_valid_wow_forever_root(r)]
+            unseen = [r for r in roots if r not in self._addon_checked_roots]
+            if unseen:
+                for r in unseen:
+                    self._addon_checked_roots.add(r)
+                def _addon_msg(txt):
+                    try:
+                        self.root.after(0, lambda: self.lbl_wow.config(text=txt, fg="#f4d37e"))
+                    except Exception:
+                        pass
+                ensure_addon_installed(self.custom_dir, status_cb=_addon_msg)
+        except Exception:
+            pass
+
         sv_files = [self.explicit_sv] if self.explicit_sv else find_wow_saved_variables(self.custom_dir)
         last_info = None
         for p in sv_files:
