@@ -186,8 +186,8 @@ local LOCALES = {
         PROOF_BTN_LOCKED     = "Target Corpse First",
         PROOF_CAPTURED       = "|cFF38B27AProof photo captured!|r Bounty on %s is now fulfilled and sent to the poster!",
         PROOF_DEMO_DONE      = "|cFF38B27ADemo proof screenshot saved!|r Check _forever_\\Screenshots (or Companion Trophy Viewer).",
-        PROOF_EXPIRED        = "|cFFE5A93B2-min photo window expired!|r Bounty on %s completed with |cFFF2CE7410%% (1/10) reward|r (no photo proof).",
-        PROOF_NO_PHOTO_TAG   = "NO PHOTO (10%)",
+        PROOF_EXPIRED        = "|cFFE5A93B2-min photo window expired!|r Bounty on %s completed with |cFFF2CE7450%% (half) reward|r (no photo proof).",
+        PROOF_NO_PHOTO_TAG   = "NO PHOTO (50%)",
 
         -- Take Job / 10-Hunter Cap / 1h Timer / 15m Retry CD / Failure Reasons
         BTN_TAKE_JOB         = "Take Job",
@@ -426,8 +426,8 @@ local LOCALES = {
         PROOF_BTN_LOCKED     = "Önce Cesede Tıkla",
         PROOF_CAPTURED       = "|cFF38B27AKanıt fotoğrafı alındı!|r %s bountysi tamamlandı ve ilan sahibine iletildi!",
         PROOF_DEMO_DONE      = "|cFF38B27ADemo kanıt fotoğrafı kaydedildi!|r Companion penceresi veya Screenshots klasöründen görebilirsin.",
-        PROOF_EXPIRED        = "|cFFE5A93B2 dakikalık foto süresi doldu!|r %s bountysi kanıtsız olarak |cFFF2CE74%%10 (1/10) ödülle|r tamamlandı.",
-        PROOF_NO_PHOTO_TAG   = "FOTOSUZ (%10)",
+        PROOF_EXPIRED        = "|cFFE5A93B2 dakikalık foto süresi doldu!|r %s bountysi kanıtsız olarak |cFFF2CE74%%50 (yarı) ödülle|r tamamlandı.",
+        PROOF_NO_PHOTO_TAG   = "FOTOSUZ (%50)",
 
         -- Take Job / 10-Hunter Cap / 1h Timer / 15m Retry CD / Failure Reasons
         BTN_TAKE_JOB         = "Görevi Al",

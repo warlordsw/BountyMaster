@@ -321,7 +321,7 @@ async function handleFulfillEvent(db, ev, now) {
     proofImg = d.proofImage;
   }
   const noPhotoPenalty = Boolean(d.noPhotoPenalty) && !proofImg;
-  const finalReward = noPhotoPenalty ? Math.floor((c.reward || 0) * 0.10) : (c.reward || 0);
+  const finalReward = noPhotoPenalty ? Math.floor((c.reward || 0) * 0.50) : (c.reward || 0);
   const nextState = finalReward > 0 ? "d" : "p";
 
   const hunters = parseHunters(c.hunters_json, now);
@@ -349,7 +349,7 @@ async function handleFulfillEvent(db, ev, now) {
     const allowed = await checkAndSetCooldown(db, cdKey, now);
     if (allowed) {
       const baseRep = isDouble ? REP_DOUBLE : REP_KILL;
-      repAwarded = noPhotoPenalty ? Math.max(1, Math.floor(baseRep * 0.10)) : baseRep;
+      repAwarded = noPhotoPenalty ? Math.max(1, Math.floor(baseRep * 0.50)) : baseRep;
       await awardRep(db, {
         name: hunter,
         faction: ev.faction || oppositeFaction(c.target_faction),
