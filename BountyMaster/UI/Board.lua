@@ -1650,7 +1650,7 @@ local function BuildBoard()
     f.toolbar:SetPoint("TOPLEFT", 12, -10)
     f.toolbar:SetPoint("TOPRIGHT", -12, -10)
 
-    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 142 or 280, 30, 40, "Search target, zone, note...")
+    f.searchBox = T.Input(f.toolbar, BM.ALLOW_SAME_FACTION and 158 or 280, 30, 40, "Search...")
     f.searchBox:SetPoint("LEFT", 0, 0)
     f.searchBox._onChange = function(_, text)
         searchQuery = text or ""
@@ -1664,7 +1664,7 @@ local function BuildBoard()
         { id = "friendly", label = "Same Faction", w = 94 },
     }
     f.sideBtns = {}
-    local fx = 148
+    local fx = 164
     for _, sd in ipairs(sideDefs) do
         local fb = T.Button(f.toolbar, sd.label, sd.w, 28, "ghost", function()
             sideFilter = sd.id
