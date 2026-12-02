@@ -974,6 +974,9 @@ function BM.FulfilContract(c, hunter, zone, isLocalKill, proof)
             doneAt = now,
             proofPhoto = proof.proofPhoto and true or false,
             proofAt = proof.proofAt or now,
+            cropX = proof.cropX,
+            cropY = proof.cropY,
+            hasPlate = proof.hasPlate and true or false,
         })
         if BM.Sync then
             BM.Sync.BroadcastFulfil(c, proof.victimGUID or c.guid)

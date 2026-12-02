@@ -117,9 +117,14 @@ local function ExecuteProofSnap()
     local job = pending
 
     -- Ensure enemy nameplates & player names are visible for the proof photo (safe out of combat)
+    local prevFriendPlates = nil
     if not (InCombatLockdown and InCombatLockdown()) and SetCVar then
         pcall(SetCVar, "nameplateShowEnemies", "1")
         pcall(SetCVar, "UnitNameEnemyPlayerName", "1")
+        if job.isDemo and GetCVar then
+            prevFriendPlates = GetCVar("nameplateShowFriends")
+            pcall(SetCVar, "nameplateShowFriends", "1")
+        end
     end
 
     -- Hide prompt card (and main board if open) momentarily so corpse + nameplate are 100% unobstructed!
@@ -142,12 +147,32 @@ local function ExecuteProofSnap()
     seal:Show()
 
     local snapEpoch = time()
-    C_Timer.After(0.16, function()
+    C_Timer.After(0.24, function()
+        -- Read exact normalized screen coordinates of the target's nameplate so Companion
+        -- automatically crops & zooms tightly onto ONLY the target character + nameplate!
+        local cropX, cropY, hasPlate = 0.50, 0.46, false
+        if C_NamePlate and C_NamePlate.GetNamePlateForUnit and UIParent then
+            local plate = C_NamePlate.GetNamePlateForUnit("target")
+            if plate and plate.GetCenter then
+                local px, py = plate:GetCenter()
+                local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
+                if px and py and uiW and uiH and uiW > 0 and uiH > 0 then
+                    local scale = (plate:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+                    cropX = math.max(0.05, math.min(0.95, (px * scale) / uiW))
+                    cropY = math.max(0.05, math.min(0.95, 1.0 - ((py * scale) / uiH)))
+                    hasPlate = true
+                end
+            end
+        end
+
         if Screenshot then
             pcall(Screenshot)
         end
         C_Timer.After(0.40, function()
             if sealFrame then sealFrame:Hide() end
+            if prevFriendPlates ~= nil and not (InCombatLockdown and InCombatLockdown()) and SetCVar then
+                pcall(SetCVar, "nameplateShowFriends", prevFriendPlates)
+            end
             if reopenBoard and BountyMasterBoardFrame then BountyMasterBoardFrame:Show() end
             snapping = false
             pending = nil
@@ -155,7 +180,7 @@ local function ExecuteProofSnap()
 
             if job.isDemo then
                 BM.Print(BM.L("PROOF_DEMO_DONE"))
-                -- Queue a DEMO_PROOF event so Companion can immediately open the Trophy Viewer locally!
+                -- Queue a DEMO_PROOF event with exact target nameplate coordinates for zoomed Trophy Viewer!
                 if BM.QueueCompanionOut then
                     BM.QueueCompanionOut("DEMO_PROOF", {
                         key = "demo#proof_" .. tostring(snapEpoch),
@@ -165,6 +190,9 @@ local function ExecuteProofSnap()
                         zone = job.zone or "Azeroth",
                         reward = 25 * 10000,
                         proofAt = snapEpoch,
+                        cropX = math.floor(cropX * 1000) / 1000,
+                        cropY = math.floor(cropY * 1000) / 1000,
+                        hasPlate = hasPlate,
                     })
                 end
                 if BM.KillFX then BM.KillFX.PlayDemo() end
@@ -177,6 +205,9 @@ local function ExecuteProofSnap()
                     killerLevel = job.killerLevel,
                     proofPhoto = true,
                     proofAt = snapEpoch,
+                    cropX = math.floor(cropX * 1000) / 1000,
+                    cropY = math.floor(cropY * 1000) / 1000,
+                    hasPlate = hasPlate,
                 })
             end
             BM.Print(BM.L("PROOF_CAPTURED", BM.ShortDisplay(job.victimName)))

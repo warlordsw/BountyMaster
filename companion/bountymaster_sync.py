@@ -303,16 +303,46 @@ def find_latest_screenshot_for_proof(proof_at: int, custom_dir: str = ""):
     return best_path
 
 
-def encode_proof_jpeg_b64(img_path: str) -> str:
-    """Resize WoW screenshot cleanly to ~60-90KB JPEG base64 for fast server & poster display."""
+def load_zoomed_proof_image(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False):
+    """
+    Crop & zoom tightly onto ONLY the targeted character + their floating Nameplate,
+    stripping away WoW chat, action bars, minimap, and quest tracker!
+    """
+    from PIL import Image
+    im = Image.open(img_path).convert("RGB")
+    w, h = im.size
+
+    if has_plate and crop_x is not None and crop_y is not None:
+        # Nameplate sits right above the character's head -> shift vertical center slightly below plate
+        cx = max(0.05, min(0.95, float(crop_x))) * w
+        cy = max(0.05, min(0.95, float(crop_y) + 0.085)) * h
+        box_w = int(w * 0.34)
+        box_h = int(h * 0.44)
+    else:
+        # Clean center-playfield zoom (removes chat, minimap, quest tracker, and bottom action bars)
+        cx = w * 0.50
+        cy = h * 0.48
+        box_w = int(w * 0.44)
+        box_h = int(h * 0.50)
+
+    x1 = int(max(0, min(w - box_w, cx - box_w / 2)))
+    y1 = int(max(0, min(h - box_h, cy - box_h / 2)))
+    x2 = min(w, x1 + box_w)
+    y2 = min(h, y1 + box_h)
+
+    cropped = im.crop((x1, y1, x2, y2))
+    cropped = cropped.resize((780, 438), Image.Resampling.LANCZOS)
+    return cropped
+
+
+def encode_proof_jpeg_b64(img_path: str, crop_x=None, crop_y=None, has_plate: bool = False) -> str:
+    """Crop-zoom onto target + nameplate and encode to ~50-85KB JPEG base64."""
     if not img_path or not os.path.isfile(img_path):
         return ""
     try:
-        from PIL import Image
-        im = Image.open(img_path).convert("RGB")
-        im.thumbnail((960, 540), Image.Resampling.LANCZOS)
+        zoomed = load_zoomed_proof_image(img_path, crop_x=crop_x, crop_y=crop_y, has_plate=has_plate)
         buf = io.BytesIO()
-        im.save(buf, format="JPEG", quality=76, optimize=True)
+        zoomed.save(buf, format="JPEG", quality=80, optimize=True)
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return ""
@@ -818,11 +848,18 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 if show_overlay and ss_path:
                     copper = int(ev_data.get("reward") or 0)
                     rtxt = f"{copper // 10000}g" if copper >= 10000 else "2x REP"
+                    b64 = encode_proof_jpeg_b64(
+                        ss_path,
+                        crop_x=ev_data.get("cropX"),
+                        crop_y=ev_data.get("cropY"),
+                        has_plate=bool(ev_data.get("hasPlate")),
+                    )
                     show_trophy_proof_window(
                         target=str(ev_data.get("target") or "Target"),
                         hunter=str(ev_data.get("doneBy") or "Hunter"),
                         zone=str(ev_data.get("zone") or "Azeroth"),
                         reward_text=rtxt,
+                        img_b64=b64,
                         img_path=ss_path,
                         parent_root=parent_root,
                     )
@@ -831,7 +868,12 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             p_at = int(ev_data.get("proofAt") or ev_data.get("doneAt") or time.time())
             ss_path = find_latest_screenshot_for_proof(p_at, custom_dir)
             if ss_path:
-                b64 = encode_proof_jpeg_b64(ss_path)
+                b64 = encode_proof_jpeg_b64(
+                    ss_path,
+                    crop_x=ev_data.get("cropX"),
+                    crop_y=ev_data.get("cropY"),
+                    has_plate=bool(ev_data.get("hasPlate")),
+                )
                 if b64:
                     ev_data = dict(ev_data)
                     ev_data["proofImage"] = b64
