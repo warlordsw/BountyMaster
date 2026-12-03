@@ -1,0 +1,98 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Bounty Master Live Sync Companion"
+           Manufacturer="Bounty Master (Open Source)"
+           Version="$(var.AppVersion)"
+           UpgradeCode="8E9B3C4A-5F2D-4C1B-9A7E-6D4F8E2A1B90"
+           Scope="perUser">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Bounty Master Live Sync Companion is already installed."
+                  AllowSameVersionUpgrades="yes" />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+
+    <Icon Id="AppIcon.ico" SourceFile="companion\bountymaster.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://warlordsw.github.io/BountyMaster/" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/warlordsw/BountyMaster/issues" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="companion\license.rtf" />
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Bounty Master Live Sync Companion" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#MainExeFile]" />
+
+    <CustomAction Id="LaunchApplication"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes" />
+
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="BountyMaster" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="Bounty Master" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="MainFeature" Title="Bounty Master Live Sync Companion" Level="1">
+      <ComponentGroupRef Id="MainExeGroup" />
+      <ComponentGroupRef Id="RuntimeFilesGroup" />
+      <ComponentGroupRef Id="ShortcutGroup" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="MainExeGroup" Directory="INSTALLFOLDER">
+      <Component Id="MainExeComponent" Guid="D1A4B2E3-7C91-4E58-A23F-1B89E4F2C601">
+        <RegistryKey Root="HKCU" Key="Software\BountyMaster\Companion">
+          <RegistryValue Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+        </RegistryKey>
+        <File Id="MainExeFile" Source="dist\BountyMaster-Companion\BountyMaster-Companion.exe" KeyPath="no" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="RuntimeFilesGroup" Directory="INSTALLFOLDER">
+      <Files Include="dist\BountyMaster-Companion\**">
+        <Exclude Files="dist\BountyMaster-Companion\BountyMaster-Companion.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShortcutGroup">
+      <Component Id="StartMenuShortcutComponent" Directory="AppProgramMenuFolder" Guid="E2B5C3F4-8D02-4F69-B34A-2C90F5A3D702">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="Bounty Master Live Sync"
+                  Description="Bounty Master Live Sync Companion for WoW: Forever"
+                  Target="[#MainExeFile]"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RemoveFolder Id="RemoveAppProgramMenuFolder" Directory="AppProgramMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\BountyMaster\Companion" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcutComponent" Directory="DesktopFolder" Guid="F3C6D4A5-9E13-4A70-C45B-3D01A6B4E803">
+        <Shortcut Id="DesktopShortcut"
+                  Name="Bounty Master Live Sync"
+                  Description="Bounty Master Live Sync Companion for WoW: Forever"
+                  Target="[#MainExeFile]"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU" Key="Software\BountyMaster\Companion" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

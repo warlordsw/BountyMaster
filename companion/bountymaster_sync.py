@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.5.5"
+VERSION = "1.5.6"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -120,8 +120,8 @@ def check_latest_github_release():
                 "tag": tag,
                 "version": tag.lstrip("vV"),
                 "html_url": str(data.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}"),
-                "setup_url": assets.get("BountyMaster-Setup.exe") or f"{base_dl}/BountyMaster-Setup.exe",
-                "exe_url": assets.get("BountyMaster-Setup.exe") or assets.get("BountyMaster-Companion.exe") or f"{base_dl}/BountyMaster-Setup.exe",
+                "setup_url": assets.get("BountyMaster-Setup.msi") or assets.get("BountyMaster-Setup.exe") or f"{base_dl}/BountyMaster-Setup.msi",
+                "exe_url": assets.get("BountyMaster-Setup.msi") or assets.get("BountyMaster-Setup.exe") or assets.get("BountyMaster-Companion.exe") or f"{base_dl}/BountyMaster-Setup.msi",
                 "addon_url": assets.get("BountyMaster-Addon.zip") or f"{base_dl}/BountyMaster-Addon.zip",
                 "sha_url": assets.get("SHA256SUMS.txt") or f"{base_dl}/SHA256SUMS.txt",
             }
@@ -145,8 +145,8 @@ def check_latest_github_release():
                 "tag": tag,
                 "version": tag.lstrip("vV"),
                 "html_url": final_url,
-                "setup_url": f"{base_dl}/BountyMaster-Setup.exe",
-                "exe_url": f"{base_dl}/BountyMaster-Setup.exe",
+                "setup_url": f"{base_dl}/BountyMaster-Setup.msi",
+                "exe_url": f"{base_dl}/BountyMaster-Setup.msi",
                 "addon_url": f"{base_dl}/BountyMaster-Addon.zip",
                 "sha_url": f"{base_dl}/SHA256SUMS.txt",
             }
@@ -292,21 +292,28 @@ def ensure_addon_installed(custom_dir: str = "", status_cb=None):
 
 
 def launch_windows_installer_update(installer_path: str) -> bool:
-    """Launch the SHA256-verified Inno Setup installer for a clean silent upgrade (zero PowerShell)."""
+    """Launch the SHA256-verified Windows MSI/EXE installer for a clean upgrade."""
     if os.name != "nt" or not os.path.isfile(installer_path):
         return False
+    abs_path = os.path.abspath(installer_path)
     try:
-        subprocess.Popen(
-            [
-                os.path.abspath(installer_path),
-                "/VERYSILENT",
-                "/SUPPRESSMSGBOXES",
-                "/NORESTART",
-                "/CLOSEAPPLICATIONS",
-                "/RESTARTAPPLICATIONS",
-            ],
-            close_fds=True,
-        )
+        if abs_path.lower().endswith(".msi"):
+            subprocess.Popen(
+                ["msiexec.exe", "/i", abs_path],
+                close_fds=True,
+            )
+        else:
+            subprocess.Popen(
+                [
+                    abs_path,
+                    "/VERYSILENT",
+                    "/SUPPRESSMSGBOXES",
+                    "/NORESTART",
+                    "/CLOSEAPPLICATIONS",
+                    "/RESTARTAPPLICATIONS",
+                ],
+                close_fds=True,
+            )
         return True
     except Exception:
         return False
@@ -2251,24 +2258,31 @@ class CompanionApp:
                     self.root.after(0, _reset_src)
                     return
 
-                # 3) Download & SHA256-verify new Companion Setup installer
+                # 3) Download & SHA256-verify new Companion Setup installer (.msi or .exe)
                 dl_url = rel.get("setup_url") or rel.get("exe_url")
+                is_msi = str(dl_url or "").lower().endswith(".msi")
                 _set_sub(f"Downloading Companion {tag} (0%)...")
                 exe_bytes = download_url_bytes(
                     dl_url,
                     timeout=90,
                     progress_cb=lambda pct: _set_sub(f"Downloading Companion {tag} ({pct}%)..."),
                 )
-                if len(exe_bytes) < 500_000 or not exe_bytes.startswith(b"MZ"):
+                valid_magic = exe_bytes.startswith(b"\xD0\xCF\x11\xE0") if is_msi else exe_bytes.startswith(b"MZ")
+                if len(exe_bytes) < 500_000 or not valid_magic:
                     _fail("Downloaded file is invalid (release may still be building — retry in 1 min).")
                     return
-                exp_sha = sums.get("bountymaster-setup.exe") or sums.get("bountymaster-companion.exe")
+                exp_sha = (
+                    sums.get("bountymaster-setup.msi")
+                    if is_msi
+                    else (sums.get("bountymaster-setup.exe") or sums.get("bountymaster-companion.exe"))
+                )
                 if exp_sha and not verify_sha256_bytes(exe_bytes, exp_sha):
                     _fail("Companion SHA256 mismatch — update aborted for safety.")
                     return
 
-                _set_sub("SHA256 verified! Installing & restarting...", "#38b27a")
-                staged_setup = os.path.join(tempfile.gettempdir(), "BountyMaster-Setup-Update.exe")
+                _set_sub("SHA256 verified! Launching Windows Installer...", "#38b27a")
+                ext = ".msi" if is_msi else ".exe"
+                staged_setup = os.path.join(tempfile.gettempdir(), f"BountyMaster-Setup-Update{ext}")
                 with open(staged_setup, "wb") as f:
                     f.write(exe_bytes)
 
