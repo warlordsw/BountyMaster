@@ -137,12 +137,12 @@
     nav_dl: "Download",
     nav_cta: "Download Free",
     hero_pill: "WoW: Forever 1.60.1 • 100% Free &amp; Open Source",
-    hero_vt: "✓ VirusTotal 0/68 Clean (v1.5.7)",
+    hero_vt: "✓ VirusTotal 0/68 Clean (v1.5.8)",
     hero_h1_a: "Got ganked?",
     hero_h1_b: "Put gold on their head. Let the server handle it.",
     hero_lead:
       "A guildless, completely free World PvP bounty board I built for WoW: Forever. Put gold on whoever killed you and let bounty hunters track them down. No fake names, no chat spam — plus 1-click Layer Hop and Mailbox payouts.",
-    hero_btn_dl: "Download Now (v1.5.7)",
+    hero_btn_dl: "Download Now (v1.5.8)",
     hero_btn_sim: "Try In-Game Effects ↓",
     trust_1: "No guild required",
     trust_2: "GUID verified &amp; 2-Strike ban",
@@ -256,7 +256,7 @@
     cr_3_d: "Open verified kill screenshots in 1 click and let enemy hunters take out same-faction griefers.",
     cr_4_t: "Zero-ZIP Auto-Install &amp; 1-Click Updates",
     cr_4_d: "No manual folder copying — future releases update both the Companion and WoW AddOn automatically.",
-    dl_kicker: "DOWNLOADS • v1.5.7",
+    dl_kicker: "DOWNLOADS • v1.5.8",
     dl_title: "Install in 30 Seconds, Start Hunting",
     dl_sub:
       "Every release is compiled directly from public source in GitHub Actions and auto-submitted to VirusTotal.",
