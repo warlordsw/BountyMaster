@@ -2,142 +2,76 @@
   "use strict";
 
   // =========================================================================
-  // 1. Web Audio API In-Game SFX Engine (1:1 cadence & RPG feel per SOUNDKIT)
+  // 1. Real In-Game Audio Player (reads from docs/assets/sfx/*.ogg|mp3|wav)
   // =========================================================================
-  let audioCtx = null;
   let soundEnabled = true;
 
-  function getCtx() {
-    if (!soundEnabled) return null;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    } catch (_) {
-      return null;
+  const SFX_FILES = {
+    readyCheck: "ready_check",
+    raidWarning: "raid_warning",
+    questComplete: "quest_complete",
+    killImpact: "epic_toast",
+    layerHop: "epic_toast",
+    daggerFly: "legendary_toast",
+    coin: "coin",
+    click: "click",
+  };
+
+  const sfxCache = {};
+
+  function playRealSfx(key, volume) {
+    if (!soundEnabled) return;
+    const base = SFX_FILES[key];
+    if (!base) return;
+    const vol = typeof volume === "number" ? volume : 0.85;
+
+    if (sfxCache[base] === false) return;
+
+    if (typeof sfxCache[base] === "string") {
+      try {
+        const a = new Audio(sfxCache[base]);
+        a.volume = vol;
+        a.play().catch(() => {});
+      } catch (_) {}
+      return;
     }
-  }
 
-  function playTone(ctx, freq, startOffset, duration, type, gainPeak, endFreq) {
-    const t0 = ctx.currentTime + startOffset;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type || "triangle";
-    osc.frequency.setValueAtTime(freq, t0);
-    if (endFreq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+    // Try .ogg first (Wowhead default), then .mp3, then .wav
+    const exts = ["ogg", "mp3", "wav"];
+    let idx = 0;
+    function tryNext() {
+      if (idx >= exts.length) {
+        sfxCache[base] = false;
+        return;
+      }
+      const url = `assets/sfx/${base}.${exts[idx++]}`;
+      const a = new Audio();
+      a.volume = vol;
+      a.preload = "auto";
+      a.addEventListener(
+        "canplaythrough",
+        () => {
+          sfxCache[base] = url;
+          a.play().catch(() => {});
+        },
+        { once: true }
+      );
+      a.addEventListener("error", tryNext, { once: true });
+      a.src = url;
+      a.load();
     }
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.02, duration * 0.25));
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + duration + 0.03);
-  }
-
-  function playNoiseSweep(ctx, startOffset, duration, startHz, endHz, gainPeak) {
-    const t0 = ctx.currentTime + startOffset;
-    const sr = ctx.sampleRate;
-    const len = Math.max(1, Math.floor(sr * duration));
-    const buf = ctx.createBuffer(1, len, sr);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1);
-
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.Q.value = 2.6;
-    filter.frequency.setValueAtTime(startHz, t0);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(80, endHz), t0 + duration);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(ctx.destination);
-    src.start(t0);
-    src.stop(t0 + duration + 0.02);
+    tryNext();
   }
 
   const SFX = {
-    click() {
-      const ctx = getCtx();
-      if (!ctx) return;
-      playTone(ctx, 560, 0, 0.045, "triangle", 0.10, 320);
-      playTone(ctx, 980, 0.005, 0.03, "sine", 0.05, 620);
-    },
-    coin() {
-      const ctx = getCtx();
-      if (!ctx) return;
-      playTone(ctx, 1318.5, 0.00, 0.16, "sine", 0.12);
-      playTone(ctx, 1760.0, 0.06, 0.24, "sine", 0.14);
-      playTone(ctx, 2637.0, 0.11, 0.26, "triangle", 0.08);
-    },
-    questComplete() {
-      // Matches SOUNDKIT.IG_QUEST_LIST_COMPLETE (878): warm RPG brass + harp triad
-      const ctx = getCtx();
-      if (!ctx) return;
-      const notes = [293.66, 369.99, 440.0, 587.33];
-      notes.forEach((f, idx) => {
-        playTone(ctx, f, idx * 0.055, 0.55, "triangle", 0.10);
-        playTone(ctx, f * 2, idx * 0.055 + 0.01, 0.38, "sine", 0.04);
-      });
-    },
-    daggerFly() {
-      // Matches SOUNDKIT.UI_LEGENDARY_LOOT_TOAST (63971): blade air-whoosh + metallic glint
-      const ctx = getCtx();
-      if (!ctx) return;
-      playNoiseSweep(ctx, 0, 0.22, 2800, 520, 0.18);
-      playTone(ctx, 1174.66, 0.02, 0.24, "sine", 0.09, 1567.98);
-      playTone(ctx, 2349.32, 0.04, 0.20, "triangle", 0.05);
-    },
-    killImpact() {
-      // Matches SOUNDKIT.UI_EPICLOOT_TOAST (31578): heavy war-drum thud + epic brass chord
-      const ctx = getCtx();
-      if (!ctx) return;
-      playTone(ctx, 128, 0, 0.34, "sine", 0.30, 36);
-      playNoiseSweep(ctx, 0, 0.14, 1400, 220, 0.22);
-      const chord = [220.0, 329.63, 440.0, 554.37, 659.25];
-      chord.forEach((f, idx) => {
-        playTone(ctx, f, 0.02 + idx * 0.022, 0.78, "triangle", 0.085);
-      });
-    },
-    readyCheck() {
-      // Matches SOUNDKIT.READY_CHECK (8960): iconic two-tone WoW brass/bell alert
-      const ctx = getCtx();
-      if (!ctx) return;
-      playTone(ctx, 440.0, 0.00, 0.34, "triangle", 0.15);
-      playTone(ctx, 880.0, 0.00, 0.24, "sine", 0.07);
-      playTone(ctx, 659.25, 0.17, 0.56, "triangle", 0.17);
-      playTone(ctx, 1318.5, 0.17, 0.42, "sine", 0.08);
-    },
-    raidWarning() {
-      // Matches RAID_WARNING + READY_CHECK: deep urgent war-horn double pulse
-      const ctx = getCtx();
-      if (!ctx) return;
-      playTone(ctx, 164.81, 0.00, 0.48, "sawtooth", 0.09, 155.56);
-      playTone(ctx, 246.94, 0.00, 0.48, "triangle", 0.13);
-      playTone(ctx, 493.88, 0.02, 0.36, "sine", 0.09);
-      playTone(ctx, 196.00, 0.28, 0.65, "sawtooth", 0.09, 185.00);
-      playTone(ctx, 293.66, 0.28, 0.65, "triangle", 0.14);
-      playTone(ctx, 587.33, 0.30, 0.55, "sine", 0.10);
-    },
-    layerHop() {
-      // Matches emerald positive toast chime
-      const ctx = getCtx();
-      if (!ctx) return;
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        playTone(ctx, f, i * 0.06, 0.46, "sine", 0.11);
-      });
-    },
+    click() { playRealSfx("click", 0.55); },
+    coin() { playRealSfx("coin", 0.80); },
+    questComplete() { playRealSfx("questComplete", 0.85); },
+    daggerFly() { playRealSfx("daggerFly", 0.85); },
+    killImpact() { playRealSfx("killImpact", 0.90); },
+    readyCheck() { playRealSfx("readyCheck", 0.88); },
+    raidWarning() { playRealSfx("raidWarning", 0.90); },
+    layerHop() { playRealSfx("layerHop", 0.85); },
   };
 
   // =========================================================================
