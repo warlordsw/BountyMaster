@@ -13,12 +13,12 @@
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
 
-    <Icon Id="AppIcon.ico" SourceFile="companion\bountymaster.ico" />
+    <Icon Id="AppIcon.ico" SourceFile="bountymaster.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://warlordsw.github.io/BountyMaster/" />
     <Property Id="ARPHELPLINK" Value="https://github.com/warlordsw/BountyMaster/issues" />
 
-    <WixVariable Id="WixUILicenseRtf" Value="companion\license.rtf" />
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
 
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Bounty Master Live Sync Companion" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
@@ -61,14 +61,14 @@
         <RegistryKey Root="HKCU" Key="Software\BountyMaster\Companion">
           <RegistryValue Name="Installed" Type="integer" Value="1" KeyPath="yes" />
         </RegistryKey>
-        <File Id="MainExeFile" Source="dist\BountyMaster-Companion\BountyMaster-Companion.exe" KeyPath="no" />
+        <File Id="MainExeFile" Source="..\dist\BountyMaster-Companion\BountyMaster-Companion.exe" KeyPath="no" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       </Component>
     </ComponentGroup>
 
     <ComponentGroup Id="RuntimeFilesGroup" Directory="INSTALLFOLDER">
-      <Files Include="dist\BountyMaster-Companion\**">
-        <Exclude Files="dist\BountyMaster-Companion\BountyMaster-Companion.exe" />
+      <Files Include="..\dist\BountyMaster-Companion\**">
+        <Exclude Files="..\dist\BountyMaster-Companion\BountyMaster-Companion.exe" />
       </Files>
     </ComponentGroup>
 
