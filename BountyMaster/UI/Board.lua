@@ -1656,9 +1656,6 @@ local function BuildBoard()
         nb:SetScript("OnClick", function()
             BM.PlaySFX("click")
             activeTab = item.id
-            if item.id == "notes" and BM.Tracker and BM.Tracker.RefreshNextNotedPlayerWho then
-                BM.Tracker.RefreshNextNotedPlayerWho()
-            end
             BM.RefreshBoard()
         end)
         nb:SetScript("OnEnter", function(self)
@@ -1966,7 +1963,7 @@ local function PopulateNoteCard(card, rec, cardW)
     end
 
     local zPart = (rec.zone and rec.zone ~= "") and (rec.zone .. " • ") or ""
-    card.timeLbl:SetText(zPart .. BM.Ago(rec.updated or rec.created or time()))
+    card.timeLbl:SetText(zPart .. BM.TimeAgo(rec.updated or rec.created or time()))
     if card.onlineBtn then
         ApplyOnlineBadge(card.onlineBtn, rec.name, rec.guid, rec.side, BM.TopContractOn and BM.TopContractOn(rec.name, rec.guid) or nil)
     end

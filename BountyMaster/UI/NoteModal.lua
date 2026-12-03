@@ -317,7 +317,7 @@ local function BuildNoteModal()
         self.prevInfo:SetText(#parts > 0 and table.concat(parts, " ") or "Player")
         local existing = BM.GetPlayerNote and BM.GetPlayerNote(t.name, t.guid) or nil
         if existing then
-            self.prevHint:SetText("|cFFF2CE74" .. BM.L("NOTE_PERMANENT") .. "|r  •  " .. BM.Ago(existing.updated or time()))
+            self.prevHint:SetText("|cFFF2CE74" .. BM.L("NOTE_PERMANENT") .. "|r  •  " .. BM.TimeAgo(existing.updated or time()))
             self.delBtn:Show()
         else
             self.prevHint:SetText("|cFF38B27A" .. BM.L("NOTE_PERMANENT") .. "|r")

@@ -276,12 +276,32 @@ end
 -- ---------------------------------------------------------------------------
 local lastWhoSentAt = 0
 local WHO_COOLDOWN = 5.0
-local whoFriendsSuppressed = false
+local suppressedWhoFrames = {}
 
-local function RestoreFriendsWhoEvent()
-    if whoFriendsSuppressed and FriendsFrame and FriendsFrame.RegisterEvent then
-        pcall(FriendsFrame.RegisterEvent, FriendsFrame, "WHO_LIST_UPDATE")
-        whoFriendsSuppressed = false
+local function RestoreWhoFrames()
+    for i = 1, #suppressedWhoFrames do
+        local fr = suppressedWhoFrames[i]
+        if fr and fr.RegisterEvent then
+            pcall(fr.RegisterEvent, fr, "WHO_LIST_UPDATE")
+        end
+    end
+    wipe(suppressedWhoFrames)
+end
+
+local function SuppressBlizzardWhoFrames()
+    RestoreWhoFrames()
+    if GetFramesRegisteredForEvent then
+        local frames = { GetFramesRegisteredForEvent("WHO_LIST_UPDATE") }
+        for i = 1, #frames do
+            local fr = frames[i]
+            if fr and fr ~= BM.eventFrame and fr.UnregisterEvent then
+                pcall(fr.UnregisterEvent, fr, "WHO_LIST_UPDATE")
+                suppressedWhoFrames[#suppressedWhoFrames + 1] = fr
+            end
+        end
+    elseif FriendsFrame and FriendsFrame.IsEventRegistered and FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE") then
+        pcall(FriendsFrame.UnregisterEvent, FriendsFrame, "WHO_LIST_UPDATE")
+        suppressedWhoFrames[#suppressedWhoFrames + 1] = FriendsFrame
     end
 end
 
@@ -292,12 +312,9 @@ function Tracker.CheckOnlineWho(name)
     local plain = BM.PlainName(name) or name
     local key = plain:lower()
 
-    -- Suppress default FriendsFrame popup + chat dump so /who runs 100% silently!
-    if FriendsFrame and FriendsFrame.IsEventRegistered and FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE") then
-        pcall(FriendsFrame.UnregisterEvent, FriendsFrame, "WHO_LIST_UPDATE")
-        whoFriendsSuppressed = true
-    end
-    C_Timer.After(5.0, RestoreFriendsWhoEvent)
+    -- Suppress ALL Blizzard frames listening to WHO_LIST_UPDATE (including WoW: Forever Looking for Group / WhoFrame!)
+    SuppressBlizzardWhoFrames()
+    C_Timer.After(4.5, RestoreWhoFrames)
 
     if C_FriendList and C_FriendList.SendWho then
         pendingWho = { key = key, name = plain, at = now }
@@ -312,7 +329,7 @@ function Tracker.CheckOnlineWho(name)
         pcall(SendWho, 'n-"' .. plain .. '"')
         return true
     end
-    RestoreFriendsWhoEvent()
+    RestoreWhoFrames()
     return false
 end
 
@@ -343,7 +360,7 @@ local function HandleWhoUpdate()
     if not pendingWho then return end
     if (GetTime() - (pendingWho.at or 0)) > 8 then
         pendingWho = nil
-        RestoreFriendsWhoEvent()
+        RestoreWhoFrames()
         return
     end
     local targetKey = pendingWho.key
@@ -370,7 +387,11 @@ local function HandleWhoUpdate()
     end
     whoCache[targetKey] = { online = foundOnline, zone = foundZone, t = GetTime() }
     pendingWho = nil
-    RestoreFriendsWhoEvent()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.15, RestoreWhoFrames)
+    else
+        RestoreWhoFrames()
+    end
 
     -- Persist fresh live zone & level directly into the user's personal Player Note!
     if foundOnline and BM.db and BM.db.playerNotes and BM.db.playerNotes[targetKey] then

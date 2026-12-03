@@ -42,6 +42,7 @@ end
 local eventHandlers = {}
 local callbacks = {}
 local eventFrame = CreateFrame("Frame", "BountyMasterEventFrame")
+BM.eventFrame = eventFrame
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     local list = eventHandlers[event]
     if not list then return end
@@ -321,6 +322,7 @@ function BM.TimeAgo(ts)
     if diff < 86400 then return ("%dh ago"):format(math.floor(diff / 3600)) end
     return ("%dd ago"):format(math.floor(diff / 86400))
 end
+BM.Ago = BM.TimeAgo
 
 function BM.TimeLeft(exp)
     if not exp then return "" end
