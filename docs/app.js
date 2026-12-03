@@ -74,7 +74,7 @@
     dl2_desc: "7/24 offline global tahtayı, anlık \"Üzerine Bounty Konuldu!\" uyarılarını ve Karşı Faction 2× Rep kontratlarını açar. .exe yerine doğrudan Python kaynak kodunu çalıştırmak istersen o da burada!",
     dl2_meta: "Windows 10/11 • Şeffaf GitHub Actions derlemesi + açık .py kaynak kodu",
     dl2_smartscreen: "Not: Ücretsiz ve imzasız açık kaynak bir proje olduğu için Windows SmartScreen ilk açılışta uyarı verebilir ('Ek bilgi → Yine de çalıştır'). Dilersen kaynak kodunu inceleyip .py dosyasını doğrudan çalıştırabilirsin.",
-    dl2_btn_exe: "Companion'ı İndir (.exe)",
+    dl2_btn_exe: "Companion Kurulumunu İndir (.exe)",
     dl2_btn_src: "Python Kaynak Kodunu Gör / Çalıştır",
     feat_title: "World PvP İçin Dövüldü",
     feat_sub: "World of Warcraft: Forever 1.60.1 için sıfırdan tasarlandı — guild zorunluluğu yok, chat spam yok, sahte kill yok.",
@@ -99,7 +99,7 @@
     s1_t: "Addon'u Kur",
     s1_d: "BountyMaster-Addon.zip dosyasını indir ve içindeki BountyMaster klasörünü World of Warcraft\\_forever_\\Interface\\AddOns\\ içine çıkar.",
     s2_t: "Canlı Sync'i Başlat (Opsiyonel)",
-    s2_d: "BountyMaster-Companion.exe (veya python bountymaster_sync.py) dosyasını çalıştır. WoW'u otomatik bulur ve sistem tepsisinde sessizce çalışır.",
+    s2_d: "BountyMaster-Setup.exe kurulumunu çalıştır (veya python bountymaster_sync.py ile başlat). WoW'u otomatik bulur, AddOn'u kurar ve sistem tepsisinde sessizce çalışır.",
     s3_t: "Oyunda /bm Yaz",
     s3_d: "/bm ile Global Tahtayı aç, /bm demo ile tüm animasyonları test et veya bir düşmanı seçip sağ tık → Post Bounty de!",
   };

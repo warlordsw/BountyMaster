@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.5.4"
+VERSION = "1.5.5"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -120,7 +120,8 @@ def check_latest_github_release():
                 "tag": tag,
                 "version": tag.lstrip("vV"),
                 "html_url": str(data.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}"),
-                "exe_url": assets.get("BountyMaster-Companion.exe") or f"{base_dl}/BountyMaster-Companion.exe",
+                "setup_url": assets.get("BountyMaster-Setup.exe") or f"{base_dl}/BountyMaster-Setup.exe",
+                "exe_url": assets.get("BountyMaster-Setup.exe") or assets.get("BountyMaster-Companion.exe") or f"{base_dl}/BountyMaster-Setup.exe",
                 "addon_url": assets.get("BountyMaster-Addon.zip") or f"{base_dl}/BountyMaster-Addon.zip",
                 "sha_url": assets.get("SHA256SUMS.txt") or f"{base_dl}/SHA256SUMS.txt",
             }
@@ -144,7 +145,8 @@ def check_latest_github_release():
                 "tag": tag,
                 "version": tag.lstrip("vV"),
                 "html_url": final_url,
-                "exe_url": f"{base_dl}/BountyMaster-Companion.exe",
+                "setup_url": f"{base_dl}/BountyMaster-Setup.exe",
+                "exe_url": f"{base_dl}/BountyMaster-Setup.exe",
                 "addon_url": f"{base_dl}/BountyMaster-Addon.zip",
                 "sha_url": f"{base_dl}/SHA256SUMS.txt",
             }
@@ -289,93 +291,38 @@ def ensure_addon_installed(custom_dir: str = "", status_cb=None):
     return 0, "failed"
 
 
-def launch_windows_self_update(new_exe_path: str) -> bool:
-    """Spawn a hidden self-deleting PowerShell updater that waits for all PyInstaller processes to exit, swaps the .exe, and relaunches."""
-    if os.name != "nt" or not getattr(sys, "frozen", False):
+def launch_windows_installer_update(installer_path: str) -> bool:
+    """Launch the SHA256-verified Inno Setup installer for a clean silent upgrade (zero PowerShell)."""
+    if os.name != "nt" or not os.path.isfile(installer_path):
         return False
-    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    install_dir = os.path.abspath(os.path.join(local_app, "BountyMaster"))
-    os.makedirs(install_dir, exist_ok=True)
-    installed_exe = os.path.abspath(os.path.join(install_dir, "BountyMaster-Companion.exe"))
-    current_exe = os.path.abspath(sys.executable)
-    new_exe_abs = os.path.abspath(new_exe_path)
-    pid = os.getpid()
-
-    def _psq(s: str) -> str:
-        return s.replace("'", "''")
-
-    same_path = os.path.normcase(current_exe) == os.path.normcase(installed_exe)
-    extra_block = "" if same_path else (
-        f"$curExe = '{_psq(current_exe)}'\n"
-        "for ($j = 0; $j -lt 10; $j++) {\n"
-        "  try { Copy-Item -LiteralPath $newExe -Destination $curExe -Force -ErrorAction Stop; break }\n"
-        "  catch { Start-Sleep -Milliseconds 400 }\n"
-        "}\n"
-    )
-    ps1_path = os.path.join(tempfile.gettempdir(), f"bm_self_update_{pid}.ps1")
-    ps_script = (
-        "$ErrorActionPreference = 'SilentlyContinue'\n"
-        f"$newExe = '{_psq(new_exe_abs)}'\n"
-        f"$instExe = '{_psq(installed_exe)}'\n"
-        f"$instDir = '{_psq(install_dir)}'\n"
-        "# Wait for PyInstaller child + bootloader parent processes to exit cleanly\n"
-        "for ($i = 0; $i -lt 35; $i++) {\n"
-        "  $procs = Get-Process -Name 'BountyMaster-Companion' -ErrorAction SilentlyContinue\n"
-        "  if (-not $procs) { break }\n"
-        "  Start-Sleep -Milliseconds 400\n"
-        "}\n"
-        "Start-Sleep -Milliseconds 500\n"
-        "# Retry copy until bootloader releases the executable file lock\n"
-        "for ($k = 0; $k -lt 15; $k++) {\n"
-        "  try { Copy-Item -LiteralPath $newExe -Destination $instExe -Force -ErrorAction Stop; break }\n"
-        "  catch { Start-Sleep -Milliseconds 400 }\n"
-        "}\n"
-        f"{extra_block}"
-        "Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue\n"
-        "# Reset PyInstaller onefile environment so the updated .exe unpacks its own fresh _MEI folder\n"
-        "Remove-Item Env:_MEIPASS,Env:_MEIPASS2,Env:_PYI_ARCHIVE_FILE,Env:_PYI_APPLICATION_HOME_DIR,Env:_PYI_PARENT_PROCESS_LEVEL,Env:PYTHONHOME,Env:PYTHONPATH -ErrorAction SilentlyContinue\n"
-        "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'\n"
-        "Start-Process -FilePath $instExe -WorkingDirectory $instDir\n"
-        "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n"
-    )
-    with open(ps1_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(ps_script)
-    clean_env = {
-        k: v for k, v in os.environ.items()
-        if not k.upper().startswith(("_MEI", "_PYI_", "PYTHON"))
-    }
-    if "PATH" in clean_env:
-        clean_env["PATH"] = os.pathsep.join(
-            p for p in clean_env["PATH"].split(os.pathsep) if "_MEI" not in p.upper()
+    try:
+        subprocess.Popen(
+            [
+                os.path.abspath(installer_path),
+                "/VERYSILENT",
+                "/SUPPRESSMSGBOXES",
+                "/NORESTART",
+                "/CLOSEAPPLICATIONS",
+                "/RESTARTAPPLICATIONS",
+            ],
+            close_fds=True,
         )
-    clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen(
-        [
-            "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden",
-            "-ExecutionPolicy", "Bypass", "-File", ps1_path,
-        ],
-        creationflags=flags,
-        env=clean_env,
-        close_fds=True,
-    )
-    return True
+        return True
+    except Exception:
+        return False
 
 
 def is_wow_running() -> bool:
-    """Lightweight check whether WoW is currently open (zero memory reading — backs off polling when idle)."""
+    """Lightweight check whether a WoW window is open (zero subprocesses, zero memory reading)."""
     if os.name != "nt":
         return True
     try:
-        import subprocess
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        out = subprocess.check_output(
-            ["tasklist", "/NH", "/FO", "CSV"],
-            stderr=subprocess.DEVNULL,
-            creationflags=flags,
-            timeout=4,
-        ).decode("utf-8", errors="ignore").lower()
-        return ("wow.exe" in out) or ("wowclassic.exe" in out) or ("wowforever.exe" in out) or ("wowt.exe" in out)
+        user32 = ctypes.windll.user32
+        if user32.FindWindowW("GxWindowClass", None):
+            return True
+        if user32.FindWindowW(None, "World of Warcraft"):
+            return True
+        return False
     except Exception:
         return True
 
@@ -1541,76 +1488,6 @@ def set_windows_startup(enable: bool, target_exe: str = "") -> bool:
         return False
 
 
-def ensure_installed_and_shortcuts():
-    """
-    When run as a Windows .exe (e.g. from Downloads), install cleanly into
-    %LocalAppData%\\BountyMaster\\ and create Desktop + Start Menu shortcuts
-    with the Bounty Master icon, so the user can always reopen it easily!
-    """
-    if os.name != "nt" or not getattr(sys, "frozen", False):
-        return None
-    try:
-        import shutil
-        import subprocess
-        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        install_dir = os.path.join(local_app, "BountyMaster")
-        os.makedirs(install_dir, exist_ok=True)
-        installed_exe = os.path.join(install_dir, "BountyMaster-Companion.exe")
-        installed_ico = os.path.join(install_dir, "bountymaster.ico")
-
-        cur_exe = os.path.abspath(sys.executable)
-        first_install = not os.path.isfile(installed_exe)
-        if os.path.normcase(cur_exe) != os.path.normcase(installed_exe):
-            try:
-                shutil.copy2(cur_exe, installed_exe)
-            except OSError:
-                installed_exe = cur_exe
-
-        ico_src = resource_path("bountymaster.ico")
-        if os.path.isfile(ico_src):
-            try:
-                shutil.copy2(ico_src, installed_ico)
-            except OSError:
-                installed_ico = installed_exe
-        else:
-            installed_ico = installed_exe
-
-        esc_exe = installed_exe.replace("'", "''")
-        esc_dir = install_dir.replace("'", "''")
-        esc_ico = installed_ico.replace("'", "''")
-        ps_script = (
-            "$ws = New-Object -ComObject WScript.Shell\n"
-            "$targets = @(\n"
-            "  (Join-Path ($ws.SpecialFolders('Desktop')) 'Bounty Master Live Sync.lnk'),\n"
-            "  (Join-Path ($ws.SpecialFolders('Programs')) 'Bounty Master Live Sync.lnk')\n"
-            ")\n"
-            "foreach ($lnk in $targets) {\n"
-            "  if ($lnk -and (Test-Path (Split-Path $lnk -Parent))) {\n"
-            "    $s = $ws.CreateShortcut($lnk)\n"
-            f"    $s.TargetPath = '{esc_exe}'\n"
-            f"    $s.WorkingDirectory = '{esc_dir}'\n"
-            f"    $s.IconLocation = '{esc_ico}'\n"
-            "    $s.Description = 'Bounty Master Live Sync Companion for WoW: Forever'\n"
-            "    $s.Save()\n"
-            "  }\n"
-            "}\n"
-        )
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=flags,
-            timeout=10,
-        )
-
-        if first_install:
-            set_windows_startup(True, target_exe=installed_exe)
-        return installed_exe
-    except Exception:
-        return None
-
-
 # ---------------------------------------------------------------------------
 # Transparent Desktop "WANTED!" Overlay (Zero WoW Memory Interaction)
 # ---------------------------------------------------------------------------
@@ -2374,34 +2251,39 @@ class CompanionApp:
                     self.root.after(0, _reset_src)
                     return
 
-                # 3) Download & SHA256-verify new Companion .exe
+                # 3) Download & SHA256-verify new Companion Setup installer
+                dl_url = rel.get("setup_url") or rel.get("exe_url")
                 _set_sub(f"Downloading Companion {tag} (0%)...")
                 exe_bytes = download_url_bytes(
-                    rel["exe_url"],
+                    dl_url,
                     timeout=90,
                     progress_cb=lambda pct: _set_sub(f"Downloading Companion {tag} ({pct}%)..."),
                 )
                 if len(exe_bytes) < 500_000 or not exe_bytes.startswith(b"MZ"):
                     _fail("Downloaded file is invalid (release may still be building — retry in 1 min).")
                     return
-                exp_exe = sums.get("bountymaster-companion.exe")
-                if exp_exe and not verify_sha256_bytes(exe_bytes, exp_exe):
+                exp_sha = sums.get("bountymaster-setup.exe") or sums.get("bountymaster-companion.exe")
+                if exp_sha and not verify_sha256_bytes(exe_bytes, exp_sha):
                     _fail("Companion SHA256 mismatch — update aborted for safety.")
                     return
 
                 _set_sub("SHA256 verified! Installing & restarting...", "#38b27a")
-                local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-                install_dir = os.path.join(local_app, "BountyMaster")
-                os.makedirs(install_dir, exist_ok=True)
-                staged_exe = os.path.join(install_dir, "BountyMaster-Companion.new.exe")
-                with open(staged_exe, "wb") as f:
+                staged_setup = os.path.join(tempfile.gettempdir(), "BountyMaster-Setup-Update.exe")
+                with open(staged_setup, "wb") as f:
                     f.write(exe_bytes)
 
-                if launch_windows_self_update(staged_exe):
-                    # Release mutex and exit cleanly so updater swaps exe & relaunches
-                    self.root.after(150, self.quit_app)
+                # Release single-instance mutex BEFORE launching installer so restarted app never conflicts
+                if self.mutex_handle and os.name == "nt":
+                    try:
+                        ctypes.windll.kernel32.CloseHandle(self.mutex_handle)
+                        self.mutex_handle = None
+                    except Exception:
+                        pass
+
+                if launch_windows_installer_update(staged_setup):
+                    self.root.after(100, self.quit_app)
                 else:
-                    _fail("Could not launch updater helper.")
+                    _fail("Could not launch installer update.")
             except urllib.error.HTTPError as he:
                 if he.code == 404:
                     _fail("Release build still in progress on GitHub — try again in 1 minute!")
@@ -2974,9 +2856,6 @@ def main():
         except Exception:
             print("Bounty Master Live Sync Companion is already running.")
         return
-
-    # Install to %LocalAppData%\BountyMaster and create Desktop + Start Menu shortcuts on .exe launch
-    ensure_installed_and_shortcuts()
 
     app = CompanionApp(
         api_url=args.api,

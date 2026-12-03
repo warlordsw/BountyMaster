@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v1.5.5)"
         required: true
-        default: "v1.0.0"
+        default: "v1.5.5"
 
 permissions:
   contents: write
@@ -20,6 +20,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $num = ($tag -replace '^v', '') -replace '[^0-9.]', ''
+          $parts = $num.Split('.') | Where-Object { $_ -ne '' }
+          while ($parts.Count -lt 3) { $parts += '0' }
+          $ver3 = "$($parts[0]).$($parts[1]).$($parts[2])"
+          $verTuple = "$($parts[0]), $($parts[1]), $($parts[2]), 0"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "ver3=$ver3" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "verTuple=$verTuple" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Package BountyMaster-Addon.zip
         shell: pwsh
@@ -32,31 +46,78 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build transparent BountyMaster-Companion.exe from open source
+      - name: Build transparent BountyMaster-Companion (--onedir, no UPX, PE version info)
         shell: pwsh
         run: |
+          $ver3 = "${{ steps.ver.outputs.ver3 }}"
+          $verTuple = "${{ steps.ver.outputs.verTuple }}"
+          $vf = Get-Content companion/version_info.txt -Raw
+          $vf = $vf -replace 'filevers=\([^)]+\)', "filevers=($verTuple)"
+          $vf = $vf -replace 'prodvers=\([^)]+\)', "prodvers=($verTuple)"
+          $vf = $vf -replace "u'FileVersion', u'[^']+'", "u'FileVersion', u'$ver3.0'"
+          $vf = $vf -replace "u'ProductVersion', u'[^']+'", "u'ProductVersion', u'$ver3.0'"
+          Set-Content -Path companion/version_info.txt -Value $vf -Encoding UTF8
+
           pip install pyinstaller pystray pillow
-          pyinstaller --onefile --noconsole `
+          pyinstaller --onedir --noconsole --noupx --clean `
             --name BountyMaster-Companion `
             --icon companion/bountymaster.ico `
+            --version-file companion/version_info.txt `
             --add-data "companion/bountymaster.ico;." `
             --add-data "companion/bountymaster.png;." `
             companion/bountymaster_sync.py
 
-      - name: Generate SHA256 Checksums
+      - name: Build Inno Setup installer (BountyMaster-Setup.exe)
         shell: pwsh
         run: |
-          Get-FileHash dist\BountyMaster-Addon.zip, dist\BountyMaster-Companion.exe -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } |
-            Set-Content dist\SHA256SUMS.txt
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            foreach ($c in $candidates) {
+              if (Test-Path $c) { $iscc = $c; break }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.ver3 }}" companion\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA256 Checksums & VirusTotal Links
+        id: sums
+        shell: pwsh
+        run: |
+          $zipHash = (Get-FileHash dist\BountyMaster-Addon.zip -Algorithm SHA256).Hash
+          $setupHash = (Get-FileHash dist\BountyMaster-Setup.exe -Algorithm SHA256).Hash
+          @(
+            "$zipHash  BountyMaster-Addon.zip"
+            "$setupHash  BountyMaster-Setup.exe"
+          ) | Set-Content dist\SHA256SUMS.txt
+
+          $setupLower = $setupHash.ToLower()
+          $zipLower = $zipHash.ToLower()
+          $tagName = "${{ steps.ver.outputs.tag }}"
+          $notes = @(
+            "### Security & Verification ($tagName)"
+            "| Artifact | SHA-256 | VirusTotal |"
+            "|---|---|---|"
+            "| **BountyMaster-Setup.exe** | ``$setupLower`` | [View VirusTotal Report](https://www.virustotal.com/gui/file/$setupLower) |"
+            "| **BountyMaster-Addon.zip** | ``$zipLower`` | [View VirusTotal Report](https://www.virustotal.com/gui/file/$zipLower) |"
+          ) -join "`n"
+          Set-Content -Path dist\release_footer.md -Value $notes -Encoding UTF8
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: "Bounty Master ${{ github.event.inputs.tag || github.ref_name }}"
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Bounty Master ${{ steps.ver.outputs.tag }}"
           generate_release_notes: true
+          body_path: dist/release_footer.md
           files: |
             dist/BountyMaster-Addon.zip
-            dist/BountyMaster-Companion.exe
+            dist/BountyMaster-Setup.exe
             dist/SHA256SUMS.txt
