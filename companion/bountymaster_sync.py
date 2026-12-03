@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.5.9"
+VERSION = "1.5.10"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
