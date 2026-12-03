@@ -179,6 +179,17 @@ BM.On("PLAYER_LOGIN", function()
     BM.Listen("CONTRACTS_CHANGED", UpdateMinimapBadge)
     BM.Listen("ZONE_CHANGED", UpdateMinimapBadge)
 
+    -- Refresh companionPlayer after full world load & right before /reload or logout flushes SavedVariables
+    BM.On("PLAYER_ENTERING_WORLD", function()
+        if BM.RefreshCompanionPlayer then BM.RefreshCompanionPlayer() end
+    end)
+    BM.On("PLAYER_LOGOUT", function()
+        if BM.RefreshCompanionPlayer then BM.RefreshCompanionPlayer() end
+    end)
+    C_Timer.After(2.0, function()
+        if BM.RefreshCompanionPlayer then BM.RefreshCompanionPlayer() end
+    end)
+
     BM.Print(("v%s loaded (Silent Global Network). Type |cFFF2CE74/bm|r or |cFFF2CE74/bm companion|r for Live Sync info."):format(BM.VERSION))
 
     -- On login/reload: show Companion onboarding if needed (opens Board after), otherwise open main Board directly

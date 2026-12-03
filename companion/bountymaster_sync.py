@@ -534,6 +534,16 @@ def discover_wow_forever_roots(custom_dir: str = ""):
     roots = []
     if custom_dir and os.path.isdir(custom_dir):
         roots.append(custom_dir)
+        # If user selected a subfolder like _forever_\WTF\Account or _forever_\Interface\AddOns, also include _forever_ parent
+        cur = os.path.abspath(custom_dir)
+        for _ in range(4):
+            parent = os.path.dirname(cur)
+            if not parent or parent == cur:
+                break
+            if os.path.basename(parent).lower() == "_forever_" or os.path.isdir(os.path.join(parent, "WTF", "Account")):
+                roots.append(parent)
+                break
+            cur = parent
 
     # Check Windows Registry (official Blizzard Battle.net install path)
     if os.name == "nt":
@@ -617,6 +627,13 @@ def find_wow_saved_variables(custom_dir: str = ""):
         if norm not in seen:
             seen.add(norm)
             out.append(p)
+    # Process oldest first so the most recently /reload'ed account is always synced last (wins CompanionData.lua & UI)
+    def _safe_mtime(path: str) -> float:
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0.0
+    out.sort(key=_safe_mtime)
     return out
 
 
@@ -1657,8 +1674,28 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     player_info = db.get("companionPlayer") if isinstance(db.get("companionPlayer"), dict) else {}
     player_name = str(player_info.get("name") or "").strip()
     player_faction = str(player_info.get("faction") or "Unknown").strip()
+    player_updated = int(player_info.get("updated") or 0)
+    # Regex fallback in case LuaParser hits an unexpected construct elsewhere in SavedVariables
+    if not player_name:
+        m_cp = re.search(r'\["companionPlayer"\]\s*=\s*\{(.*?)\n\s*\},', content, re.DOTALL)
+        if m_cp:
+            block = m_cp.group(1)
+            m_nm = re.search(r'\["name"\]\s*=\s*"([^"]+)"', block)
+            if m_nm:
+                player_name = m_nm.group(1).strip()
+            m_fc = re.search(r'\["faction"\]\s*=\s*"([^"]+)"', block)
+            if m_fc and player_faction in ("", "Unknown"):
+                player_faction = m_fc.group(1).strip()
+            m_up = re.search(r'\["updated"\]\s*=\s*(\d+)', block)
+            if m_up and not player_updated:
+                player_updated = int(m_up.group(1))
     info["player"] = player_name
     info["faction"] = player_faction
+    info["player_updated"] = player_updated
+    try:
+        info["mtime"] = os.path.getmtime(sv_path)
+    except OSError:
+        info["mtime"] = 0.0
 
     existing_acks = set(str(x) for x in (db.get("companionAck") or []) if isinstance(x, (str, int)))
     outbound = db.get("companionOut") if isinstance(db.get("companionOut"), list) else []
@@ -2682,13 +2719,21 @@ class CompanionApp:
 
         sv_files = [self.explicit_sv] if self.explicit_sv else find_wow_saved_variables(self.custom_dir)
         last_info = None
+        best_rank = (-1, -1, -1.0)
         for p in sv_files:
             res = sync_saved_vars_file(
                 p, self.api_url, self.seen_alerts,
                 show_overlay=True, parent_root=self.root, custom_dir=self.custom_dir,
             )
             if res.get("ok"):
-                last_info = res
+                rank = (
+                    1 if res.get("player") else 0,
+                    int(res.get("player_updated") or 0),
+                    float(res.get("mtime") or 0.0),
+                )
+                if last_info is None or rank >= best_rank:
+                    last_info = res
+                    best_rank = rank
 
         # Even if SavedVariables hasn't been created yet (brand-new user!), still fetch live global
         # board and write connected=true + contracts to CompanionData.lua so first WoW login is [ON] & populated!

@@ -96,6 +96,35 @@ local function Touch()
     end)
 end
 
+function BM.RefreshCompanionPlayer()
+    if not BM.db then return end
+    local prev = (type(BM.db.companionPlayer) == "table") and BM.db.companionPlayer or {}
+    local me = (BM.Me and BM.Me()) or nil
+    if (not me or me == "") and UnitName then
+        local ok, n = pcall(UnitName, "player")
+        if ok and type(n) == "string" and n ~= "" and n ~= UNKNOWNOBJECT and not BM.IsSecret(n) then
+            me = strtrim(n)
+        end
+    end
+    local _, myCls = UnitClass and UnitClass("player")
+    local fac = (UnitFactionGroup and UnitFactionGroup("player")) or ""
+    if fac == "" or fac == "Neutral" then fac = prev.faction or "Unknown" end
+    local realm = (GetRealmName and GetRealmName()) or ""
+    if realm == "" then realm = prev.realm or "" end
+    local lvl = (UnitLevel and UnitLevel("player")) or 0
+    if lvl <= 0 then lvl = prev.level or 0 end
+    BM.db.companionPlayer = {
+        name = (me and me ~= "") and me or (prev.name or ""),
+        faction = fac,
+        realm = realm,
+        class = (myCls and myCls ~= "") and myCls or (prev.class or ""),
+        level = lvl,
+        layerId = BM.myLayerID or prev.layerId or 0,
+        layerNum = BM.myLayerNum or prev.layerNum or 0,
+        updated = time(),
+    }
+end
+
 function BM.InitStore()
     BountyMasterDB = BountyMasterDB or {}
     for k, v in pairs(DB_DEFAULTS) do
@@ -132,15 +161,7 @@ function BM.InitStore()
     BM.char.repPayerCooldown = BM.char.repPayerCooldown or {}
     BM.char.repLayerCooldown = BM.char.repLayerCooldown or {}
     -- Save active player identity for zero-config Companion auto-detection
-    local _, myCls = UnitClass and UnitClass("player")
-    BM.db.companionPlayer = {
-        name = BM.Me() or "",
-        faction = (UnitFactionGroup and UnitFactionGroup("player")) or "Unknown",
-        realm = (GetRealmName and GetRealmName()) or "",
-        class = myCls or "",
-        level = (UnitLevel and UnitLevel("player")) or 0,
-        updated = time(),
-    }
+    BM.RefreshCompanionPlayer()
     -- Evaluate Companion handshake once at login /reload time so long play sessions
     -- stay Connected while the app runs in background, while Quit or stale (>90s)
     -- immediately reads Offline on /reload!

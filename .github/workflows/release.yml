@@ -96,6 +96,33 @@ jobs:
           ) -join "`n"
           Set-Content -Path dist\release_footer.md -Value $notes -Encoding UTF8
 
+      - name: Auto-Submit Artifacts to VirusTotal (optional VT_API_KEY secret)
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if (-not $env:VT_API_KEY) {
+            Write-Host "VT_API_KEY secret not set - skipping automatic VirusTotal upload."
+            exit 0
+          }
+          foreach ($f in @("dist\BountyMaster-Setup.msi", "dist\BountyMaster-Addon.zip")) {
+            if (-not (Test-Path $f)) { continue }
+            $size = (Get-Item $f).Length
+            $uploadUrl = "https://www.virustotal.com/api/v3/files"
+            if ($size -gt 32MB) {
+              try {
+                $resp = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/files/upload_url" -Headers @{ "x-apikey" = $env:VT_API_KEY }
+                if ($resp.data) { $uploadUrl = $resp.data }
+              } catch {
+                Write-Warning "Failed to get VirusTotal large upload URL for ${f}: $_"
+                continue
+              }
+            }
+            Write-Host "Uploading $f ($([math]::Round($size/1MB, 2)) MB) to VirusTotal..."
+            $out = & curl.exe -sS -w "`nHTTP_STATUS:%{http_code}" -X POST -H "x-apikey: $env:VT_API_KEY" -F "file=@$f" $uploadUrl
+            Write-Host $out
+          }
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

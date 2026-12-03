@@ -1,6 +1,6 @@
 # Bounty Master — Global World PvP Bounty Board for WoW: Forever
 
-[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-View%20v1.5.6%20Scan%20Report-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3)
+[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-0%20Detections%20%28v1.5.6%29-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3)
 [![Latest Release](https://img.shields.io/github/v/release/warlordsw/BountyMaster?style=for-the-badge&color=d4a84b&label=Release)](https://github.com/warlordsw/BountyMaster/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT%20Open%20Source-38b27a?style=for-the-badge)](LICENSE)
 [![Blizzard ToS Safe](https://img.shields.io/badge/Memory%20Reading-Zero%20%28ToS%20Safe%29-2ea44f?style=for-the-badge)](#security--virustotal-verification)
