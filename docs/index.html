@@ -21,9 +21,9 @@
       </a>
       <nav class="nav-links">
         <a href="#simulator" data-i18n="nav_sim">Canlı Önizleme</a>
+        <a href="#notes-spotlight" data-i18n="nav_notes">Oyuncu Notları</a>
         <a href="#ingame-ui" data-i18n="nav_ui">Oyun İçi UI</a>
         <a href="#features" data-i18n="nav_feat">Özellikler</a>
-        <a href="#compare" data-i18n="nav_cmp">Addon vs Sync</a>
         <a href="#download" data-i18n="nav_dl">İndir</a>
       </nav>
       <div class="nav-actions">
@@ -52,14 +52,14 @@
             <span class="accent" data-i18n="hero_h1_b">Başına ödül koy, sunucu halletsin.</span>
           </h1>
           <p class="lead" data-i18n="hero_lead">
-            WoW: Forever için yaptığım guild gerektirmeyen, tamamen ücretsiz World PvP ödül tahtası. Seni kesen oyuncunun başına gold koy, avcılar peşine düşsün. Sahte isim yok, chat spam yok, 1 tıkla Layer Hop ve Mailbox ödemesi var.
+            WoW: Forever için yaptığım açık kaynak World PvP ödül tahtası ve <strong>Kişisel Oyuncu Not Defteri</strong>. Sunucuda henüz az kişi kullansa bile tek başına işine yarar: gördüğün her oyuncuya uzun uzun süresiz not al, tooltip'te gör, online durumunu takip et — gank yiyince de tek tıkla başına ödül koy!
           </p>
           <div class="hero-cta">
             <a class="btn btn-gold" href="#download" data-i18n="hero_btn_dl">Hemen İndir (v1.5.10)</a>
             <a class="btn btn-outline" href="#simulator" data-i18n="hero_btn_sim">Oyun İçi Efektleri Dene ↓</a>
           </div>
           <div class="trust-row">
-            <span><span class="ok">✓</span> <span data-i18n="trust_1">Guild gerekmez</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_1">Tek başına bile kullanışlı (Oyuncu Notları)</span></span>
             <span><span class="ok">✓</span> <span data-i18n="trust_2">GUID doğrulama &amp; 2-Strike ban</span></span>
             <span><span class="ok">✓</span> <span data-i18n="trust_3">Bellek okuma yok (ToS uyumlu)</span></span>
           </div>
@@ -228,6 +228,69 @@
             <div class="wow-chat-log">
               <div id="simChatLine"><span class="tag">[Bounty Master]</span> <span data-i18n="sim_chat_init">Canlı efekt hazır — başka senaryo seç veya "Tekrar Oynat"a bas.</span></div>
               <span class="sfx-chip" id="simSfxLabel">SFX: IG_QUEST_COMPLETE + LEGENDARY + EPIC_TOAST</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1.5: DEDICATED PERSONAL PLAYER NOTES SPOTLIGHT -->
+    <section id="notes-spotlight">
+      <div class="container">
+        <div class="notes-spotlight">
+          <div class="notes-spot-copy">
+            <span class="dl-tag gold" data-i18n="ns_tag">TEK BAŞINA BİLE SÜPER KULLANIŞLI • SÜRESİZ</span>
+            <h3 class="font-display" data-i18n="ns_title">Sunucuda Sadece Sen Kullansan Bile İşe Yarayan Kişisel Oyuncu Not Defteri</h3>
+            <p data-i18n="ns_lead">
+              "Ya sunucuda bu addonu az kişi kullanıyorsa?" diye düşünme — Bounty Master sadece bounty tahtası değil. Dost ya da düşman gördüğün her oyuncu için kendine özel, süresiz bir dosya tutabilirsin.
+            </p>
+            <ul class="notes-perks">
+              <li>
+                <span class="dot-ico">✦</span>
+                <span data-i18n="ns_p1"><strong>Hedefe Tıkla, Her Şey Otomatik Dolsun:</strong> Herhangi bir oyuncuya sağ tık → <em>Not Ekle</em> (veya <code>/bm note</code>). İsim, Class, Irk, Level ve Faction otomatik gelir; <strong>1.000 karaktere kadar</strong> çok satırlı uzun not yazabilirsin.</span>
+              </li>
+              <li>
+                <span class="dot-ico">✦</span>
+                <span data-i18n="ns_p2"><strong>Süresiz &amp; Kişiye Özel:</strong> Notların süresi asla dolmaz, sadece sen silersen gider. Etiketle: <em>Görünce Kes</em>, <em>Uzak Dur</em>, <em>Dost / İyi</em> veya <em>Genel Not</em>.</span>
+              </li>
+              <li>
+                <span class="dot-ico">✦</span>
+                <span data-i18n="ns_p3"><strong>Hover Tooltip + Yumuşak Uyarılar:</strong> Not aldığın biri yanından geçince, partine girince veya başına bounty konulunca <strong>"SENİN NOTUN"</strong> başlığı ve yumuşak fısıltı sesiyle ayrı olarak uyarır — bounty ile asla karışmaz.</span>
+              </li>
+              <li>
+                <span class="dot-ico">✦</span>
+                <span data-i18n="ns_p4"><strong>Tek Tık Whisper &amp; Sessiz Online/Bölge Takibi:</strong> Not kartından tek tıkla <em>Whisper</em> at; kendi faction'ındaki oyuncuların <strong>ONLINE • Orgrimmar</strong> gibi anlık konumunu Who penceresini hiç açmadan sessizce güncelle.</span>
+              </li>
+            </ul>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <a class="btn btn-gold btn-sm" href="#ingame-ui" id="jumpNotesTabBtn" data-i18n="ns_cta_tab">Oyuncu Notları Sekmesini Dene ↓</a>
+              <a class="btn btn-outline btn-sm" href="#simulator" id="jumpNoteSimBtn" data-i18n="ns_cta_sim">Not Uyarısını Canlı Gör</a>
+            </div>
+          </div>
+
+          <div class="notes-spot-visual">
+            <div style="font-size:0.78rem;color:var(--gold-bright);font-weight:800;letter-spacing:0.06em;text-transform:uppercase;" data-i18n="ns_tt_lbl">
+              OYUNDA MOUSE İLE ÜSTÜNE GELİNCE GÖRECEĞİN TOOLTIP:
+            </div>
+            <div class="tooltip-switch" role="tablist">
+              <button class="tt-chip active" type="button" data-tt="vex">Vexblade (Görünce Kes)</button>
+              <button class="tt-chip" type="button" data-tt="lyra">Lyra Dawn (Dost / İyi)</button>
+              <button class="tt-chip" type="button" data-tt="greed">Greedfang (Uzak Dur)</button>
+            </div>
+
+            <div id="wowTooltipPreview" class="wow-tooltip">
+              <div class="wow-tt-name" id="ttName" style="color:#FFF569;">Vexblade</div>
+              <div class="wow-tt-guild" id="ttGuild">&lt;Crimson Fang&gt;</div>
+              <div class="wow-tt-info" id="ttInfo">Level 60 Undead Rogue (Player)</div>
+              <div class="wow-tt-pvp" id="ttPvp">PvP • Horde</div>
+              <div class="wow-tt-sep"></div>
+              <div class="wow-tt-bm-hdr" id="ttBmHdr">BOUNTY MASTER • <span style="color:#e5484d;">[GÖRÜNCE KES]</span></div>
+              <div class="wow-tt-bm-note" id="ttBmNote">Akşam 21:00 civarı hep Nesingwary kampında geziyor. Cheap Shot + Kidney ile açıyor; Kidney'de trinket atıp direkt Disarm bas!</div>
+            </div>
+
+            <div class="wow-tt-foot">
+              <span data-i18n="ns_tt_cmd">Oyun içi kısayollar: <code>/bm note</code> • <code>/bm notes</code> • <code>Sağ Tık → Not Ekle</code></span>
+              <span style="color:#8af0bd;font-weight:700;" data-i18n="ns_tt_solo">✓ %100 Lokal &amp; Süresiz</span>
             </div>
           </div>
         </div>

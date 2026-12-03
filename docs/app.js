@@ -133,9 +133,9 @@
 
   const EN_TEXT = {
     nav_sim: "Live Demo",
+    nav_notes: "Player Notes",
     nav_ui: "In-Game UI",
     nav_feat: "Features",
-    nav_cmp: "Addon vs Sync",
     nav_dl: "Download",
     nav_cta: "Download Free",
     hero_pill: "WoW: Forever 1.60.1 • 100% Free &amp; Open Source",
@@ -143,10 +143,10 @@
     hero_h1_a: "Got ganked?",
     hero_h1_b: "Put gold on their head. Let the server handle it.",
     hero_lead:
-      "A guildless, completely free World PvP bounty board I built for WoW: Forever. Put gold on whoever killed you and let bounty hunters track them down. No fake names, no chat spam — plus 1-click Layer Hop and Mailbox payouts.",
+      "An open-source World PvP bounty board and <strong>Personal Player Notebook</strong> for WoW: Forever. Super useful even if you're the only one using it: save permanent long notes on any player, see them on hover tooltips, track online status — and drop a bounty in 1 click when someone ganks you!",
     hero_btn_dl: "Download Now (v1.5.10)",
     hero_btn_sim: "Try In-Game Effects ↓",
-    trust_1: "No guild required",
+    trust_1: "Useful even solo (Player Notes)",
     trust_2: "GUID verified &amp; 2-Strike ban",
     trust_3: "Zero memory reading (ToS safe)",
     hs_title: "What's inside v1.5.10?",
@@ -180,6 +180,23 @@
     cw_t: "WANTED! 25g BOUNTY ON YOUR HEAD!",
     cw_s: 'Posted by Vexblade • "Camped me twice in Stranglethorn — finish them!"',
     sim_chat_init: 'Live stage ready — pick any scenario or click "Replay".',
+    ns_tag: "USEFUL EVEN 100% SOLO • PERMANENT",
+    ns_title: "A Personal Player Notebook That's Worth Installing Even Solo",
+    ns_lead:
+      "Wondering if enough people on your server use it yet? Bounty Master isn't just a bounty board — it's also your personal, permanent player dossier for every ally and rival you meet.",
+    ns_p1:
+      "<strong>Click Any Player, Auto-Fill Everything:</strong> Right-click any player → <em>Add / Edit Note</em> (or type <code>/bm note</code>). Name, Class, Race, Level &amp; Faction fill in automatically — with a huge <strong>1,000-character</strong> multi-line editor.",
+    ns_p2:
+      "<strong>Permanent &amp; Private:</strong> Your notes never expire — only you can delete them. Tag players as <em>Kill on Sight</em>, <em>Avoid</em>, <em>Ally / Good</em>, or <em>Note</em>.",
+    ns_p3:
+      '<strong>Hover Tooltips + Distinct Soft Alerts:</strong> When a noted player walks by, joins your group, or gets a bounty placed on them, you get a clearly labeled <strong>"YOUR NOTE"</strong> alert with a softer whisper chime — never confused with a bounty.',
+    ns_p4:
+      "<strong>1-Click Whisper &amp; Silent Online/Zone Check:</strong> Whisper same-faction noted players straight from their card, and silently refresh their live <strong>ONLINE • Orgrimmar</strong> status without ever popping open the Who window.",
+    ns_cta_tab: "Try Player Notes Tab ↓",
+    ns_cta_sim: "Preview Note Alert",
+    ns_tt_lbl: "LIVE IN-GAME HOVER TOOLTIP PREVIEW:",
+    ns_tt_cmd: "In-game shortcuts: <code>/bm note</code> • <code>/bm notes</code> • <code>Right-Click → Add Note</code>",
+    ns_tt_solo: "✓ 100% Local &amp; Permanent",
     ui_kicker: "IN-GAME /bm WINDOW",
     ui_title: "Click Around the Actual AddOn UI",
     ui_sub:
@@ -1038,6 +1055,92 @@
   });
 
   // =========================================================================
+  // 5.5. Player Notes Spotlight Interactive Tooltip + Jump Shortcuts
+  // =========================================================================
+  const TT_SAMPLES = {
+    vex: {
+      name: "Vexblade",
+      color: "#FFF569",
+      guild: "<Crimson Fang>",
+      info: "Level 60 Undead Rogue (Player)",
+      pvp: "PvP • Horde",
+      pvpCol: "#ff5555",
+      tagTr: "[GÖRÜNCE KES]",
+      tagEn: "[KILL ON SIGHT]",
+      tagCol: "#e5484d",
+      noteTr: "Akşam 21:00 civarı hep Nesingwary kampında geziyor. Cheap Shot + Kidney ile açıyor; Kidney'de trinket atıp direkt Disarm bas!",
+      noteEn: "Always camps Nesingwary's Expedition around 21:00. Opens Cheap Shot + Kidney — trinket Kidney and disarm immediately!",
+    },
+    lyra: {
+      name: "Lyra Dawn",
+      color: "#AAD372",
+      guild: "<Silverwind>",
+      info: "Level 60 Night Elf Hunter (Player)",
+      pvp: "Alliance • ONLINE (Blackrock Mountain)",
+      pvpCol: "#38b27a",
+      tagTr: "[DOST / İYİ]",
+      tagEn: "[ALLY / GOOD]",
+      tagCol: "#38b27a",
+      noteTr: "Zindanda çok sakin ve güvenilir oyuncu. UBRS/BRD'de trap kontrolü harika, iki kez karşılıksız Layer Hop yaptırdı. Raid veya PvP'ye mutlaka davet et!",
+      noteEn: "Super chill & reliable dungeon player. Great trap control in UBRS/BRD and helped me hop layers twice for free. Always invite!",
+    },
+    greed: {
+      name: "Greedfang",
+      color: "#C79C6E",
+      guild: "<Iron Reavers>",
+      info: "Level 60 Orc Warrior (Player)",
+      pvp: "Horde • OFFLINE",
+      pvpCol: "#8a8199",
+      tagTr: "[UZAK DUR]",
+      tagEn: "[AVOID]",
+      tagCol: "#b570f0",
+      noteTr: "Caster yüzüğüne ve Hand of Justice'a Need basıp zindan ortasında Hearthstone attı. Kesinlikle pug veya raid grubuna alma.",
+      noteEn: "Rolled Need on caster ring & Hand of Justice then hearthed mid-run. Do NOT invite to dungeon or raid pugs.",
+    },
+  };
+  let activeTtKey = "vex";
+
+  function renderTooltipPreview() {
+    const s = TT_SAMPLES[activeTtKey] || TT_SAMPLES.vex;
+    const nm = document.getElementById("ttName");
+    if (!nm) return;
+    nm.textContent = s.name;
+    nm.style.color = s.color;
+    document.getElementById("ttGuild").textContent = s.guild;
+    document.getElementById("ttInfo").textContent = s.info;
+    const pvpEl = document.getElementById("ttPvp");
+    pvpEl.textContent = s.pvp;
+    pvpEl.style.color = s.pvpCol;
+    document.getElementById("ttBmHdr").innerHTML =
+      `BOUNTY MASTER • <span style="color:${s.tagCol};">${currentLang === "tr" ? s.tagTr : s.tagEn}</span>`;
+    document.getElementById("ttBmNote").textContent = currentLang === "tr" ? s.noteTr : s.noteEn;
+  }
+
+  document.querySelectorAll(".tt-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      SFX.click();
+      activeTtKey = btn.dataset.tt;
+      document.querySelectorAll(".tt-chip").forEach((b) => b.classList.toggle("active", b === btn));
+      renderTooltipPreview();
+    });
+  });
+
+  const jumpNotesTabBtn = document.getElementById("jumpNotesTabBtn");
+  if (jumpNotesTabBtn) {
+    jumpNotesTabBtn.addEventListener("click", () => {
+      SFX.click();
+      const notesTabBtn = document.querySelector('.bm-rail-btn[data-board-tab="notes"]');
+      if (notesTabBtn) notesTabBtn.click();
+    });
+  }
+  const jumpNoteSimBtn = document.getElementById("jumpNoteSimBtn");
+  if (jumpNoteSimBtn) {
+    jumpNoteSimBtn.addEventListener("click", () => {
+      runScenario("note", true);
+    });
+  }
+
+  // =========================================================================
   // 6. Language Switcher + Initial Boot
   // =========================================================================
   const trBtn = document.getElementById("langTrBtn");
@@ -1065,6 +1168,7 @@
 
     renderBoardCards();
     renderNotesTab();
+    renderTooltipPreview();
     renderCompletedTab();
     runScenario(currentScenario, false);
   }

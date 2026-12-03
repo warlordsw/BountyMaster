@@ -1503,6 +1503,115 @@ section {
   font-weight: 800;
 }
 
+/* ==================== PLAYER NOTES SPOTLIGHT (SOLO KILLER FEATURE) ==================== */
+.notes-spotlight {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 28px;
+  align-items: center;
+  background:
+    linear-gradient(150deg, rgba(31, 24, 22, 0.92), rgba(13, 10, 19, 0.97)),
+    url('assets/board_bg.png') center/cover no-repeat;
+  border: 1px solid var(--gold);
+  border-top: 2px solid var(--gold-bright);
+  border-radius: 16px;
+  padding: 32px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
+}
+.notes-spot-copy h3 {
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  color: var(--gold-bright);
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+.notes-spot-copy p {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin-bottom: 16px;
+}
+.notes-perks {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-bottom: 20px;
+}
+.notes-perks li {
+  display: flex;
+  gap: 10px;
+  font-size: 0.90rem;
+  color: var(--ivory);
+  line-height: 1.48;
+}
+.notes-perks .dot-ico {
+  color: var(--gold-bright);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.notes-spot-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tooltip-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tt-chip {
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(14, 11, 20, 0.92);
+  color: var(--muted);
+  font-size: 0.79rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+}
+.tt-chip:hover { border-color: var(--gold-dim); color: var(--ivory); }
+.tt-chip.active {
+  background: rgba(212, 168, 75, 0.22);
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+/* 1:1 Authentic WoW GameTooltip Box */
+.wow-tooltip {
+  background: rgba(9, 8, 16, 0.96);
+  border: 2px solid #8c899c;
+  border-radius: 6px;
+  padding: 13px 15px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font-family: 'BountyFont', sans-serif;
+  line-height: 1.45;
+}
+.wow-tt-name { font-size: 1.02rem; font-weight: 800; }
+.wow-tt-guild { font-size: 0.80rem; color: #b8b0c4; }
+.wow-tt-info { font-size: 0.82rem; color: #e2dccd; }
+.wow-tt-pvp { font-size: 0.78rem; color: #ff5555; margin-bottom: 8px; }
+.wow-tt-sep { height: 1px; background: rgba(212, 168, 75, 0.28); margin: 8px 0; }
+.wow-tt-bm-hdr { font-size: 0.82rem; font-weight: 800; color: var(--gold); }
+.wow-tt-bm-note { font-size: 0.83rem; color: #eee4c8; margin-top: 3px; }
+.wow-tt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: rgba(14, 11, 20, 0.85);
+  border: 1px solid rgba(212, 168, 75, 0.25);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.wow-tt-foot code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--gold-bright);
+}
+
 /* ==================== FEATURES / COMPARE / DOWNLOAD / SECURITY ==================== */
 .feat-grid {
   display: grid;
@@ -1776,7 +1885,7 @@ footer .links {
 
 @media (max-width: 980px) {
   .nav-links { display: none; }
-  .hero-inner, .compare-grid, .dl-grid, .trust-box, .payout-demo-grid {
+  .hero-inner, .compare-grid, .dl-grid, .trust-box, .payout-demo-grid, .notes-spotlight {
     grid-template-columns: 1fr;
   }
   .feat-grid, .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1793,6 +1902,7 @@ footer .links {
 
 @media (max-width: 640px) {
   .container { padding: 0 16px; }
+  .notes-spotlight { padding: 20px 16px; }
   .nav-inner { height: 60px; gap: 10px; }
   .brand-title { font-size: 0.96rem; }
   .ver-chip, .nav-actions .btn { display: none; }

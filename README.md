@@ -36,7 +36,8 @@ Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installe
 
 ## Highlights
 
-- **Guildless Global Board (`/bm`)** — Dedicated `#BountyMaster` channel (with its own bottom-left chat tab, never touching `/1 General` or `/2 Trade`) + silent peer-to-peer mesh + live global Cloudflare R2/D1 sync.
+- **Personal Player Notes (`/bm notes` & `/bm note`) — Useful Even 100% Solo!** — Target any ally or enemy to auto-fill Name, Class, Race & Level, write permanent multi-line dossiers (up to 1,000 chars), tag them (`Kill on Sight`, `Avoid`, `Ally`, `Note`), Whisper in 1 click, check silent `/who` online + live zone status, see your notes on hover tooltips, and receive clearly labeled **`YOUR NOTE`** alerts with a softer whisper chime when noted players are nearby, join your party, or get a bounty placed on them.
+- **Guildless Global Board (`/bm`)** — Dedicated `#BountyMaster` channel (with its own bottom-left chat tab, never touching `/1 General` or `/2 Trade`) + silent peer-to-peer mesh + live global Cloudflare R2/D1 sync + live Online/Offline status badges.
 - **Zero-Typing Verified Targets & Fair Limits** — Targets require a real `Player-GUID` from live targeting, nearby sighting, or automatic `PLAYER_DEAD` killer capture. Max **2 active bounties** per poster; **24h expiry** for enemy bounties and **3-day expiry** for same-faction marks.
 - **Zero-Reload Optical Barcode Kill Proofs** — After slaying a target, Bounty Hunters click the corpse for a verified watermarked proof photo uploaded to R2 CDN. Anyone can click **`VIEW KILL SCREENSHOT`** to open the zoomed proof Always-On-Top over WoW with **zero `/reload`** and **zero memory reading**.
 - **Layer Hunter & 1-Click Layer Hop (`+2 Rep`)** — Auto-detects layers, tracks crowd-sourced sightings + World Map pins, and lets Bounty Hunters in the target's zone request a direct 1-click Layer Hop invite from the poster/spotter.
