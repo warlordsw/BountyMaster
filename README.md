@@ -1,6 +1,6 @@
 # Bounty Master — Global World PvP Bounty Board for WoW: Forever
 
-[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-View%20v1.5.5%20Scan%20Report-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/5038f9c69f0f4e5d289c8a37ebeee33dbc671bd1abfd55542db4ed939c97aeea)
+[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-View%20v1.5.6%20Scan%20Report-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3)
 [![Latest Release](https://img.shields.io/github/v/release/warlordsw/BountyMaster?style=for-the-badge&color=d4a84b&label=Release)](https://github.com/warlordsw/BountyMaster/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT%20Open%20Source-38b27a?style=for-the-badge)](LICENSE)
 [![Blizzard ToS Safe](https://img.shields.io/badge/Memory%20Reading-Zero%20%28ToS%20Safe%29-2ea44f?style=for-the-badge)](#security--virustotal-verification)
@@ -13,18 +13,18 @@
 
 ## Security & VirusTotal Verification
 
-Every release of **`BountyMaster-Setup.exe`** (Inno Setup 6 installer packaging a clean `--onedir` build with PE version metadata and zero PowerShell calls) is compiled transparently from public source ([`companion/bountymaster_sync.py`](companion/bountymaster_sync.py) + [`companion/installer.iss`](companion/installer.iss)) inside **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never on a private machine — with public `SHA256SUMS.txt` checksums.
+Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installer built with WiX v5, packaging a clean `--onedir` build with PE version metadata and zero PowerShell calls) is compiled transparently from public source ([`companion/bountymaster_sync.py`](companion/bountymaster_sync.py) + [`companion/installer.wxs`](companion/installer.wxs)) inside **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never on a private machine — with public `SHA256SUMS.txt` checksums.
 
-| Artifact (`v1.5.5`) | SHA-256 | VirusTotal Report |
+| Artifact (`v1.5.6`) | SHA-256 | VirusTotal Report |
 |---|---|---|
-| **`BountyMaster-Setup.exe`** | `5038f9c69f0f4e5d289c8a37ebeee33dbc671bd1abfd55542db4ed939c97aeea` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/5038f9c69f0f4e5d289c8a37ebeee33dbc671bd1abfd55542db4ed939c97aeea) |
-| **`BountyMaster-Addon.zip`** | `53f766fdce6b5b28d554488176e9bc6262a539de15fa180af7f42e8efd1900de` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/53f766fdce6b5b28d554488176e9bc6262a539de15fa180af7f42e8efd1900de) |
+| **`BountyMaster-Setup.msi`** | `86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3) |
+| **`BountyMaster-Addon.zip`** | `121cac6f86bfcc672d8f7cdffdab6de4d31578d366a4db75467b793445e4fb3f` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/121cac6f86bfcc672d8f7cdffdab6de4d31578d366a4db75467b793445e4fb3f) |
 
 > **Why might Windows SmartScreen warn on first run?**  
-> `BountyMaster-Setup.exe` is an unsigned, free open-source Windows installer. Unsigned installers commonly show a Windows SmartScreen notice ("Unknown publisher") until code-signing reputation builds.
+> `BountyMaster-Setup.msi` is an unsigned, free open-source Windows Installer package. Unsigned packages commonly show a Windows SmartScreen notice ("Unknown publisher") until code-signing reputation builds.
 >
 > - **Zero Memory Reading / Zero Injection / Zero PowerShell:** The Companion only reads/writes WoW `SavedVariables` + `Core/CompanionData.lua` (same model as Raider.IO / TSM) and watches your WoW `Screenshots` folder for kill-proof barcodes.
-> - **Verify Yourself:** Check the SHA-256 locally in PowerShell (`Get-FileHash BountyMaster-Setup.exe -Algorithm SHA256`), inspect every line of [`companion/bountymaster_sync.py`](companion/bountymaster_sync.py), or run directly from source without any `.exe`:
+> - **Verify Yourself:** Check the SHA-256 locally in PowerShell (`Get-FileHash BountyMaster-Setup.msi -Algorithm SHA256`), inspect every line of [`companion/bountymaster_sync.py`](companion/bountymaster_sync.py), or run directly from source without any installer:
 >   ```powershell
 >   pip install pystray pillow
 >   python companion/bountymaster_sync.py
@@ -43,7 +43,7 @@ Every release of **`BountyMaster-Setup.exe`** (Inno Setup 6 installer packaging 
 - **1-Click Mailbox Payouts & 2-Strike Law** — Opening any Mailbox pops up a **Payout Due** panel with 1-click auto-fill. Unpaid bounties over 3 days trigger Strike 1 (posting locked + `-50 Rep`); a 2nd offense results in a permanent network ban.
 - **Reputation & Global Leaderboard (`/bm lb`)** — Earn `+10 Rep` for gold bounty kills, `+20 Rep (2×)` for Honor / Cross-Faction kills, `+15 Trust Rep` for verified payouts (`>= 1g`), and `+2 Rep` for Layer Hop assists, protected by 24h anti-farming cooldowns.
 - **Cinematic Kill FX (`/bm fx`)** — Animated assassin's dagger & crimson slash overlay with live Bounty Hunter vs. Target portraits.
-- **Zero-ZIP Live Sync Companion (`companion/`)** — Running `BountyMaster-Setup.exe` cleanly installs the Companion + Add/Remove Programs uninstaller, automatically installs & updates the WoW AddOn, syncs global contracts & proofs via R2 CDN, and displays transparent **"WANTED! BOUNTY ON YOUR HEAD!"** alerts.
+- **Zero-ZIP Live Sync Companion (`companion/`)** — Running `BountyMaster-Setup.msi` cleanly installs the Companion + Add/Remove Programs uninstaller, automatically installs & updates the WoW AddOn, syncs global contracts & proofs via R2 CDN, and displays transparent **"WANTED! BOUNTY ON YOUR HEAD!"** alerts.
 
 ---
 
@@ -63,8 +63,8 @@ Every release of **`BountyMaster-Setup.exe`** (Inno Setup 6 installer packaging 
 ## Quick Install
 
 ### Option A — 1-Click Automatic Setup (Recommended)
-1. Download **`BountyMaster-Setup.exe`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/5038f9c69f0f4e5d289c8a37ebeee33dbc671bd1abfd55542db4ed939c97aeea) & `SHA256SUMS.txt`).
-2. Run the installer — it installs cleanly into `%LocalAppData%\BountyMaster` (no admin required) and automatically installs/updates the `BountyMaster` WoW AddOn.
+1. Download **`BountyMaster-Setup.msi`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/86254c7d191a55e36873a05a91dfd4afbde3d93088d4a6aa51a0c53af54cfbf3) & `SHA256SUMS.txt`).
+2. Run the Windows Installer — it installs cleanly into `%LocalAppData%\BountyMaster` (no admin required) and automatically installs/updates the `BountyMaster` WoW AddOn.
 3. In-game, type `/bm` to open the board or `/bm demo` to preview all features.
 
 ### Option B — AddOn Only (Manual ZIP)
