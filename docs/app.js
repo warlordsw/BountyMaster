@@ -147,16 +147,16 @@
     trust_1: "No guild required",
     trust_2: "GUID verified &amp; 2-Strike ban",
     trust_3: "Zero memory reading (ToS safe)",
-    hs_title: "What's inside v1.5.7?",
+    hs_title: "What's inside v1.5.8?",
     hs_badge: "R2 + D1 LIVE",
-    qs1_t: "1-Click Installer (.msi)",
-    qs1_d: "Finds WoW automatically, installs and updates the AddOn for you.",
+    qs1_t: "Personal Player Notes",
+    qs1_d: "Useful even 100% solo: target anyone, write up to 1,000-char notes, see them in tooltips.",
     qs2_t: "Zero /reload Kill Proof",
     qs2_d: "Click once on any completed bounty to view the proof screenshot over WoW.",
     qs3_t: "1-Click Layer Hop",
     qs3_d: "Hop straight to the target's layer — the host earns +2 Rep for inviting.",
-    qs4_t: "2× Rep Cross-Faction",
-    qs4_d: "Mark a griefer in your own faction and let enemy hunters collect 2× Rep.",
+    qs4_t: "1-Click Installer (.msi)",
+    qs4_d: "Finds WoW automatically, installs and updates the AddOn for you.",
     hs_foot: "In-game commands: <code>/bm</code> or <code>/bm demo</code>",
     hs_gh: "GitHub Source →",
     sim_kicker: "1:1 IN-GAME PREVIEW",
@@ -182,9 +182,15 @@
     ui_sub:
       "Switch tabs on the left rail, click cards to open the accordion drawer, view a kill proof photo, or test the 1-click Mailbox payout panel.",
     tab_global: "Global Board",
+    tab_notes: "Player Notes",
     tab_done: "Completed",
     tab_payout: "Mailbox Payout",
     tab_lb: "Leaderboard",
+    nflt_all: "All",
+    nflt_kos: "Kill on Sight",
+    nflt_avoid: "Avoid",
+    nflt_friend: "Ally / Good",
+    notes_solo_hint: "Works 100% solo • Shows automatically on hover tooltip",
     rail_me: "Caner • 145 Rep",
     rail_sub: "Active cap: 1 / 2<br />0 Strikes • Trusted Payer",
     flt_all: "All (3)",
@@ -210,12 +216,14 @@
     feat_title: "Features That Actually Matter in World PvP",
     feat_sub:
       "No bloat — every system was built to fix a real headache in open-world PvP.",
+    f7_t: "Personal Player Notebook (Useful Even Solo!)",
+    f7_d: "Works even if you're the only one using it. Target any ally or enemy — Name, Class & Level auto-fill; write long multi-line notes up to 1,000 chars, tag them (KOS / Avoid / Ally), and see your note right in their hover tooltip.",
     f1_t: "Real Player-GUID Only (No Fake Bounties)",
     f1_d: "Nobody can type random fake names. Targets come from live target, nearby sighting, or auto-captured PvP death. Max 2 active bounties per player; 24h enemy expiry and 3-day same-faction expiry.",
     f2_t: "Zero /reload Kill Proof Photos",
     f2_d: "After a kill, the hunter has 2 minutes to click the corpse and snap a watermarked proof photo. Anyone clicking 'View Kill Screenshot' sees it pop up over WoW instantly — no /reload, no copy-paste.",
-    f3_t: "Layer Hunter &amp; 1-Click Layer Hop",
-    f3_d: "Target in your zone on another layer? Request a 1-click Layer Hop — the poster or spotter gets an invite button and earns +2 Rep for inviting you. Filter by 'My Layer' anytime.",
+    f3_t: "Map Pins, Nameplates &amp; 1-Click Layer Hop",
+    f3_d: "Every open bounty shows on your World Map and lights up nameplates nearby. Target on another layer? Request a 1-click Layer Hop — the host earns +2 Rep for inviting you.",
     f4_t: "Same-Faction Warnings &amp; 2× Rep Hunts",
     f4_d: "Mark a ninja-looter or griefer on your own faction. Your faction gets a violet alert if they join your party; opposite-faction hunters see them as a +20 Rep (2×) kill contract.",
     f5_t: "1-Click Mailbox Payout &amp; 2-Strike Law",
@@ -828,9 +836,102 @@
     });
   });
 
+  // Demo Personal Player Notes
+  const DEMO_NOTES = [
+    {
+      key: "n1",
+      name: "Vexblade",
+      cls: "ROGUE",
+      level: 60,
+      race: "Undead",
+      side: "enemy",
+      tag: "kos",
+      zone: "Stranglethorn Vale",
+      noteTr: "Akşam 21:00 civarı hep Nesingwary kampında geziyor.\nCheap Shot + Kidney ile açıyor; Kidney'de trinket atıp direkt Disarm bas.\nGenelde Nyxshade adında bir Shadow Priest ile ikili takılıyor.",
+      noteEn: "Always camps Nesingwary's Expedition around 21:00 server time.\nOpens with Cheap Shot + Kidney; trinket Kidney and disarm right away.\nUsually duos with a Shadow Priest named Nyxshade.",
+    },
+    {
+      key: "n2",
+      name: "Lyra Dawn",
+      cls: "HUNTER",
+      level: 60,
+      race: "Night Elf",
+      side: "friendly",
+      tag: "friend",
+      zone: "Blackrock Mountain",
+      noteTr: "Zindanda çok sakin ve güvenilir oyuncu. UBRS/BRD'de trap kontrolü harika, iki kez karşılıksız Layer Hop yaptırdı.\nRaid veya World PvP grubu kurarken mutlaka davet et!",
+      noteEn: "Super chill & reliable dungeon player. Great trap control in UBRS/BRD and helped me hop layers twice for free.\nAlways invite for raids or World PvP groups!",
+    },
+    {
+      key: "n3",
+      name: "Greedfang",
+      cls: "WARRIOR",
+      level: 60,
+      race: "Orc",
+      side: "friendly",
+      tag: "avoid",
+      zone: "Blackrock Depths",
+      noteTr: "Caster yüzüğüne ve Hand of Justice'a Need basıp zindan ortasında Hearthstone attı.\nKesinlikle pug veya raid grubuna alma.",
+      noteEn: "Rolled Need on caster ring & Hand of Justice then hearthed mid-run.\nDo NOT invite to dungeon or raid pugs.",
+    },
+  ];
+  let activeNoteFilter = "all";
+
+  function renderNotesTab() {
+    const list = document.getElementById("boardNotesList");
+    if (!list) return;
+    const filtered = DEMO_NOTES.filter((n) => activeNoteFilter === "all" || n.tag === activeNoteFilter);
+    list.innerHTML = filtered
+      .map((n) => {
+        const cm = CLASS_META[n.cls] || CLASS_META.WARRIOR;
+        const cardCls = n.tag === "avoid" ? "friendly" : n.tag === "friend" ? "claimed" : "";
+        const tagPill =
+          n.tag === "kos"
+            ? `<span class="bm-mini-pill enemy">${t("GÖRÜNCE KES", "KILL ON SIGHT")}</span>`
+            : n.tag === "avoid"
+            ? `<span class="bm-mini-pill friendly">${t("UZAK DUR", "AVOID")}</span>`
+            : `<span class="bm-mini-pill emerald">${t("DOST / İYİ", "ALLY / GOOD")}</span>`;
+        const body = (currentLang === "tr" ? n.noteTr : n.noteEn).replace(/\n/g, "<br />");
+        return `
+          <div class="bm-contract-card ${cardCls}">
+            <div class="bm-contract-top" style="grid-template-columns:46px minmax(0,1fr);cursor:default;">
+              <div class="bm-strip"></div>
+              <div class="bm-avatar" style="width:44px;height:44px;background:${cm.bg};">
+                ${cm.svg.replace("<svg ", '<svg style="width:24px;height:24px;" ')}
+                <span class="bm-avatar-lvl">${n.level}</span>
+              </div>
+              <div style="min-width:0;">
+                <div class="bm-c-head">
+                  <span class="bm-c-name" style="color:${cm.color};">${n.name}</span>
+                  <span class="bm-c-meta">Lvl ${n.level} ${n.race} • ${n.zone}</span>
+                </div>
+                <div class="bm-c-pills">
+                  ${tagPill}
+                  <span class="bm-mini-pill gold">${t("Tooltip'te Gösterilir", "Shown in Tooltip")}</span>
+                </div>
+                <div style="font-size:0.80rem;color:#ede4d3;background:rgba(10,9,14,0.82);border:1px solid rgba(255,255,255,0.08);padding:8px 10px;border-radius:4px;line-height:1.45;">
+                  ${body}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  document.querySelectorAll("button[data-nfilter]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      SFX.click();
+      activeNoteFilter = pill.dataset.nfilter;
+      document.querySelectorAll("button[data-nfilter]").forEach((p) => p.classList.toggle("active", p === pill));
+      renderNotesTab();
+    });
+  });
+
   // Board Left Rail Tabs
   const panes = {
     global: document.getElementById("boardPaneGlobal"),
+    notes: document.getElementById("boardPaneNotes"),
     completed: document.getElementById("boardPaneCompleted"),
     payout: document.getElementById("boardPanePayout"),
     leaderboard: document.getElementById("boardPaneLeaderboard"),
@@ -921,6 +1022,7 @@
       : `🔇 <span>${t("Sessiz", "Muted")}</span>`;
 
     renderBoardCards();
+    renderNotesTab();
     renderCompletedTab();
     runScenario(currentScenario, false);
   }

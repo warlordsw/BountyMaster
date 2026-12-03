@@ -434,24 +434,46 @@ local function AddBountyTooltip(tooltip)
     if not ok or BM.IsSecret(unit) or not unit then return end
     local info = Tracker.ReadPlayerUnit(unit)
     if not info then return end
-    local c = BM.TopContractOn(info.name, info.guid)
-    if not c then return end
 
-    local pot, backers = BM.TotalPot(c)
-    local isFriendly = (c.side == "friendly")
-    tooltip:AddLine(" ")
-    if isFriendly then
-        tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFD088FF• MARKED (SAME FACTION)|r")
-    else
-        tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFE5484D• WANTED TARGET|r")
+    local c = BM.TopContractOn(info.name, info.guid)
+    local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
+    if not c and not noteRec then return end
+
+    local added = false
+    if c then
+        local pot, backers = BM.TotalPot(c)
+        local isFriendly = (c.side == "friendly")
+        tooltip:AddLine(" ")
+        if isFriendly then
+            tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFD088FF• MARKED (SAME FACTION)|r")
+        else
+            tooltip:AddLine("|cFFD4A84BBOUNTY MASTER|r  |cFFE5484D• WANTED TARGET|r")
+        end
+        local backerTxt = backers > 0 and (" (+" .. backers .. " backers)") or ""
+        tooltip:AddDoubleLine(
+            "Reward: " .. BM.MoneyText(pot) .. backerTxt,
+            "|cFF9A92A6by " .. BM.ShortDisplay(c.poster) .. "|r"
+        )
+        if c.note and c.note ~= "" then
+            tooltip:AddLine('"' .. c.note .. '"', 0.90, 0.85, 0.72, true)
+        end
+        added = true
     end
-    local backerTxt = backers > 0 and (" (+" .. backers .. " backers)") or ""
-    tooltip:AddDoubleLine(
-        "Reward: " .. BM.MoneyText(pot) .. backerTxt,
-        "|cFF9A92A6by " .. BM.ShortDisplay(c.poster) .. "|r"
-    )
-    if c.note and c.note ~= "" then
-        tooltip:AddLine('"' .. c.note .. '"', 0.90, 0.85, 0.72, true)
+
+    if noteRec and noteRec.note and noteRec.note ~= "" then
+        if not added then tooltip:AddLine(" ") end
+        local tagCol, tagLbl = "|cFFF2CE74", BM.L("NOTE_TAG_NEUTRAL")
+        if noteRec.tag == "kos" then
+            tagCol, tagLbl = "|cFFE5484D", BM.L("NOTE_TAG_KOS")
+        elseif noteRec.tag == "avoid" then
+            tagCol, tagLbl = "|cFFD088FF", BM.L("NOTE_TAG_AVOID")
+        elseif noteRec.tag == "friend" then
+            tagCol, tagLbl = "|cFF38B27A", BM.L("NOTE_TAG_FRIEND")
+        end
+        tooltip:AddLine(BM.L("NOTE_TIP_HDR") .. tagCol .. "[" .. tagLbl:upper() .. "]|r")
+        local preview = noteRec.note:gsub("\n+", " | ")
+        if #preview > 180 then preview = preview:sub(1, 177) .. "..." end
+        tooltip:AddLine(preview, 0.93, 0.89, 0.78, true)
     end
     tooltip:Show()
 end
@@ -474,14 +496,19 @@ local function HookUnitMenu()
                 local plain = BM.PlainName(contextData.name)
                 if plain and not BM.IsMe(plain) then
                     local s = MatchSeenPlayer(plain, nil)
-                    if s and s.guid then info = s end
+                    info = (s and s.guid) and s or { name = plain }
                 end
             end
-            if not (info and info.guid) then return end
-            if not BM.ALLOW_SAME_FACTION and info.side == "friendly" then return end
+            if not (info and info.name and info.name ~= "") then return end
+            local canBounty = info.guid and (BM.ALLOW_SAME_FACTION or info.side ~= "friendly")
             rootDescription:CreateDivider()
-            rootDescription:CreateButton("|cFFD4A84BPost Bounty (Bounty Master)|r", function()
-                if BM.OpenPostModal then BM.OpenPostModal(info) end
+            if canBounty then
+                rootDescription:CreateButton("|cFFD4A84BPost Bounty (Bounty Master)|r", function()
+                    if BM.OpenPostModal then BM.OpenPostModal(info) end
+                end)
+            end
+            rootDescription:CreateButton(BM.L("NOTE_MENU_BTN"), function()
+                if BM.OpenNoteModal then BM.OpenNoteModal(info) end
             end)
         end)
     end

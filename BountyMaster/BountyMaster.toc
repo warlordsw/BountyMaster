@@ -2,7 +2,7 @@
 ## Title: |cFFD4A84BBounty|r |cFFEFE8DAMaster|r
 ## Notes: Global guildless bounty board for WoW: Forever. Place bounties on any enemy or same-faction player anytime — silently synced across bounty hunters without requiring a guild or chat spam.
 ## Author: Caner
-## Version: 1.5.7
+## Version: 1.5.8
 ## IconTexture: Interface\AddOns\BountyMaster\Media\emblem
 ## SavedVariables: BountyMasterDB
 ## SavedVariablesPerCharacter: BountyMasterCharDB
@@ -21,6 +21,7 @@ UI\KillFX.lua
 UI\ProofCapture.lua
 UI\ProofViewer.lua
 UI\PostModal.lua
+UI\NoteModal.lua
 UI\CompanionModal.lua
 UI\Board.lua
 UI\Payout.lua

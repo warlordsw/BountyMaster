@@ -61,6 +61,7 @@ local DB_DEFAULTS = {
     latestProof = nil,            -- Latest synced proof metadata for /bm viewproof
     bountiesOnMe = {},            -- Active bounties targeting this player (delivered by Companion)
     seenOnMeKeys = {},            -- Already-alerted bounties targeting this player
+    playerNotes = {},             -- [lowerPlainName] = { key, name, guid, side, class, race, level, tag, note, zone, created, updated }
 }
 
 local CHAR_DEFAULTS = {
@@ -125,6 +126,198 @@ function BM.RefreshCompanionPlayer()
     }
 end
 
+-- ---------------------------------------------------------------------------
+-- Personal Player Notes (100% local, works solo — unlimited multiline dossiers)
+-- ---------------------------------------------------------------------------
+local NOTE_MAX_LEN = 1000
+BM.NOTE_MAX_LEN = NOTE_MAX_LEN
+
+local function NoteKeyFromName(name)
+    local plain = BM.PlainName and BM.PlainName(name) or tostring(name or "")
+    plain = strtrim(plain):lower()
+    return (plain ~= "") and plain or nil
+end
+
+local function SanitizeMultilineNote(text, maxLen)
+    local s = tostring(text or "")
+    s = s:gsub("\r\n", "\n"):gsub("\r", "\n")
+    s = s:gsub("[%z\1-\8\11\12\14-\31]", "")
+    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    if maxLen and #s > maxLen then
+        s = s:sub(1, maxLen)
+    end
+    return s
+end
+
+local demoNotes = {}
+
+local function BuildDemoNotes()
+    local now = time()
+    return {
+        {
+            key = "vexblade", name = "Vexblade", guid = "Player-DEMO-0001", side = "enemy",
+            class = "ROGUE", race = "Undead", level = 60, tag = "kos",
+            zone = "Stranglethorn Vale", created = now - 86400 * 2, updated = now - 1800,
+            note = "Always camps Nesingwary's Expedition around 21:00 server time.\nOpens with Cheap Shot + Kidney; trinket Kidney and disarm immediately.\nUsually Duo's with a Shadow Priest named Nyxshade.",
+        },
+        {
+            key = "lyra dawn", name = "Lyra Dawn", guid = "Player-DEMO-0002", side = "friendly",
+            class = "HUNTER", race = "Night Elf", level = 60, tag = "friend",
+            zone = "Blackrock Mountain", created = now - 86400 * 5, updated = now - 7200,
+            note = "Super chill & reliable dungeon player. Great trap control in UBRS/BRD and helped me hop layers twice for free.\nAlways invite for raids or World PvP groups!",
+        },
+        {
+            key = "greedfang", name = "Greedfang", guid = "Player-DEMO-0003", side = "friendly",
+            class = "WARRIOR", race = "Orc", level = 60, tag = "avoid",
+            zone = "Blackrock Depths", created = now - 86400, updated = now - 3600,
+            note = "Rolled Need on caster ring & Hand of Justice then hearthed mid-run.\nDo NOT invite to dungeon or raid pugs.",
+        },
+    }
+end
+
+function BM.GetPlayerNote(name, guid)
+    if BM.demoMode then
+        if #demoNotes == 0 then demoNotes = BuildDemoNotes() end
+        local k = NoteKeyFromName(name)
+        for _, n in ipairs(demoNotes) do
+            if (guid and n.guid and n.guid == guid) or (k and n.key == k) then
+                return n
+            end
+        end
+        return nil
+    end
+    if not (BM.db and BM.db.playerNotes) then return nil end
+    if guid and type(guid) == "string" and guid ~= "" then
+        for _, rec in pairs(BM.db.playerNotes) do
+            if rec.guid == guid then return rec end
+        end
+    end
+    local k = NoteKeyFromName(name)
+    return k and BM.db.playerNotes[k] or nil
+end
+
+function BM.SavePlayerNote(targetInfo, noteText, tag)
+    if not (BM.db and targetInfo and targetInfo.name and targetInfo.name ~= "") then
+        return nil, BM.L("NOTE_ERR_NO_TARGET")
+    end
+    local clean = SanitizeMultilineNote(noteText, NOTE_MAX_LEN)
+    if clean == "" then
+        return nil, BM.L("NOTE_ERR_EMPTY")
+    end
+    local k = NoteKeyFromName(targetInfo.name)
+    if not k then return nil, BM.L("NOTE_ERR_NO_TARGET") end
+
+    local validTag = (tag == "friend" or tag == "avoid" or tag == "kos") and tag or "neutral"
+    local now = time()
+    local zone = BM.CurrentZone and BM.CurrentZone() or ""
+
+    if BM.demoMode then
+        if #demoNotes == 0 then demoNotes = BuildDemoNotes() end
+        for _, rec in ipairs(demoNotes) do
+            if rec.key == k then
+                rec.note = clean; rec.tag = validTag; rec.updated = now
+                rec.class = targetInfo.class or rec.class
+                rec.level = targetInfo.level or rec.level
+                rec.race = targetInfo.race or rec.race
+                rec.side = targetInfo.side or rec.side
+                BM.Fire("NOTES_CHANGED")
+                return rec
+            end
+        end
+        local rec = {
+            key = k, name = BM.PlainName(targetInfo.name) or targetInfo.name,
+            guid = targetInfo.guid, side = targetInfo.side or "enemy",
+            class = targetInfo.class, race = targetInfo.race, level = targetInfo.level or 0,
+            tag = validTag, note = clean, zone = zone, created = now, updated = now,
+        }
+        table.insert(demoNotes, 1, rec)
+        BM.Fire("NOTES_CHANGED")
+        return rec
+    end
+
+    BM.db.playerNotes = BM.db.playerNotes or {}
+    local existing = BM.db.playerNotes[k]
+    local rec = existing or { key = k, created = now }
+    rec.name = BM.PlainName(targetInfo.name) or targetInfo.name
+    rec.guid = (targetInfo.guid and targetInfo.guid ~= "") and targetInfo.guid or rec.guid
+    rec.side = targetInfo.side or rec.side or "enemy"
+    rec.class = targetInfo.class or rec.class
+    rec.race = targetInfo.race or rec.race
+    rec.level = (targetInfo.level and targetInfo.level > 0) and targetInfo.level or (rec.level or 0)
+    rec.tag = validTag
+    rec.note = clean
+    rec.zone = (zone and zone ~= "") and zone or (rec.zone or "")
+    rec.updated = now
+    BM.db.playerNotes[k] = rec
+    BM.Fire("NOTES_CHANGED")
+    return rec
+end
+
+function BM.DeletePlayerNote(key)
+    if not key or key == "" then return false end
+    local k = key:lower()
+    if BM.demoMode then
+        for i = #demoNotes, 1, -1 do
+            if demoNotes[i].key == k then
+                table.remove(demoNotes, i)
+                BM.Fire("NOTES_CHANGED")
+                return true
+            end
+        end
+        return false
+    end
+    if BM.db and BM.db.playerNotes and BM.db.playerNotes[k] then
+        BM.db.playerNotes[k] = nil
+        BM.Fire("NOTES_CHANGED")
+        return true
+    end
+    return false
+end
+
+function BM.CountPlayerNotes()
+    if BM.demoMode then
+        if #demoNotes == 0 then demoNotes = BuildDemoNotes() end
+        return #demoNotes
+    end
+    if not (BM.db and BM.db.playerNotes) then return 0 end
+    local n = 0
+    for _ in pairs(BM.db.playerNotes) do n = n + 1 end
+    return n
+end
+
+function BM.GetAllPlayerNotes(filterTag, search)
+    local src = {}
+    if BM.demoMode then
+        if #demoNotes == 0 then demoNotes = BuildDemoNotes() end
+        for _, v in ipairs(demoNotes) do src[#src + 1] = v end
+    elseif BM.db and BM.db.playerNotes then
+        for _, v in pairs(BM.db.playerNotes) do src[#src + 1] = v end
+    end
+    local q = strtrim(tostring(search or "")):lower()
+    local out = {}
+    for _, n in ipairs(src) do
+        local tagOk = (not filterTag or filterTag == "all" or n.tag == filterTag)
+        if tagOk then
+            if q == "" then
+                out[#out + 1] = n
+            else
+                local hay = table.concat({
+                    tostring(n.name or ""),
+                    tostring(n.class or ""),
+                    tostring(n.race or ""),
+                    tostring(n.zone or ""),
+                    tostring(n.note or ""),
+                }, " "):lower()
+                if hay:find(q, 1, true) then
+                    out[#out + 1] = n
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return (a.updated or 0) > (b.updated or 0) end)
+    return out
+end
+
 function BM.InitStore()
     BountyMasterDB = BountyMasterDB or {}
     for k, v in pairs(DB_DEFAULTS) do
@@ -153,6 +346,7 @@ function BM.InitStore()
     BM.db.proofKeys = BM.db.proofKeys or {}
     BM.db.bountiesOnMe = BM.db.bountiesOnMe or {}
     BM.db.seenOnMeKeys = BM.db.seenOnMeKeys or {}
+    BM.db.playerNotes = BM.db.playerNotes or {}
     BM.db.layerMap = BM.db.layerMap or {}
     BM.globalLayerScouts = BM.globalLayerScouts or {}
     BM.myLayerID = BM.myLayerID or 0

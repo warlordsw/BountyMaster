@@ -17,7 +17,7 @@
       <a class="brand" href="#">
         <img src="assets/emblem.png" alt="Bounty Master" />
         <span class="brand-title font-display">BOUNTY <span>MASTER</span></span>
-        <span class="ver-chip">v1.5.7</span>
+        <span class="ver-chip">v1.5.8</span>
       </a>
       <nav class="nav-links">
         <a href="#simulator" data-i18n="nav_sim">Canlı Önizleme</a>
@@ -69,14 +69,14 @@
           <div class="hero-summary-top">
             <div class="title">
               <img src="assets/emblem.png" alt="Emblem" />
-              <span data-i18n="hs_title">v1.5.7 Neler Geliyor?</span>
+              <span data-i18n="hs_title">v1.5.8 Neler Geliyor?</span>
             </div>
             <span class="live-tag" data-i18n="hs_badge">R2 + D1 CANLI</span>
           </div>
           <div class="quick-stats">
             <div class="qstat">
-              <strong data-i18n="qs1_t">Tek Kurulum (.msi)</strong>
-              <span data-i18n="qs1_d">WoW klasörünü bulur, AddOn'u kendisi kurar ve günceller.</span>
+              <strong data-i18n="qs1_t">Kişisel Oyuncu Notları</strong>
+              <span data-i18n="qs1_d">Tek başına bile kullan: target'la, 1.000 karaktere kadar uzun not al, tooltip'te gör.</span>
             </div>
             <div class="qstat">
               <strong data-i18n="qs2_t">Sıfır /reload Kanıt</strong>
@@ -87,8 +87,8 @@
               <span data-i18n="qs3_d">Hedefin layer'ına zıpla, davet eden +2 Rep kazansın.</span>
             </div>
             <div class="qstat">
-              <strong data-i18n="qs4_t">2× Rep Karşı Faction</strong>
-              <span data-i18n="qs4_d">Kendi tarafındaki griefer'ı işaretle, karşı taraf avlasın.</span>
+              <strong data-i18n="qs4_t">Tek Kurulum (.msi)</strong>
+              <span data-i18n="qs4_d">WoW klasörünü bulur, AddOn'u kendisi kurar ve günceller.</span>
             </div>
           </div>
           <div class="hero-summary-foot">
@@ -249,7 +249,7 @@
             <div class="bm-win-brand">
               <img src="assets/emblem.png" alt="BM" />
               <strong>BOUNTY <span>MASTER</span></strong>
-              <span class="ver-chip">v1.5.7</span>
+              <span class="ver-chip">v1.5.8</span>
             </div>
             <div class="bm-win-header-right">
               <span class="bm-layer-pill">Layer #2 • Stranglethorn Vale</span>
@@ -262,6 +262,10 @@
               <button class="bm-rail-btn active" type="button" data-board-tab="global">
                 <span data-i18n="tab_global">Global Board</span>
                 <span class="bm-rail-cnt">3</span>
+              </button>
+              <button class="bm-rail-btn" type="button" data-board-tab="notes">
+                <span data-i18n="tab_notes">Oyuncu Notları</span>
+                <span class="bm-rail-cnt" id="railNotesCnt">3</span>
               </button>
               <button class="bm-rail-btn" type="button" data-board-tab="completed">
                 <span data-i18n="tab_done">Tamamlananlar</span>
@@ -294,6 +298,20 @@
                   <span class="bm-hint-inline" data-i18n="board_click_hint">Detaylar için kartın üstüne tıkla</span>
                 </div>
                 <div id="boardCardList" class="bm-card-list"></div>
+              </div>
+
+              <!-- TAB: PLAYER NOTES (SOLO DOSSIER) -->
+              <div id="boardPaneNotes" class="board-pane" style="display:none;">
+                <div class="bm-filter-bar" style="margin-bottom:10px;">
+                  <div class="bm-filters">
+                    <button class="bm-fpill active" type="button" data-nfilter="all" data-i18n="nflt_all">Tümü</button>
+                    <button class="bm-fpill" type="button" data-nfilter="kos" data-i18n="nflt_kos">Görünce Kes</button>
+                    <button class="bm-fpill" type="button" data-nfilter="avoid" data-i18n="nflt_avoid">Uzak Dur</button>
+                    <button class="bm-fpill" type="button" data-nfilter="friend" data-i18n="nflt_friend">Dost / İyi</button>
+                  </div>
+                  <span class="bm-hint-inline" data-i18n="notes_solo_hint">Tek başına kullansan bile çalışır • Tooltip'te görünür</span>
+                </div>
+                <div id="boardNotesList" class="bm-card-list"></div>
               </div>
 
               <!-- TAB: COMPLETED & PROOF -->
@@ -395,6 +413,11 @@
 
         <div class="feat-grid">
           <div class="feat-card">
+            <div class="feat-ico"><img src="assets/wanted_frame.png" alt="Player Notes" /></div>
+            <h4 data-i18n="f7_t">Kişisel Oyuncu Not Defteri (Tek Başına Bile!)</h4>
+            <p data-i18n="f7_d">AddOn'u sunucuda tek başına kullansan bile işine yarar. Dost ya da düşman herhangi bir oyuncuyu target'la — isim, class ve level otomatik dolsun; 1.000 karaktere kadar uzun notlar al, etiketle (Görünce Kes / Uzak Dur / Dost) ve üstüne mouse ile gelince tooltip'inde hemen gör!</p>
+          </div>
+          <div class="feat-card">
             <div class="feat-ico"><img src="assets/mark_enemy.png" alt="GUID" /></div>
             <h4 data-i18n="f1_t">Sahte İlan Yok, Gerçek Player-GUID</h4>
             <p data-i18n="f1_d">Kafadan isim yazıp troll ilan açılmıyor. Hedefi target'la, yakında gör ya da ölünce çıkan intikam penceresinden aç. Oyuncu başına max 2 aktif ilan; düşman ilanları 24 saat, same-faction mark'lar 3 gün sürer.</p>
@@ -405,9 +428,9 @@
             <p data-i18n="f2_d">Avcı hedefi kesince 2 dakika içinde cesede tıklayıp tek tuşla mühürlü kanıt fotoğrafı çeker. İlandaki "View Kill Screenshot" tuşuna basan herkes fotoğrafı /reload yapmadan direkt oyun üstünde görür.</p>
           </div>
           <div class="feat-card">
-            <div class="feat-ico"><img src="assets/ring.png" alt="Layer Hop" /></div>
-            <h4 data-i18n="f3_t">Layer Hunter &amp; Tek Tık Layer Hop</h4>
-            <p data-i18n="f3_d">Hedef aynı bölgede ama farklı layer'da mı? Tek tıkla Layer Hop iste; ilan sahibi veya gözcü sana 1 tıkla party daveti atıp +2 Rep kazansın. İstersen "My Layer" filtresiyle sadece kendi layer'ındakileri gör.</p>
+            <div class="feat-ico"><img src="assets/pin.png" alt="Layer Hop" /></div>
+            <h4 data-i18n="f3_t">Harita Pinleri, Nameplate &amp; 1-Tık Layer Hop</h4>
+            <p data-i18n="f3_d">Açık ilanlar World Map'te pin olarak görünür, aranan biri yaklaşınca nameplate rozeti ve sesli uyarı patlar. Hedef başka layer'daysa tek tıkla Layer Hop iste — davet eden +2 Rep kazansın.</p>
           </div>
           <div class="feat-card">
             <div class="feat-ico"><img src="assets/mark_friendly.png" alt="Same Faction" /></div>
@@ -418,11 +441,6 @@
             <div class="feat-ico"><img src="assets/emblem.png" alt="2-Strike" /></div>
             <h4 data-i18n="f5_t">1-Tık Mailbox Ödeme &amp; 2-Strike Kuralı</h4>
             <p data-i18n="f5_d">İlanın bitince posta kutusunda ödeme paneli çıkar, 1 tıkla maili doldurup yollarsın (+15 Trust Rep). 3 gün ödemeyen ilkinde Strike 1 (-50 Rep + ilan kilidi), ikincide tüm ağdan kalıcı ban yer.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico"><img src="assets/pin.png" alt="Map Pins" /></div>
-            <h4 data-i18n="f6_t">Dünya Haritası Pinleri &amp; Nameplate Rozeti</h4>
-            <p data-i18n="f6_d">Açık olan tüm global ilanlar World Map'te pin olarak görünür — pine tıklayınca tahta direkt o ilanı açar. Aranan biri yanından geçince nameplate üstünde rozet ve sesli uyarı anında patlar.</p>
           </div>
         </div>
       </div>

@@ -3,14 +3,16 @@ local ADDON, BM = ...
 local T = BM.Theme
 
 local win
-local activeTab = "global"   -- "profile" | "global" | "leaderboard" | "zone" | "mine" | "history" | "settings"
+local activeTab = "global"   -- "profile" | "global" | "notes" | "leaderboard" | "zone" | "mine" | "history" | "settings"
 local sideFilter = "all"     -- "all" | "enemy" | "friendly"
+local noteTagFilter = "all"  -- "all" | "kos" | "avoid" | "friend" | "neutral"
 local myLayerOnly = false
 local sortBy = "gold"        -- "gold" | "newest" | "spotted"
 local searchQuery = ""
 local expandedKey = nil      -- Accordion-expanded contract key
 local cardPool = {}
 local lbPool = {}
+local notePool = {}
 
 local W, H = 890, 636
 local HEADER_H = 60
@@ -1537,6 +1539,7 @@ local function BuildBoard()
 
     local navItems = {
         { id = "global",      label = "Global Board",   sub = "All active bounties" },
+        { id = "notes",       label = "Player Notes",   sub = "Personal dossier" },
         { id = "leaderboard", label = "* Leaderboard",  sub = "Global Rep rankings" },
         { id = "zone",        label = "Current Zone",   sub = "Local filter" },
         { id = "mine",        label = "My Contracts",   sub = "Posted & backed" },
@@ -1544,22 +1547,22 @@ local function BuildBoard()
         { id = "settings",    label = "Settings",       sub = "Sync & alerts" },
     }
     f.navBtns = {}
-    local ny = -114
+    local ny = -110
     for _, item in ipairs(navItems) do
         local nb = CreateFrame("Button", nil, f.rail)
-        nb:SetSize(RAIL_W - 18, 46)
+        nb:SetSize(RAIL_W - 18, 42)
         nb:SetPoint("TOPLEFT", 9, ny)
         T.Box(nb, T.C.rail, { 0, 0, 0, 0 })
 
         nb.bar = nb:CreateTexture(nil, "ARTWORK")
-        nb.bar:SetSize(3, 30)
+        nb.bar:SetSize(3, 26)
         nb.bar:SetPoint("LEFT", 1, 0)
         nb.bar:SetColorTexture(T.C.gold[1], T.C.gold[2], T.C.gold[3], 1)
         nb.bar:Hide()
 
         nb.title = nb:CreateFontString(nil, "OVERLAY")
-        T.Font(nb.title, 12, item.id == "leaderboard" and T.C.goldBright or T.C.ivory)
-        nb.title:SetPoint("TOPLEFT", 12, -7)
+        T.Font(nb.title, 12, (item.id == "leaderboard" or item.id == "notes") and T.C.goldBright or T.C.ivory)
+        nb.title:SetPoint("TOPLEFT", 12, -5)
         nb.title:SetWidth(132)
         nb.title:SetJustifyH("LEFT")
         nb.title:SetWordWrap(false)
@@ -1595,7 +1598,7 @@ local function BuildBoard()
         end)
 
         f.navBtns[item.id] = nb
-        ny = ny - 49
+        ny = ny - 45
     end
 
     -- ==================== LIVE SYNC COMPANION CARD (LEFT RAIL) ====================
@@ -1701,6 +1704,35 @@ local function BuildBoard()
         sx = sx + sd.w + 4
     end
 
+    -- Dedicated Player Notes toolbar controls (tag filter pills + '+ New Note' button)
+    local noteTagDefs = {
+        { id = "all",     lk = "NOTE_TAG_ALL",     w = 44 },
+        { id = "kos",     lk = "NOTE_TAG_KOS",     w = 90 },
+        { id = "avoid",   lk = "NOTE_TAG_AVOID",   w = 68 },
+        { id = "friend",  lk = "NOTE_TAG_FRIEND",  w = 78 },
+        { id = "neutral", lk = "NOTE_TAG_NEUTRAL", w = 48 },
+    }
+    f.noteTagBtns = {}
+    local nfx = 164
+    for _, nd in ipairs(noteTagDefs) do
+        local nb = T.Button(f.toolbar, BM.L(nd.lk), nd.w, 28, "ghost", function()
+            noteTagFilter = nd.id
+            BM.RefreshBoard()
+        end)
+        nb:SetPoint("LEFT", nfx, 0)
+        nb._id = nd.id
+        nb._lk = nd.lk
+        nb:Hide()
+        f.noteTagBtns[nd.id] = nb
+        nfx = nfx + nd.w + 4
+    end
+
+    f.addNoteBtn = T.Button(f.toolbar, BM.L("BTN_ADD_NOTE"), 110, 28, "gold", function()
+        if BM.OpenNoteModal then BM.OpenNoteModal() end
+    end)
+    f.addNoteBtn:SetPoint("RIGHT", 0, 0)
+    f.addNoteBtn:Hide()
+
     f.scroll = CreateFrame("ScrollFrame", "BountyMasterBoardScroll", f.main, "UIPanelScrollFrameTemplate")
     f.scroll:SetPoint("TOPLEFT", 12, -56)
     f.scroll:SetPoint("BOTTOMRIGHT", -28, 12)
@@ -1730,8 +1762,12 @@ local function BuildBoard()
     f.emptyDesc:SetWidth(420)
     f.emptyDesc:SetJustifyH("CENTER")
 
-    f.emptyPost = T.Button(f.empty, "+ Post First Bounty", 174, 32, "gold", function()
-        BM.OpenPostModal()
+    f.emptyPost = T.Button(f.empty, "+ Post First Bounty", 190, 32, "gold", function()
+        if activeTab == "notes" and BM.OpenNoteModal then
+            BM.OpenNoteModal()
+        else
+            BM.OpenPostModal()
+        end
     end)
     f.emptyPost:SetPoint("BOTTOMLEFT", 48, 16)
 
@@ -1748,6 +1784,148 @@ local function BuildBoard()
     f:Hide()
     win = f
     return f
+end
+
+-- ---------------------------------------------------------------------------
+-- Personal Player Note Card Builder (recycled pool, dynamic height for long notes)
+-- ---------------------------------------------------------------------------
+local function AcquireNoteCard(parent, idx)
+    local c = notePool[idx]
+    if c then return c end
+
+    c = CreateFrame("Frame", nil, parent)
+    c:SetHeight(140)
+    T.SkinTexture(c, "card_parchment", T.C.goldDim, T.C.gold)
+
+    c.strip = c:CreateTexture(nil, "ARTWORK")
+    c.strip:SetWidth(4)
+    c.strip:SetPoint("TOPLEFT", 1, -1)
+    c.strip:SetPoint("BOTTOMLEFT", 1, 1)
+
+    c.avatar = T.ClassAvatar(c, 44)
+    c.avatar:SetPoint("TOPLEFT", 14, -12)
+
+    c.name = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.name, 14, T.C.ivory)
+    c.name:SetPoint("TOPLEFT", c.avatar, "TOPRIGHT", 10, 1)
+    c.name:SetJustifyH("LEFT")
+
+    c.meta = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.meta, 10, T.C.muted)
+    c.meta:SetPoint("LEFT", c.name, "RIGHT", 8, -1)
+
+    c.tagPill = T.Pill(c, "NOTE", T.C.inset, T.C.goldBright, T.C.gold)
+    c.tagPill:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
+
+    c.sidePill = T.Pill(c, "", T.C.inset, T.C.muted, T.C.border)
+    c.sidePill:SetPoint("LEFT", c.tagPill, "RIGHT", 6, 0)
+
+    c.timeLbl = c:CreateFontString(nil, "OVERLAY")
+    T.Font(c.timeLbl, 9, T.C.dim)
+    c.timeLbl:SetPoint("LEFT", c.sidePill, "RIGHT", 8, 0)
+
+    -- Right-side quick actions (Edit / +Bounty / Delete)
+    c.delBtn = T.Button(c, "×", 26, 26, "ghost")
+    c.delBtn:SetPoint("TOPRIGHT", -12, -12)
+
+    c.editBtn = T.Button(c, "Edit", 74, 26, "gold")
+    c.editBtn:SetPoint("RIGHT", c.delBtn, "LEFT", -6, 0)
+
+    c.bountyBtn = T.Button(c, "+ Bounty", 82, 26, "dark")
+    c.bountyBtn:SetPoint("RIGHT", c.editBtn, "LEFT", -6, 0)
+
+    -- Spacious multi-line note body box
+    c.bodyBox = CreateFrame("Frame", nil, c)
+    c.bodyBox:SetPoint("TOPLEFT", 14, -66)
+    c.bodyBox:SetPoint("TOPRIGHT", -14, -66)
+    T.Box(c.bodyBox, T.C.inset, { 0.18, 0.16, 0.23, 0.90 })
+
+    c.body = c.bodyBox:CreateFontString(nil, "OVERLAY")
+    T.Font(c.body, 11, T.C.ivory)
+    c.body:SetPoint("TOPLEFT", 10, -8)
+    c.body:SetPoint("TOPRIGHT", -10, -8)
+    c.body:SetJustifyH("LEFT")
+    c.body:SetWordWrap(true)
+    c.body:SetSpacing(3)
+
+    notePool[idx] = c
+    return c
+end
+
+local function PopulateNoteCard(card, rec, cardW)
+    card._rec = rec
+    local tag = rec.tag or "neutral"
+    local stripCol = T.C.gold
+    local pillBg, pillFg, pillBrd, pillTxt = { 0.24, 0.20, 0.12, 0.95 }, T.C.goldBright, T.C.gold, BM.L("NOTE_TAG_NEUTRAL")
+    if tag == "kos" then
+        stripCol = T.C.crimson
+        pillBg, pillFg, pillBrd, pillTxt = T.C.crimsonSoft, T.C.crimson, T.C.crimson, BM.L("NOTE_TAG_KOS")
+    elseif tag == "avoid" then
+        stripCol = T.C.violet
+        pillBg, pillFg, pillBrd, pillTxt = T.C.violetSoft, T.C.violet, T.C.violet, BM.L("NOTE_TAG_AVOID")
+    elseif tag == "friend" then
+        stripCol = T.C.emerald
+        pillBg, pillFg, pillBrd, pillTxt = T.C.emeraldSoft, T.C.emerald, T.C.emerald, BM.L("NOTE_TAG_FRIEND")
+    end
+
+    card.strip:SetColorTexture(stripCol[1], stripCol[2], stripCol[3], 1)
+    card.avatar:SetClass(rec.class, rec.level)
+    card.name:SetText(BM.ColorName(rec.name, rec.class))
+    local clsTxt = rec.class and BM.CLASSES[rec.class] or ""
+    local raceTxt = rec.race and (rec.race .. " ") or ""
+    card.meta:SetText(raceTxt .. clsTxt)
+
+    card.tagPill:SetPill(pillTxt:upper(), pillBg, pillFg, pillBrd)
+    if rec.side == "friendly" then
+        card.sidePill:SetPill(BM.L("TAG_SAME_FACTION"), T.C.violetSoft, T.C.violet, T.C.violet)
+    elseif rec.side == "enemy" then
+        card.sidePill:SetPill(BM.L("TAG_ENEMY"), T.C.crimsonSoft, T.C.ivory, T.C.crimson)
+    else
+        card.sidePill:SetPill("PLAYER", T.C.inset, T.C.muted, T.C.border)
+    end
+
+    local zPart = (rec.zone and rec.zone ~= "") and (rec.zone .. " • ") or ""
+    card.timeLbl:SetText(zPart .. BM.Ago(rec.updated or rec.created or time()))
+
+    card.editBtn:SetLabel(BM.L("BTN_EDIT_NOTE"))
+    card.editBtn:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        if BM.OpenNoteModal then BM.OpenNoteModal(rec) end
+    end)
+    card.delBtn:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        if BM.DeletePlayerNote(rec.key) then
+            BM.Print(BM.L("NOTE_DELETED_MSG", BM.ColorName(rec.name, rec.class)))
+        end
+    end)
+
+    local canBounty = rec.guid and rec.guid:find("^Player%-") and (BM.ALLOW_SAME_FACTION or rec.side ~= "friendly")
+    if canBounty then
+        card.bountyBtn:SetLabel(BM.L("BTN_TO_BOUNTY"))
+        card.bountyBtn:SetScript("OnClick", function()
+            BM.PlaySFX("click")
+            if BM.OpenPostModal then
+                BM.OpenPostModal({
+                    name = rec.name, guid = rec.guid, side = rec.side,
+                    class = rec.class, race = rec.race, level = rec.level,
+                    note = (rec.note or ""):gsub("\n+", " "):sub(1, 140),
+                })
+            end
+        end)
+        card.bountyBtn:Show()
+    else
+        card.bountyBtn:Hide()
+    end
+
+    local innerTextW = math.max(300, (cardW or 630) - 48)
+    card.body:SetWidth(innerTextW)
+    card.body:SetText(rec.note or "")
+    local textH = math.max(32, math.ceil(card.body:GetStringHeight() or 32))
+    local boxH = textH + 18
+    card.bodyBox:SetHeight(boxH)
+    local totalH = 66 + boxH + 12
+    card:SetHeight(totalH)
+    return totalH
 end
 
 -- ---------------------------------------------------------------------------
@@ -1808,6 +1986,8 @@ function BM.RefreshBoard()
     win.mpHint:SetText(BM.L("MY_PROFILE_HINT"))
     win.navBtns.global.title:SetText(BM.L("NAV_GLOBAL"))
     win.navBtns.global.sub:SetText(BM.L("NAV_GLOBAL_SUB"))
+    win.navBtns.notes.title:SetText(BM.L("NAV_NOTES"))
+    win.navBtns.notes.sub:SetText(BM.L("NAV_NOTES_SUB"))
     win.navBtns.leaderboard.title:SetText(BM.L("NAV_LB"))
     win.navBtns.leaderboard.sub:SetText(BM.L("NAV_LB_SUB"))
     win.navBtns.zone.title:SetText(BM.L("NAV_ZONE"))
@@ -1873,6 +2053,7 @@ function BM.RefreshBoard()
     end
 
     win.navBtns.global.count:SetPill(tostring(allCount))
+    win.navBtns.notes.count:SetPill(tostring(BM.CountPlayerNotes and BM.CountPlayerNotes() or 0))
     win.navBtns.zone.sub:SetText(zone)
     win.navBtns.zone.count:SetPill(tostring(zoneCount))
     win.navBtns.leaderboard.count:SetPill(tostring(#BM.GetLeaderboard()))
@@ -1888,6 +2069,7 @@ function BM.RefreshBoard()
     local isProfile = (activeTab == "profile")
     local isSettings = (activeTab == "settings")
     local isLB = (activeTab == "leaderboard")
+    local isNotes = (activeTab == "notes")
     win.toolbar:SetShown(not isSettings and not isProfile)
     win.scroll:SetShown(not isSettings and not isProfile)
     win.profilePane:SetShown(isProfile)
@@ -1903,11 +2085,14 @@ function BM.RefreshBoard()
         return
     end
 
-    -- Hide faction filter pills when same-faction marks are disabled or on Leaderboard
-    for _, fb in pairs(win.sideBtns) do fb:SetShown(BM.ALLOW_SAME_FACTION and not isLB) end
-    for _, sb in pairs(win.sortBtns) do sb:SetShown(not isLB) end
+    if win.searchBox then
+        win.searchBox:SetWidth((isNotes or BM.ALLOW_SAME_FACTION) and 158 or 280)
+    end
+    -- Hide faction filter pills when same-faction marks are disabled, on Leaderboard, or on Player Notes
+    for _, fb in pairs(win.sideBtns) do fb:SetShown(BM.ALLOW_SAME_FACTION and not isLB and not isNotes) end
+    for _, sb in pairs(win.sortBtns) do sb:SetShown(not isLB and not isNotes) end
     if win.layerFilterBtn then
-        win.layerFilterBtn:SetShown(not isLB and (activeTab == "global" or activeTab == "zone"))
+        win.layerFilterBtn:SetShown(not isLB and not isNotes and (activeTab == "global" or activeTab == "zone"))
         win.layerFilterBtn:SetLabel(BM.L("FILTER_MY_LAYER"))
         if myLayerOnly then
             win.layerFilterBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
@@ -1919,9 +2104,57 @@ function BM.RefreshBoard()
             win.layerFilterBtn.label:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
         end
     end
+    if win.noteTagBtns then
+        for id, nb in pairs(win.noteTagBtns) do
+            nb:SetShown(isNotes)
+            if isNotes then
+                nb:SetLabel(BM.L(nb._lk))
+                if id == noteTagFilter then
+                    nb._bg:SetColorTexture(0.24, 0.20, 0.12, 0.95)
+                    T.SetBorderColor(nb, T.C.gold)
+                    nb.label:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+                else
+                    nb._bg:SetColorTexture(0.11, 0.10, 0.14, 0.45)
+                    T.SetBorderColor(nb, T.C.border)
+                    nb.label:SetTextColor(T.C.muted[1], T.C.muted[2], T.C.muted[3], 1)
+                end
+            end
+        end
+    end
+    if win.addNoteBtn then
+        win.addNoteBtn:SetShown(isNotes)
+        win.addNoteBtn:SetLabel(BM.L("BTN_ADD_NOTE"))
+    end
 
     for i = 1, #cardPool do cardPool[i]:Hide() end
     for i = 1, #lbPool do lbPool[i]:Hide() end
+    for i = 1, #notePool do notePool[i]:Hide() end
+
+    if isNotes then
+        local notes = BM.GetAllPlayerNotes and BM.GetAllPlayerNotes(noteTagFilter, searchQuery) or {}
+        if #notes == 0 then
+            win.empty:Show()
+            win.emptyTitle:SetText(BM.L("NOTE_EMPTY_T"))
+            win.emptyDesc:SetText(BM.L("NOTE_EMPTY_D"))
+            win.emptyPost:SetLabel(BM.L("BTN_ADD_FIRST_NOTE"))
+            return
+        end
+        win.empty:Hide()
+        local cardW = (W - RAIL_W - 44)
+        win.content:SetWidth(cardW)
+        local curY = 0
+        for i, rec in ipairs(notes) do
+            local nc = AcquireNoteCard(win.content, i)
+            nc:ClearAllPoints()
+            nc:SetWidth(cardW)
+            nc:SetPoint("TOPLEFT", 0, -curY)
+            local h = PopulateNoteCard(nc, rec, cardW) or 140
+            nc:Show()
+            curY = curY + h + CARD_GAP
+        end
+        win.content:SetHeight(math.max(360, curY + 12))
+        return
+    end
 
     if isLB then
         local rows = BM.GetLeaderboard(searchQuery)
@@ -2052,6 +2285,7 @@ end
 
 function BM.StartBoard()
     BM.Listen("CONTRACTS_CHANGED", BM.RefreshBoard)
+    BM.Listen("NOTES_CHANGED", BM.RefreshBoard)
     BM.Listen("ZONE_CHANGED", BM.RefreshBoard)
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)

@@ -117,6 +117,10 @@ SlashCmdList["BOUNTYMASTER"] = function(raw)
         BM.ToggleBoard()
     elseif cmd == "post" or cmd == "new" then
         BM.OpenPostModal()
+    elseif cmd == "note" then
+        if BM.OpenNoteModal then BM.OpenNoteModal() end
+    elseif cmd == "notes" or cmd == "notlar" then
+        BM.OpenBoard("notes")
     elseif cmd == "join" then
         if BM.Sync then BM.Sync.JoinBountyChannel(true) end
     elseif cmd == "payout" or cmd == "mail" then
