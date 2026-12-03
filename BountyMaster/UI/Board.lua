@@ -56,7 +56,12 @@ local function ApplyOnlineBadge(btn, name, guid, side, contract)
     local label, bg, fg, brd = BM.L("ONLINE_UNKNOWN"), T.C.inset, T.C.dim, T.C.border
     local clickable = false
     if status == "online" then
-        label = BM.L("ONLINE_YES")
+        if type(extra) == "string" and extra ~= "" then
+            local zShort = (#extra > 18) and (extra:sub(1, 16) .. "..") or extra
+            label = BM.L("ONLINE_YES") .. " • " .. zShort
+        else
+            label = BM.L("ONLINE_YES")
+        end
         bg, fg, brd = T.C.emeraldSoft, T.C.emerald, T.C.emerald
         clickable = (side ~= "enemy")
     elseif status == "offline" then
@@ -1651,6 +1656,9 @@ local function BuildBoard()
         nb:SetScript("OnClick", function()
             BM.PlaySFX("click")
             activeTab = item.id
+            if item.id == "notes" and BM.Tracker and BM.Tracker.RefreshNextNotedPlayerWho then
+                BM.Tracker.RefreshNextNotedPlayerWho()
+            end
             BM.RefreshBoard()
         end)
         nb:SetScript("OnEnter", function(self)

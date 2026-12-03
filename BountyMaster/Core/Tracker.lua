@@ -274,20 +274,67 @@ end
 -- Online / Offline Presence Engine (100% ToS-safe)
 -- Checks: Party/Raid -> Friends -> Guild -> /who cache -> Mesh Peer -> Sightings
 -- ---------------------------------------------------------------------------
+local lastWhoSentAt = 0
+local WHO_COOLDOWN = 5.0
+local whoFriendsSuppressed = false
+
+local function RestoreFriendsWhoEvent()
+    if whoFriendsSuppressed and FriendsFrame and FriendsFrame.RegisterEvent then
+        pcall(FriendsFrame.RegisterEvent, FriendsFrame, "WHO_LIST_UPDATE")
+        whoFriendsSuppressed = false
+    end
+end
+
 function Tracker.CheckOnlineWho(name)
     if not (name and name ~= "") then return false end
+    local now = GetTime()
+    if (now - lastWhoSentAt) < WHO_COOLDOWN then return false end
     local plain = BM.PlainName(name) or name
     local key = plain:lower()
+
+    -- Suppress default FriendsFrame popup + chat dump so /who runs 100% silently!
+    if FriendsFrame and FriendsFrame.IsEventRegistered and FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE") then
+        pcall(FriendsFrame.UnregisterEvent, FriendsFrame, "WHO_LIST_UPDATE")
+        whoFriendsSuppressed = true
+    end
+    C_Timer.After(5.0, RestoreFriendsWhoEvent)
+
     if C_FriendList and C_FriendList.SendWho then
-        pendingWho = { key = key, name = plain, at = GetTime() }
-        if C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, false) end
+        pendingWho = { key = key, name = plain, at = now }
+        lastWhoSentAt = now
+        if C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, true) end
         pcall(C_FriendList.SendWho, 'n-"' .. plain .. '"')
         return true
     elseif SendWho then
-        pendingWho = { key = key, name = plain, at = GetTime() }
-        if SetWhoToUI then pcall(SetWhoToUI, false) end
+        pendingWho = { key = key, name = plain, at = now }
+        lastWhoSentAt = now
+        if SetWhoToUI then pcall(SetWhoToUI, 1) end
         pcall(SendWho, 'n-"' .. plain .. '"')
         return true
+    end
+    RestoreFriendsWhoEvent()
+    return false
+end
+
+-- Silently check the oldest unchecked same-faction noted player (must be called from a hardware click!)
+function Tracker.RefreshNextNotedPlayerWho()
+    if not (BM.db and BM.db.playerNotes) then return false end
+    local now = GetTime()
+    if (now - lastWhoSentAt) < WHO_COOLDOWN then return false end
+    local oldestRec, oldestAge = nil, -1
+    for _, rec in pairs(BM.db.playerNotes) do
+        if rec and rec.name and rec.side ~= "enemy" then
+            local k = (BM.PlainName(rec.name) or rec.name):lower()
+            local wc = whoCache[k]
+            local age = wc and (now - wc.t) or math.huge
+            if age > WHO_CACHE_TTL and age > oldestAge then
+                oldestRec = rec
+                oldestAge = age
+            end
+        end
+    end
+    if oldestRec then
+        return Tracker.CheckOnlineWho(oldestRec.name)
     end
     return false
 end
@@ -296,30 +343,43 @@ local function HandleWhoUpdate()
     if not pendingWho then return end
     if (GetTime() - (pendingWho.at or 0)) > 8 then
         pendingWho = nil
+        RestoreFriendsWhoEvent()
         return
     end
     local targetKey = pendingWho.key
     local foundOnline = false
     local foundZone = nil
+    local foundLevel = nil
     local num = (C_FriendList and C_FriendList.GetNumWhoResults and C_FriendList.GetNumWhoResults())
         or (GetNumWhoResults and GetNumWhoResults()) or 0
     for i = 1, num do
-        local wName, wArea
+        local wName, wArea, wLvl
         if C_FriendList and C_FriendList.GetWhoInfo then
             local wi = C_FriendList.GetWhoInfo(i)
-            if wi then wName, wArea = wi.fullName, wi.area end
+            if wi then wName, wArea, wLvl = wi.fullName, wi.area, wi.level end
         elseif GetWhoInfo then
-            local n, _, _, _, _, a = GetWhoInfo(i)
-            wName, wArea = n, a
+            local n, _, l, _, _, a = GetWhoInfo(i)
+            wName, wArea, wLvl = n, a, l
         end
         if wName and (BM.PlainName(wName) or wName):lower() == targetKey then
             foundOnline = true
-            foundZone = wArea
+            foundZone = (type(wArea) == "string" and wArea ~= "") and wArea or nil
+            foundLevel = (type(wLvl) == "number" and wLvl > 0) and wLvl or nil
             break
         end
     end
     whoCache[targetKey] = { online = foundOnline, zone = foundZone, t = GetTime() }
     pendingWho = nil
+    RestoreFriendsWhoEvent()
+
+    -- Persist fresh live zone & level directly into the user's personal Player Note!
+    if foundOnline and BM.db and BM.db.playerNotes and BM.db.playerNotes[targetKey] then
+        local rec = BM.db.playerNotes[targetKey]
+        if foundZone then rec.zone = foundZone end
+        if foundLevel then rec.level = foundLevel end
+        rec.lastOnlineAt = time()
+    end
+
     BM.Fire("PRESENCE_CHANGED", targetKey, foundOnline, foundZone)
 end
 
