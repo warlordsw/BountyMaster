@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bounty Master — Global World PvP Bounty Board for WoW: Forever</title>
-  <meta name="description" content="Open-source, guildless World PvP bounty board for World of Warcraft: Forever. Verified GUID kills, 1-click Mailbox payouts, 2-strike anti-scam protection, Reputation Leaderboard & Live Sync Cross-Faction contracts." />
+  <title>Bounty Master — WoW: Forever Global World PvP Ödül Tahtası</title>
+  <meta name="description" content="WoW: Forever için guild gerektirmeyen, açık kaynak World PvP ödül tahtası. GUID doğrulamalı avlar, kanıt fotoğrafı, tek tık Layer Hop, Mailbox ödemesi ve VirusTotal 0/68 temiz Live Sync." />
   <link rel="icon" type="image/png" href="assets/emblem.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,147 +15,479 @@
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="#">
-        <img src="assets/emblem.png" alt="Bounty Master Emblem" />
+        <img src="assets/emblem.png" alt="Bounty Master" />
         <span class="brand-title font-display">BOUNTY <span>MASTER</span></span>
+        <span class="ver-chip">v1.5.7</span>
       </a>
       <nav class="nav-links">
-        <a href="#compare" data-i18n="nav_compare">Addon vs Live Sync</a>
-        <a href="#download" data-i18n="nav_download">Download</a>
-        <a href="#features" data-i18n="nav_features">Features</a>
-        <a href="#security" data-i18n="nav_security">Open Source & Safety</a>
-        <a href="#install" data-i18n="nav_install">Install Guide</a>
+        <a href="#simulator" data-i18n="nav_sim">Canlı Önizleme</a>
+        <a href="#ingame-ui" data-i18n="nav_ui">Oyun İçi UI</a>
+        <a href="#features" data-i18n="nav_feat">Özellikler</a>
+        <a href="#compare" data-i18n="nav_cmp">Addon vs Sync</a>
+        <a href="#download" data-i18n="nav_dl">İndir</a>
       </nav>
       <div class="nav-actions">
-        <div class="lang-switch" role="group" aria-label="Language toggle">
-          <button id="langEnBtn" class="lang-opt active" type="button" data-lang="en">EN</button>
-          <button id="langTrBtn" class="lang-opt" type="button" data-lang="tr">TR</button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button id="langTrBtn" class="lang-opt active" type="button" data-lang="tr">TR</button>
+          <button id="langEnBtn" class="lang-opt" type="button" data-lang="en">EN</button>
         </div>
-        <a class="btn btn-gold btn-sm" href="#download" data-i18n="nav_cta">Download Free</a>
+        <a class="btn btn-gold btn-sm" href="#download" data-i18n="nav_cta">Ücretsiz İndir</a>
       </div>
     </div>
   </header>
 
   <main>
     <!-- HERO -->
-    <section class="hero" style="border-top:none;">
-      <div class="container hero-grid">
+    <section class="hero">
+      <div class="container hero-inner">
         <div>
-          <div class="pill"><span class="dot"></span> <span data-i18n="hero_pill">WoW: Forever 1.60.1 • 100% Free & Open Source</span></div>
+          <div class="hero-badges">
+            <span class="pill"><span class="dot"></span> <span data-i18n="hero_pill">WoW: Forever 1.60.1 • %100 Ücretsiz &amp; Açık Kaynak</span></span>
+            <a class="pill vt-pill" href="https://www.virustotal.com/gui/file/854e23259d5523a535d94f531e56a7e867e329b902e62872746dae513d86274f" target="_blank" rel="noopener">
+              <span data-i18n="hero_vt">✓ VirusTotal 0/68 Temiz (v1.5.7)</span>
+            </a>
+          </div>
           <h1 class="font-display">
-            <span data-i18n="hero_h1_a">Hunt Anyone.</span><br />
-            <span class="accent" data-i18n="hero_h1_b">Get Paid. Build Legend.</span>
+            <span data-i18n="hero_h1_a">Gank mi yedin?</span><br />
+            <span class="accent" data-i18n="hero_h1_b">Başına ödül koy, sunucu halletsin.</span>
           </h1>
           <p class="lead" data-i18n="hero_lead">
-            The guildless global World PvP bounty board for WoW: Forever. Post GUID-verified contracts on rival players, collect gold with 1-click Mailbox verification, climb the Global Reputation Leaderboard, and unlock Cross-Faction betrayal hunts with Live Sync.
+            WoW: Forever için yaptığım guild gerektirmeyen, tamamen ücretsiz World PvP ödül tahtası. Seni kesen oyuncunun başına gold koy, avcılar peşine düşsün. Sahte isim yok, chat spam yok, 1 tıkla Layer Hop ve Mailbox ödemesi var.
           </p>
           <div class="hero-cta">
-            <a class="btn btn-gold" href="#download" data-i18n="hero_btn_dl">Download AddOn & Live Sync</a>
-            <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="hero_btn_gh">View Source on GitHub</a>
+            <a class="btn btn-gold" href="#download" data-i18n="hero_btn_dl">Hemen İndir (v1.5.7)</a>
+            <a class="btn btn-outline" href="#simulator" data-i18n="hero_btn_sim">Oyun İçi Efektleri Dene ↓</a>
           </div>
           <div class="trust-row">
-            <span><span class="ok">✓</span> <span data-i18n="trust_1">No Guild Required</span></span>
-            <span><span class="ok">✓</span> <span data-i18n="trust_2">GUID Anti-Cheat & 2-Strike Ban</span></span>
-            <span><span class="ok">✓</span> <span data-i18n="trust_3">Zero Memory Reading (ToS Safe)</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_1">Guild gerekmez</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_2">GUID doğrulama &amp; 2-Strike ban</span></span>
+            <span><span class="ok">✓</span> <span data-i18n="trust_3">Bellek okuma yok (ToS uyumlu)</span></span>
           </div>
         </div>
 
-        <!-- Interactive Wanted Contract Preview -->
-        <div class="bounty-stage">
-          <div class="stage-top">
-            <span class="font-display" data-i18n="stage_title">LIVE CONTRACT PREVIEW</span>
-            <span class="stage-badge" data-i18n="stage_badge">GUID VERIFIED</span>
+        <aside class="hero-summary">
+          <div class="hero-summary-top">
+            <div class="title">
+              <img src="assets/emblem.png" alt="Emblem" />
+              <span data-i18n="hs_title">v1.5.7 Neler Geliyor?</span>
+            </div>
+            <span class="live-tag" data-i18n="hs_badge">R2 + D1 CANLI</span>
+          </div>
+          <div class="quick-stats">
+            <div class="qstat">
+              <strong data-i18n="qs1_t">Tek Kurulum (.msi)</strong>
+              <span data-i18n="qs1_d">WoW klasörünü bulur, AddOn'u kendisi kurar ve günceller.</span>
+            </div>
+            <div class="qstat">
+              <strong data-i18n="qs2_t">Sıfır /reload Kanıt</strong>
+              <span data-i18n="qs2_d">Öldürme fotoğrafı tek tıkla oyun üstünde açılır.</span>
+            </div>
+            <div class="qstat">
+              <strong data-i18n="qs3_t">1-Tık Layer Hop</strong>
+              <span data-i18n="qs3_d">Hedefin layer'ına zıpla, davet eden +2 Rep kazansın.</span>
+            </div>
+            <div class="qstat">
+              <strong data-i18n="qs4_t">2× Rep Karşı Faction</strong>
+              <span data-i18n="qs4_d">Kendi tarafındaki griefer'ı işaretle, karşı taraf avlasın.</span>
+            </div>
+          </div>
+          <div class="hero-summary-foot">
+            <span data-i18n="hs_foot">Oyun içi komut: <code>/bm</code> veya <code>/bm demo</code></span>
+            <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="hs_gh">GitHub Kaynak Kodu →</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- SECTION 1: 1:1 IN-GAME ANIMATION & SOUND SIMULATOR -->
+    <section id="simulator">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="sim_kicker">OYUN İÇİYLE BİREBİR ÖNİZLEME</span>
+          <h2 class="font-display" data-i18n="sim_title">Oyunda Ne Oluyorsa Burada Aynısını Gör ve Duy</h2>
+          <p data-i18n="sim_sub">
+            Aşağıdaki butonlara tıkla — gerçek addon dokuları, aynı zamanlama ve oyun içi ses efektleriyle her senaryoyu canlı test et.
+          </p>
+        </div>
+
+        <div class="sim-shell">
+          <div class="sim-toolbar">
+            <div class="sim-tabs" role="tablist">
+              <button class="sim-btn active" type="button" data-sim="kill" data-i18n="sim_b_kill">🗡️ Öldürme Efekti</button>
+              <button class="sim-btn crimson" type="button" data-sim="near" data-i18n="sim_b_near">🚨 Yakında Bountyli</button>
+              <button class="sim-btn violet" type="button" data-sim="group" data-i18n="sim_b_group">⚠️ Grubuna Bountyli Girdi</button>
+              <button class="sim-btn crimson" type="button" data-sim="wanted" data-i18n="sim_b_wanted">💀 Başına Ödül Konuldu</button>
+              <button class="sim-btn emerald" type="button" data-sim="hop" data-i18n="sim_b_hop">🌀 Layer Hop (+2 Rep)</button>
+              <button class="sim-btn crimson" type="button" data-sim="revenge" data-i18n="sim_b_revenge">🔥 PvP'de Öldün</button>
+            </div>
+            <div class="sim-right-tools">
+              <button id="replaySimBtn" class="btn btn-outline btn-sm" type="button" data-i18n="sim_replay">↻ Tekrar Oynat</button>
+              <button id="soundToggleBtn" class="sound-toggle" type="button" aria-pressed="true">🔊 <span data-i18n="sim_sfx_on">Ses Açık</span></button>
+            </div>
           </div>
 
-          <div id="demoCard" class="wanted-card">
-            <div class="portrait-wrap">
-              <div class="portrait-core">R</div>
-              <img class="portrait-frame" src="assets/wanted_frame.png" alt="Wanted Frame" />
-              <img class="slash-overlay" src="assets/slash_x.png" alt="Slain X" />
+          <div class="wow-viewport">
+            <div class="wow-hud-zone">
+              <span>Stranglethorn Vale</span>
+              <span class="sub">• Booty Bay (28, 76) • Layer #2</span>
             </div>
-            <img class="dagger-fx" src="assets/dagger.png" alt="Assassin Dagger" />
-            <div class="wanted-info">
-              <div class="wanted-name">Skullbreaker</div>
-              <div class="wanted-meta">Level 60 Orc Rogue • Stranglethorn Vale</div>
-              <div class="wanted-note">"Ganked our questing group twice near Nesingwary's Camp!"</div>
+            <div class="wow-minimap-btn" title="Bounty Master Minimap Button">
+              <img src="assets/emblem.png" alt="Minimap Emblem" />
+              <span class="wow-minimap-badge">3</span>
             </div>
-            <div class="wanted-reward">
-              <small>BOUNTY</small>
-              <strong>25g 00s</strong>
-              <span class="rep-tag">+10 REP • 2x HONOR</span>
-            </div>
-          </div>
 
-          <div id="fulfilledBanner" class="fulfilled-banner" data-i18n="stage_fulfilled">
-            CONTRACT FULFILLED! Bounty Hunter verified via Player-GUID • Poster alerted at Mailbox (+15 Trust Rep).
-          </div>
+            <!-- 1:1 KILLFX.LUA STAGE -->
+            <div id="killfxStage" class="killfx-stage active">
+              <div class="killfx-backdrop"></div>
+              <div class="killfx-ribbon">
+                <div class="killfx-ribbon-title" id="kfxTitle">CONTRACT FULFILLED</div>
+                <div class="killfx-ribbon-sub" id="kfxSub">Bounty Reward: 25g 00s • Stranglethorn Vale</div>
+              </div>
 
-          <div class="stage-controls">
-            <span class="stage-hint" data-i18n="stage_hint">Click to preview the in-game Kill FX:</span>
-            <button id="simKillBtn" class="btn btn-crimson btn-sm" type="button" data-i18n="stage_btn">Simulate Kill!</button>
+              <div class="killfx-duel">
+                <!-- Hunter -->
+                <div id="kfxHunter" class="kfx-unit hunter">
+                  <div class="kfx-role-pill hunter" data-i18n="kfx_hunter_role">BOUNTY HUNTER</div>
+                  <div class="kfx-portrait-box">
+                    <div class="kfx-portrait-inner" id="kfxHunterPortrait"></div>
+                    <img class="kfx-portrait-frame" src="assets/wanted_frame.png" alt="Hunter Frame" />
+                  </div>
+                  <div class="kfx-nameplate">
+                    <div class="nm" style="color:#C79C6E;">Caner</div>
+                    <div class="sub">Lvl 60 Warrior</div>
+                  </div>
+                </div>
+
+                <!-- Center Crest -->
+                <div class="kfx-crest">
+                  <img src="assets/emblem.png" alt="Crest" />
+                </div>
+
+                <!-- Slain Target -->
+                <div id="kfxTarget" class="kfx-unit target">
+                  <div class="kfx-role-pill target" data-i18n="kfx_target_role">WANTED TARGET</div>
+                  <div class="kfx-portrait-box">
+                    <div class="kfx-portrait-inner" id="kfxTargetPortrait"></div>
+                    <img class="kfx-portrait-frame" src="assets/wanted_frame.png" alt="Target Frame" />
+                    <div id="kfxFlash" class="kfx-flash"></div>
+                    <img id="kfxSlashX" class="kfx-slash-x" src="assets/slash_x.png" alt="Slain X" />
+                    <img id="kfxDagger" class="kfx-dagger" src="assets/dagger.png" alt="Dagger Slam" />
+                    <div id="kfxSlainStamp" class="kfx-slain-stamp">SLAIN</div>
+                  </div>
+                  <div class="kfx-nameplate">
+                    <div class="nm" style="color:#FFF569;">Vexblade</div>
+                    <div class="sub">Lvl 60 Rogue</div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="kfxFooter" class="killfx-footer">
+                Slain by Caner • Open any Mailbox to pay 25g 00s in 1 click!
+              </div>
+            </div>
+
+            <!-- 1:1 ALERTS.LUA STAGE -->
+            <div id="alertStage" class="alert-stage">
+              <div id="wowRaidWarning" class="wow-raid-warning">
+                WANTED! Vexblade placed a 25g bounty on your head!
+              </div>
+
+              <div id="bmAlertBanner" class="bm-alert-banner kind-near">
+                <div class="bm-alert-accent"></div>
+                <span class="filigree tl"></span>
+                <span class="filigree tr"></span>
+                <span class="filigree bl"></span>
+                <span class="filigree br"></span>
+                <button id="alertCloseBtn" class="bm-alert-close" type="button" aria-label="Close">×</button>
+
+                <div class="bm-avatar" id="alertAvatar">
+                  <span class="bm-avatar-lvl" id="alertLvl">60</span>
+                </div>
+
+                <div class="bm-alert-body">
+                  <div class="bm-alert-kicker" id="alertKicker">WANTED TARGET NEARBY!</div>
+                  <div class="bm-alert-title" id="alertTitle">Vexblade</div>
+                  <div class="bm-alert-sub" id="alertSub">Spotted at Booty Bay (28, 76) • by Kaelen Voss</div>
+                </div>
+
+                <div class="bm-alert-right">
+                  <div class="bm-gold-pill" id="alertGold">25g</div>
+                  <button id="alertActionBtn" class="bm-wow-btn" type="button">Take Job</button>
+                </div>
+              </div>
+
+              <div id="companionWantedToast" class="companion-wanted-toast">
+                <div class="cw-k" data-i18n="cw_k">LIVE SYNC COMPANION • MASAÜSTÜ BİLDİRİMİ</div>
+                <div class="cw-t" data-i18n="cw_t">WANTED! BAŞINA 25g ÖDÜL KONULDU!</div>
+                <div class="cw-s" data-i18n="cw_s">Vexblade tarafından • "Stranglethorn'da iki kez kesti, bitirin şunu!"</div>
+              </div>
+            </div>
+
+            <!-- Bottom WoW Chat Log Feedback -->
+            <div class="wow-chat-log">
+              <div id="simChatLine"><span class="tag">[Bounty Master]</span> <span data-i18n="sim_chat_init">Canlı efekt hazır — başka senaryo seç veya "Tekrar Oynat"a bas.</span></div>
+              <span class="sfx-chip" id="simSfxLabel">SFX: IG_QUEST_COMPLETE + LEGENDARY + EPIC_TOAST</span>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- COMPARISON: ADDON-ONLY VS LIVE SYNC -->
+    <!-- SECTION 2: 1:1 INTERACTIVE IN-GAME /bm BOARD -->
+    <section id="ingame-ui">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="ui_kicker">OYUN İÇİ /bm ARAYÜZÜ</span>
+          <h2 class="font-display" data-i18n="ui_title">AddOn'un Gerçek Pencerelerini Tıklayıp Kurcala</h2>
+          <p data-i18n="ui_sub">
+            Soldan sekme değiştir, kartlara tıklayıp detay çekmecesini aç, kanıt fotoğrafına bak ya da Mailbox ödeme panelini dene — oyunda gördüğün tasarım birebir bu.
+          </p>
+        </div>
+
+        <div class="bm-window">
+          <div class="bm-win-header">
+            <div class="bm-win-brand">
+              <img src="assets/emblem.png" alt="BM" />
+              <strong>BOUNTY <span>MASTER</span></strong>
+              <span class="ver-chip">v1.5.7</span>
+            </div>
+            <div class="bm-win-header-right">
+              <span class="bm-layer-pill">Layer #2 • Stranglethorn Vale</span>
+              <span class="bm-status-pill">● [ON] Live Sync</span>
+            </div>
+          </div>
+
+          <div class="bm-win-body">
+            <div class="bm-rail" role="tablist">
+              <button class="bm-rail-btn active" type="button" data-board-tab="global">
+                <span data-i18n="tab_global">Global Board</span>
+                <span class="bm-rail-cnt">3</span>
+              </button>
+              <button class="bm-rail-btn" type="button" data-board-tab="completed">
+                <span data-i18n="tab_done">Tamamlananlar</span>
+                <span class="bm-rail-cnt">1</span>
+              </button>
+              <button class="bm-rail-btn" type="button" data-board-tab="payout">
+                <span data-i18n="tab_payout">Mailbox Ödeme</span>
+                <span class="bm-rail-cnt">1</span>
+              </button>
+              <button class="bm-rail-btn" type="button" data-board-tab="leaderboard">
+                <span data-i18n="tab_lb">Leaderboard</span>
+                <span class="bm-rail-cnt">Top</span>
+              </button>
+              <div class="bm-rail-foot">
+                <strong data-i18n="rail_me">Caner • 145 Rep</strong>
+                <span data-i18n="rail_sub">Aktif ilan limiti: 1 / 2<br />0 Strike • Güvenilir Ödeyici</span>
+              </div>
+            </div>
+
+            <div class="bm-main">
+              <!-- TAB: GLOBAL BOARD -->
+              <div id="boardPaneGlobal" class="board-pane">
+                <div class="bm-filter-bar">
+                  <div class="bm-filters">
+                    <button class="bm-fpill active" type="button" data-filter="all" data-i18n="flt_all">Tümü (3)</button>
+                    <button class="bm-fpill" type="button" data-filter="enemy" data-i18n="flt_enemy">Düşman (2)</button>
+                    <button class="bm-fpill" type="button" data-filter="friendly" data-i18n="flt_friendly">Same-Faction (1)</button>
+                    <button class="bm-fpill" type="button" data-filter="layer" data-i18n="flt_layer">Benim Layer'ım (1)</button>
+                  </div>
+                  <span class="bm-hint-inline" data-i18n="board_click_hint">Detaylar için kartın üstüne tıkla</span>
+                </div>
+                <div id="boardCardList" class="bm-card-list"></div>
+              </div>
+
+              <!-- TAB: COMPLETED & PROOF -->
+              <div id="boardPaneCompleted" class="board-pane" style="display:none;">
+                <div id="boardCompletedList" class="bm-card-list"></div>
+              </div>
+
+              <!-- TAB: MAILBOX PAYOUT -->
+              <div id="boardPanePayout" class="board-pane" style="display:none;">
+                <div class="payout-demo-grid">
+                  <div class="payout-box">
+                    <div class="payout-box-head">
+                      <img src="assets/emblem.png" alt="Payout" />
+                      <div>
+                        <strong data-i18n="pay_hdr">BOUNTY TAMAMLANDI — ÖDEME BEKLİYOR</strong>
+                        <small data-i18n="pay_sub">Ödemeyi 3 gün içinde yap, +15 Trust Rep kazan</small>
+                      </div>
+                    </div>
+                    <div class="payout-box-body">
+                      <div style="font-size:0.84rem;">
+                        <strong style="color:#FFF569;">Vexblade</strong> <span style="color:var(--muted);" data-i18n="pay_slain_by">avcısı:</span> <strong style="color:#AAD372;">Lyra Dawn</strong>
+                      </div>
+                      <div style="font-size:0.78rem; color:var(--muted);" data-i18n="pay_rule">
+                        Alttaki tuşa basınca WoW Mailbox ekranındaki Alıcı, Konu, Mesaj ve tam Gold tutarı otomatik dolar. Sen sadece Send'e basarsın.
+                      </div>
+                      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button id="fillMailBtn" class="bm-wow-btn" type="button" data-i18n="pay_btn_fill">1-Tık Maili Doldur (25g)</button>
+                        <button id="sendMailBtn" class="bm-wow-btn emerald" type="button" style="display:none;" data-i18n="pay_btn_send">Send (Ödemeyi Tamamla)</button>
+                      </div>
+                      <div id="payoutStatusMsg" style="font-size:0.76rem; color:#8af0bd;"></div>
+                    </div>
+                  </div>
+
+                  <div class="payout-box">
+                    <div class="payout-box-head">
+                      <div>
+                        <strong data-i18n="mail_hdr">WoW Send Mail Penceresi</strong>
+                        <small data-i18n="mail_sub">Oyun içi posta kutusu otomatik dolum önizlemesi</small>
+                      </div>
+                    </div>
+                    <div class="payout-box-body">
+                      <div class="mail-field"><span data-i18n="mail_to">Alıcı (To):</span> <strong id="mailToVal">—</strong></div>
+                      <div class="mail-field"><span data-i18n="mail_subj">Konu:</span> <strong id="mailSubjVal">—</strong></div>
+                      <div class="mail-field"><span data-i18n="mail_gold">Tutar (Send Money):</span> <strong id="mailGoldVal">0g</strong></div>
+                      <div class="mail-field"><span data-i18n="mail_state">Kontrat Durumu:</span> <strong id="mailStateVal" style="color:var(--gold-bright);" data-i18n="mail_owed">Ödeme Bekliyor</strong></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB: LEADERBOARD -->
+              <div id="boardPaneLeaderboard" class="board-pane" style="display:none;">
+                <div class="lb-list">
+                  <div class="lb-row">
+                    <div class="lb-rank">#1</div>
+                    <div class="bm-avatar" style="width:38px;height:38px;" data-cls="WARRIOR"></div>
+                    <div>
+                      <div style="font-weight:800; color:#C79C6E;">Caner</div>
+                      <div class="lb-stats"><span>8 Kill</span><span>• 3× (2x Rep)</span><span>• 4 Ödeme (+Trust)</span><span style="color:#8af0bd;">• 0 Strike</span></div>
+                    </div>
+                    <div class="lb-rep">145 REP</div>
+                  </div>
+                  <div class="lb-row">
+                    <div class="lb-rank">#2</div>
+                    <div class="bm-avatar" style="width:38px;height:38px;" data-cls="HUNTER"></div>
+                    <div>
+                      <div style="font-weight:800; color:#AAD372;">Lyra Dawn</div>
+                      <div class="lb-stats"><span>7 Kill</span><span>• 2× (2x Rep)</span><span>• 2 Layer Hop</span><span style="color:#8af0bd;">• 0 Strike</span></div>
+                    </div>
+                    <div class="lb-rep">114 REP</div>
+                  </div>
+                  <div class="lb-row">
+                    <div class="lb-rank">#3</div>
+                    <div class="bm-avatar" style="width:38px;height:38px;" data-cls="MAGE"></div>
+                    <div>
+                      <div style="font-weight:800; color:#69CCF0;">Kaelen Voss</div>
+                      <div class="lb-stats"><span>4 Kill</span><span>• 1× (2x Rep)</span><span>• 3 Ödeme (+Trust)</span><span style="color:#8af0bd;">• 0 Strike</span></div>
+                    </div>
+                    <div class="lb-rep">85 REP</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: FEATURES -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="feat_kicker">NELER VAR?</span>
+          <h2 class="font-display" data-i18n="feat_title">World PvP'de Gerçekten İşe Yarayan Sistemler</h2>
+          <p data-i18n="feat_sub">
+            Gereksiz kalabalık yok — her özellik oyunda gerçekten yaşanan bir derdi çözmek için eklendi.
+          </p>
+        </div>
+
+        <div class="feat-grid">
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/mark_enemy.png" alt="GUID" /></div>
+            <h4 data-i18n="f1_t">Sahte İlan Yok, Gerçek Player-GUID</h4>
+            <p data-i18n="f1_d">Kafadan isim yazıp troll ilan açılmıyor. Hedefi target'la, yakında gör ya da ölünce çıkan intikam penceresinden aç. Oyuncu başına max 2 aktif ilan; düşman ilanları 24 saat, same-faction mark'lar 3 gün sürer.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/dagger.png" alt="Proof" /></div>
+            <h4 data-i18n="f2_t">Sıfır /reload Kanıt Fotoğrafı</h4>
+            <p data-i18n="f2_d">Avcı hedefi kesince 2 dakika içinde cesede tıklayıp tek tuşla mühürlü kanıt fotoğrafı çeker. İlandaki "View Kill Screenshot" tuşuna basan herkes fotoğrafı /reload yapmadan direkt oyun üstünde görür.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/ring.png" alt="Layer Hop" /></div>
+            <h4 data-i18n="f3_t">Layer Hunter &amp; Tek Tık Layer Hop</h4>
+            <p data-i18n="f3_d">Hedef aynı bölgede ama farklı layer'da mı? Tek tıkla Layer Hop iste; ilan sahibi veya gözcü sana 1 tıkla party daveti atıp +2 Rep kazansın. İstersen "My Layer" filtresiyle sadece kendi layer'ındakileri gör.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/mark_friendly.png" alt="Same Faction" /></div>
+            <h4 data-i18n="f4_t">Same-Faction Uyarı &amp; 2× Rep İhanet</h4>
+            <p data-i18n="f4_d">Kendi faction'ında ninja-loot yapanı veya griefer'ı işaretle. Kendi tarafın partiye girdiğinde anında mor uyarı görsün; karşı faction avcıları aynı adamı +20 Rep (2×) için avlasın.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/emblem.png" alt="2-Strike" /></div>
+            <h4 data-i18n="f5_t">1-Tık Mailbox Ödeme &amp; 2-Strike Kuralı</h4>
+            <p data-i18n="f5_d">İlanın bitince posta kutusunda ödeme paneli çıkar, 1 tıkla maili doldurup yollarsın (+15 Trust Rep). 3 gün ödemeyen ilkinde Strike 1 (-50 Rep + ilan kilidi), ikincide tüm ağdan kalıcı ban yer.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-ico"><img src="assets/pin.png" alt="Map Pins" /></div>
+            <h4 data-i18n="f6_t">Dünya Haritası Pinleri &amp; Nameplate Rozeti</h4>
+            <p data-i18n="f6_d">Açık olan tüm global ilanlar World Map'te pin olarak görünür — pine tıklayınca tahta direkt o ilanı açar. Aranan biri yanından geçince nameplate üstünde rozet ve sesli uyarı anında patlar.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: ADDON ONLY VS LIVE SYNC -->
     <section id="compare">
       <div class="container">
         <div class="section-head">
-          <h2 class="font-display" data-i18n="cmp_title">Addon-Only vs. Live Sync Companion</h2>
+          <span class="section-kicker" data-i18n="cmp_kicker">HANGİSİNİ KULLANMALIYIM?</span>
+          <h2 class="font-display" data-i18n="cmp_title">Sadece AddOn vs. Live Sync Companion</h2>
           <p data-i18n="cmp_sub">
-            Bounty Master works right out of the box as a pure WoW addon. Because Blizzard isolates factions and limits in-game addon channels, installing the tiny open-source Live Sync Companion unlocks the full global experience.
+            AddOn tek başına da çalışır ama Blizzard karşı faction mesajlaşmasını ve offline addon kanallarını kısıtlıyor. Raider.IO mantığıyla çalışan açık kaynak Companion uygulamasıyla her şey açılıyor.
           </p>
         </div>
 
         <div class="compare-grid">
           <div class="compare-card limits">
-            <h3>
-              <span class="font-display" data-i18n="cmp_left_h">Addon-Only Mode</span>
-              <span class="dl-tag" style="background:var(--crimson-soft);color:#ff8a90;margin:0;" data-i18n="cmp_left_tag">LIMITATIONS</span>
-            </h3>
-            <p class="compare-sub" data-i18n="cmp_left_sub">Zero external software — runs purely inside WoW using #BountyMaster and silent peer mesh.</p>
+            <div class="compare-head">
+              <h3 class="font-display" data-i18n="cmp_left_h">Sadece AddOn</h3>
+              <span class="dl-tag crimson" style="margin:0;" data-i18n="cmp_left_tag">TEMEL MOD</span>
+            </div>
+            <p class="compare-sub" data-i18n="cmp_left_sub">Harici kurulum yok — sadece WoW içi #BountyMaster kanalı ve yakın peer ağı.</p>
             <ul class="compare-list">
               <li>
                 <span class="ico good">✓</span>
-                <div><strong data-i18n="cl_1_t">Global #BountyMaster Board, Mailbox Payouts & Leaderboard</strong><span class="desc" data-i18n="cl_1_d">Works immediately with online players of your faction.</span></div>
+                <div><strong data-i18n="cl_1_t">Tahta, Mailbox Ödeme, Layer Hop &amp; Leaderboard</strong><span class="desc" data-i18n="cl_1_d">Kendi faction'ındaki online oyuncularla anında çalışır.</span></div>
               </li>
               <li>
                 <span class="ico bad">×</span>
-                <div><strong data-i18n="cl_2_t">Online-Only Synchronization</strong><span class="desc" data-i18n="cl_2_d">Bounties only propagate while other addon users are online in your faction.</span></div>
+                <div><strong data-i18n="cl_2_t">Offline İlanlar Kalmaz</strong><span class="desc" data-i18n="cl_2_d">İlanı açan oyundan çıkınca yeni giren oyuncular o ilanı göremez.</span></div>
               </li>
               <li>
                 <span class="ico bad">×</span>
-                <div><strong data-i18n="cl_3_t">No "Bounty Placed On Your Head!" Alert</strong><span class="desc" data-i18n="cl_3_d">Blizzard strictly blocks Alliance ↔ Horde addon messages, so you cannot be notified when an enemy targets you.</span></div>
+                <div><strong data-i18n="cl_3_t">"Başına Ödül Konuldu!" Uyarısı Çalışmaz</strong><span class="desc" data-i18n="cl_3_d">Blizzard Alliance ↔ Horde addon mesajını engellediği için karşı tarafın koyduğu ödülü bilemezsin.</span></div>
               </li>
               <li>
                 <span class="ico bad">×</span>
-                <div><strong data-i18n="cl_4_t">No Cross-Faction Betrayal Contracts</strong><span class="desc" data-i18n="cl_4_d">You cannot place a bounty on a same-faction player to have enemy-faction bounty hunters take them out for 2× Reputation.</span></div>
+                <div><strong data-i18n="cl_4_t">Kanıt Fotoğrafı Görüntüleyici &amp; 2× İhanet Kapalı</strong><span class="desc" data-i18n="cl_4_d">Tek tıkla öldürme ekran görüntüsü açma ve karşı faction'a ilan aktarma için Companion gerekir.</span></div>
               </li>
             </ul>
           </div>
 
           <div class="compare-card live">
-            <h3>
-              <span class="font-display" data-i18n="cmp_right_h">With Live Sync Companion</span>
-              <span class="dl-tag emerald" style="margin:0;" data-i18n="cmp_right_tag">FULL EXPERIENCE</span>
-            </h3>
-            <p class="compare-sub" data-i18n="cmp_right_sub">Silent background tray app (like Raider.IO / TSM). Reads only SavedVariables — zero extra windows after 1-time setup.</p>
+            <div class="compare-head">
+              <h3 class="font-display" data-i18n="cmp_right_h">Live Sync Companion ile</h3>
+              <span class="dl-tag emerald" style="margin:0;" data-i18n="cmp_right_tag">TAM DENEYİM</span>
+            </div>
+            <p class="compare-sub" data-i18n="cmp_right_sub">Tek tık `.msi` kurulum — AddOn'u kendisi kurar, günceller ve sistem tepsisinde sessizce çalışır.</p>
             <ul class="compare-list">
               <li>
                 <span class="ico good">✓</span>
-                <div><strong data-i18n="cr_1_t">24/7 Offline-Persistent Global Board</strong><span class="desc" data-i18n="cr_1_d">Every bounty stays alive on the global server even if posters log off or are across the world.</span></div>
+                <div><strong data-i18n="cr_1_t">7/24 Kalıcı Global Tahta (Cloudflare R2 + D1)</strong><span class="desc" data-i18n="cr_1_d">İlan sahibi oyundan çıksa bile tüm ilanlar ve harita pinleri sunucuda canlı kalır.</span></div>
               </li>
               <li>
                 <span class="ico good">✓</span>
-                <div><strong data-i18n="cr_2_t">Instant "WANTED: BOUNTY ON YOUR HEAD!" Overlay</strong><span class="desc" data-i18n="cr_2_d">Get an immediate transparent desktop alert the second someone places a bounty on you — showing who posted it and for how much.</span></div>
+                <div><strong data-i18n="cr_2_t">Anlık "WANTED: Başına Ödül Konuldu!" Bildirimi</strong><span class="desc" data-i18n="cr_2_d">Karşı faction'dan biri başına gold koyduğu an hem oyun içi hem masaüstü uyarısı düşer.</span></div>
               </li>
               <li>
                 <span class="ico good">✓</span>
-                <div><strong data-i18n="cr_3_t">Cross-Faction Betrayal Bounties (2× Reputation)</strong><span class="desc" data-i18n="cr_3_d">Mark a griefer in your own faction; the server routes the contract to enemy-faction bounty hunters who earn +20 Rep (2×) on verified kill!</span></div>
+                <div><strong data-i18n="cr_3_t">Sıfır /reload Kanıt Fotoğrafı &amp; 2× İhanet Avları</strong><span class="desc" data-i18n="cr_3_d">İlanlardaki kill kanıtlarına 1 tıkla bak, kendi faction'ındaki griefer'ı karşı tarafa avlat.</span></div>
               </li>
               <li>
                 <span class="ico good">✓</span>
-                <div><strong data-i18n="cr_4_t">100% Open Source & Auto-Configured</strong><span class="desc" data-i18n="cr_4_d">Auto-detects your WoW _forever_ folder, sits silently in the system tray, and syncs automatically.</span></div>
+                <div><strong data-i18n="cr_4_t">Otomatik Kurulum &amp; Otomatik Güncelleme</strong><span class="desc" data-i18n="cr_4_d">ZIP açmakla uğraşma — yeni sürüm çıkınca tek tıkla hem Companion hem AddOn güncellenir.</span></div>
               </li>
             </ul>
           </div>
@@ -163,151 +495,163 @@
       </div>
     </section>
 
-    <!-- DOWNLOAD HUB -->
+    <!-- SECTION 5: DOWNLOAD -->
     <section id="download">
       <div class="container">
         <div class="section-head">
-          <h2 class="font-display" data-i18n="dl_title">Download Bounty Master</h2>
-          <p data-i18n="dl_sub">100% free, open-source MIT license. All files are built directly from public source code via GitHub Actions.</p>
+          <span class="section-kicker" data-i18n="dl_kicker">İNDİRME MERKEZİ • v1.5.7</span>
+          <h2 class="font-display" data-i18n="dl_title">30 Saniyede Kur, Hemen Ava Başla</h2>
+          <p data-i18n="dl_sub">
+            Her sürüm GitHub Actions üstünde açık kaynak koddan otomatik derlenir ve VirusTotal'e otomatik taranır.
+          </p>
         </div>
 
         <div class="dl-grid">
           <div class="dl-card featured">
             <div>
-              <span class="dl-tag gold" data-i18n="dl1_tag">STEP 1 • REQUIRED</span>
-              <h3 class="font-display">Bounty Master AddOn (v1.0.0)</h3>
-              <p data-i18n="dl1_desc">The complete WoW: Forever 1.60.1 addon with custom forged textures, global #BountyMaster network, Mailbox payout automation, 2-strike protection, and Reputation Leaderboard.</p>
-              <div class="dl-meta">Interface: 16001 • Extract to <code>_forever_\Interface\AddOns\BountyMaster</code></div>
+              <span class="dl-tag emerald" data-i18n="dl1_tag">ÖNERİLEN • TEK KURULUM (ADDON + LIVE SYNC)</span>
+              <h3 class="font-display">BountyMaster-Setup.msi (v1.5.7)</h3>
+              <p data-i18n="dl1_desc">
+                En kolay yol bu. Kurulumu çalıştırdığında WoW: Forever klasörünü otomatik bulur, BountyMaster AddOn'unu kendisi kurar ve Live Sync'i hazırlar. Admin yetkisi bile istemez.
+              </p>
+              <div class="dl-meta">
+                <span data-i18n="dl1_meta">Windows 10/11 • Native WiX MSI •</span>
+                <a href="https://www.virustotal.com/gui/file/854e23259d5523a535d94f531e56a7e867e329b902e62872746dae513d86274f" target="_blank" rel="noopener">VirusTotal (0/68)</a> •
+                <a href="https://github.com/warlordsw/BountyMaster/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+              </div>
+              <div class="dl-note" data-i18n="dl1_note">
+                Not: Ücretsiz açık kaynak bir proje olduğu için Windows ilk kurulumda "Bilinmeyen yayıncı" uyarısı gösterebilir ("Ek bilgi → Yine de çalıştır"). İstersen kaynak koduna bakıp direkt Python'dan da çalıştırabilirsin.
+              </div>
             </div>
             <div class="dl-actions">
-              <a class="btn btn-gold" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Addon.zip" data-i18n="dl1_btn">Download AddOn (.zip)</a>
-              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener" data-i18n="dl_releases">All Releases</a>
+              <a class="btn btn-gold" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Setup.msi" data-i18n="dl1_btn">Kurulumu İndir (.msi)</a>
+              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener" data-i18n="dl_releases">Tüm Sürümler</a>
             </div>
           </div>
 
           <div class="dl-card">
             <div>
-              <span class="dl-tag emerald" data-i18n="dl2_tag">STEP 2 • RECOMMENDED FOR FULL SYNC</span>
-              <h3 class="font-display">Live Sync Companion (Open Source)</h3>
-              <p data-i18n="dl2_desc">Unlocks 24/7 offline global sync, instant "Bounty On Your Head!" alerts, and Cross-Faction 2× Rep betrayal bounties. Prefer running directly from Python source instead of an .exe? Both options are right here!</p>
-              <div class="dl-meta" data-i18n="dl2_meta">Windows 10/11 • Built transparently by GitHub Actions + raw .py source</div>
-              <div class="dl-meta" style="color:#d4a84b;margin-top:6px;" data-i18n="dl2_smartscreen">Note: Because this is a free, unsigned open-source app, Windows SmartScreen may show a warning on first run ("More info → Run anyway"). You can inspect every line of code or run the .py directly.</div>
+              <span class="dl-tag gold" data-i18n="dl2_tag">MANUEL KURULUM • SADECE ADDON / KAYNAK KOD</span>
+              <h3 class="font-display">BountyMaster-Addon.zip (v1.5.7)</h3>
+              <p data-i18n="dl2_desc">
+                Harici uygulama kurmak istemiyorsan veya AddOn'u elle atmayı seviyorsan saf ZIP dosyası burada. Companion'ı `.msi` kurmadan direkt `.py` kaynak kodundan da çalıştırabilirsin.
+              </p>
+              <div class="dl-meta">
+                Interface: <code>16001</code> • <code>_forever_\Interface\AddOns\BountyMaster</code><br />
+                <a href="https://www.virustotal.com/gui/file/8c050dc670fa8fbd947e6a1d1a65461ac30ab5d970fec43de5fe564bb7f7a044" target="_blank" rel="noopener">VirusTotal (.zip)</a> •
+                <a href="https://github.com/warlordsw/BountyMaster/tree/main/companion" target="_blank" rel="noopener" data-i18n="dl2_py">Python kaynak kodunu incele</a>
+              </div>
             </div>
             <div class="dl-actions">
-              <a class="btn btn-crimson" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Setup.msi" data-i18n="dl2_btn_exe">Download Companion Installer (.msi)</a>
-              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/tree/main/companion" target="_blank" rel="noopener" data-i18n="dl2_btn_src">Inspect / Run Python Source</a>
+              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster/releases/latest/download/BountyMaster-Addon.zip" data-i18n="dl2_btn_zip">Sadece AddOn İndir (.zip)</a>
+              <a class="btn btn-outline" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="dl2_btn_gh">GitHub Repo</a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- FEATURES -->
-    <section id="features">
-      <div class="container">
-        <div class="section-head">
-          <h2 class="font-display" data-i18n="feat_title">Forged for World PvP</h2>
-          <p data-i18n="feat_sub">Built from scratch specifically for World of Warcraft: Forever 1.60.1 — no guild dependency, no chat spam, no fake kills.</p>
-        </div>
-
-        <div class="feat-grid">
-          <div class="feat-card">
-            <div class="feat-ico">⚔️</div>
-            <h4 data-i18n="f1_t">Zero-Typing GUID Targets</h4>
-            <p data-i18n="f1_d">Every bounty requires a real verified Player-GUID (from live target, nearby sighting, or automatic Death Recap killer capture). Zero fake names.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico">📬</div>
-            <h4 data-i18n="f2_t">1-Click Mailbox Payouts</h4>
-            <p data-i18n="f2_d">When your bounty is claimed, opening any Mailbox pops up a dedicated Payout Due panel that auto-fills recipient, gold, and contract subject in 1 click.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico">⚖️</div>
-            <h4 data-i18n="f3_t">2-Strike Anti-Scam Law</h4>
-            <p data-i18n="f3_d">Unpaid bounties over 3 days trigger Strike 1 (posting locked + -50 Rep). A 2nd offense triggers a Permanent Ban synchronized across the network.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico">🏆</div>
-            <h4 data-i18n="f4_t">Reputation & Leaderboard</h4>
-            <p data-i18n="f4_d">Earn +10 Rep per bounty kill, +20 Rep (2×) for Honor/Cross-Faction kills, and +15 Trust Rep for prompt payouts — protected by 24h anti-farming cooldowns.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico">🗡️</div>
-            <h4 data-i18n="f5_t">Cinematic Kill FX</h4>
-            <p data-i18n="f5_d">Fulfilling a contract triggers a custom animated dagger-slam & crimson slash banner featuring live Bounty Hunter vs. Slain Target portraits.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-ico">🗺️</div>
-            <h4 data-i18n="f6_t">Map Pins & Nameplate Badges</h4>
-            <p data-i18n="f6_d">Track last-known coordinates on the World Map and spot wanted targets immediately via floating nameplate badges and tooltip tags.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- OPEN SOURCE & SECURITY -->
+    <!-- SECTION 6: OPEN SOURCE & SAFETY -->
     <section id="security">
       <div class="container">
         <div class="trust-box">
           <div>
-            <h3 class="font-display" data-i18n="sec_title">100% Open Source & Blizzard ToS Compliant</h3>
+            <h3 class="font-display" data-i18n="sec_title">Kafan Rahat Olsun: %100 Açık Kaynak &amp; ToS Uyumlu</h3>
             <p data-i18n="sec_p1">
-              We know downloading an external app for WoW can feel risky. That's why every single line of Bounty Master — the Lua addon, the Companion sync script, and the backend API — is 100% public on GitHub under the MIT License.
+              WoW için dışarıdan bir program kurarken tedirgin olman çok normal — ben de aynı şekilde düşünürüm. O yüzden AddOn'un, Companion'ın ve sunucu tarafının tek bir kapalı satırı bile yok; hepsi MIT lisansıyla GitHub'da duruyor.
             </p>
             <p data-i18n="sec_p2">
-              Just like TradeSkillMaster and Raider.IO, the Companion NEVER injects DLLs, NEVER reads WoW process memory, and NEVER automates gameplay. It only reads/writes your standard <code>SavedVariables\BountyMaster.lua</code> file.
+              Raider.IO ve TradeSkillMaster nasıl çalışıyorsa bu da birebir aynı: WoW belleğini ASLA okumaz, DLL enjekte etmez, oyun içi otomasyon yapmaz ve PowerShell çalıştırmaz. Sadece standart <code>SavedVariables\BountyMaster.lua</code> ve ekran görüntüsü klasörüne bakar.
             </p>
-            <a class="btn btn-outline btn-sm" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="sec_btn">Audit Code on GitHub →</a>
+            <div class="trust-actions">
+              <a class="btn btn-emerald btn-sm" href="https://www.virustotal.com/gui/file/854e23259d5523a535d94f531e56a7e867e329b902e62872746dae513d86274f" target="_blank" rel="noopener" data-i18n="sec_vt">VirusTotal Raporunu Gör</a>
+              <a class="btn btn-outline btn-sm" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="sec_btn">Kodları GitHub'da İncele →</a>
+            </div>
           </div>
-          <div class="code-box">
-            <span class="cm"># How Live Sync works (100% ToS-Safe)</span><br/>
-            <span class="kw">WoW Addon</span> &lt;--&gt; <span class="ok">SavedVariables/BountyMaster.lua</span><br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;^<br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="cm">(Standard File Watch)</span><br/>
-            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;v<br/>
-            <span class="kw">Open-Source Companion</span> &lt;--&gt; <span class="ok">Global Sync API</span><br/>
-            <span class="cm"># Zero Memory Read • Zero Injection • Zero Automation</span>
+
+          <div class="arch-flow">
+            <div class="arch-node">
+              <strong>WoW: Forever AddOn</strong>
+              <span>Lua • Interface 16001</span>
+            </div>
+            <div class="arch-arrow" data-i18n="arch_a1">↕ Sadece SavedVariables &amp; CompanionData.lua (Bellek okuma yok)</div>
+            <div class="arch-node">
+              <strong>Live Sync Companion</strong>
+              <span>MIT Open Source • MSI</span>
+            </div>
+            <div class="arch-arrow" data-i18n="arch_a2">↕ HTTPS + ETag Cache</div>
+            <div class="arch-node">
+              <strong>Cloudflare R2 + D1</strong>
+              <span data-i18n="arch_n3">7/24 Global Tahta &amp; Kanıt CDN</span>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- INSTALL STEPS -->
+    <!-- SECTION 7: QUICK 3-STEP SETUP -->
     <section id="install">
       <div class="container">
         <div class="section-head">
-          <h2 class="font-display" data-i18n="ins_title">Quick 3-Step Setup</h2>
-          <p data-i18n="ins_sub">Up and hunting in under 30 seconds.</p>
+          <span class="section-kicker" data-i18n="ins_kicker">BAŞLANGIÇ</span>
+          <h2 class="font-display" data-i18n="ins_title">3 Adımda Hazırsın</h2>
+          <p data-i18n="ins_sub">Karmaşık ayar yok, kurup oyuna girmen yeterli.</p>
         </div>
         <div class="steps-grid">
           <div class="step">
             <div class="step-num">1</div>
-            <h4 data-i18n="s1_t">Install the AddOn</h4>
-            <p data-i18n="s1_d">Download <code>BountyMaster-Addon.zip</code> and extract the <code>BountyMaster</code> folder into <code>World of Warcraft\_forever_\Interface\AddOns\</code>.</p>
+            <h4 data-i18n="s1_t">Kurulumu Çalıştır</h4>
+            <p data-i18n="s1_d"><code>BountyMaster-Setup.msi</code> dosyasını kur. WoW: Forever klasörünü otomatik bulup AddOn'u kendisi yükler.</p>
           </div>
           <div class="step">
             <div class="step-num">2</div>
-            <h4 data-i18n="s2_t">Start Live Sync (Optional)</h4>
-            <p data-i18n="s2_d">Run <code>BountyMaster-Setup.msi</code> (or <code>python bountymaster_sync.py</code>). It auto-detects WoW, installs the AddOn, and minimizes silently to your system tray.</p>
+            <h4 data-i18n="s2_t">WoW'a Gir &amp; /bm Yaz</h4>
+            <p data-i18n="s2_d">Oyuna girince bir kez <code>/reload</code> yap (Companion aktif karakterini tanır). <code>/bm</code> ile global tahtayı aç.</p>
           </div>
           <div class="step">
             <div class="step-num">3</div>
-            <h4 data-i18n="s3_t">Type /bm In-Game</h4>
-            <p data-i18n="s3_d">Open the Global Bounty Board with <code>/bm</code>, try <code>/bm demo</code> to preview animations, or target an enemy and right-click → <strong>Post Bounty</strong>!</p>
+            <h4 data-i18n="s3_t">Avla veya İlan Aç</h4>
+            <p data-i18n="s3_d">Herhangi bir oyuncuya sağ tık → <strong>Post Bounty</strong> de, ya da <code>/bm demo</code> yazıp tüm efektleri oyunda hemen dene!</p>
           </div>
         </div>
       </div>
     </section>
   </main>
 
+  <!-- PROOF SCREENSHOT PREVIEW MODAL -->
+  <div id="proofModal" class="proof-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="proof-modal">
+      <div class="proof-modal-top">
+        <span data-i18n="pm_title">BOUNTY MASTER • KILL PROOF VIEWER (ALWAYS-ON-TOP)</span>
+        <button id="closeProofModal" class="bm-alert-close" style="position:static;font-size:1.2rem;" type="button">×</button>
+      </div>
+      <div class="proof-canvas">
+        <div class="proof-seal-bar">
+          <img src="assets/emblem.png" alt="Seal" />
+          <div>
+            <strong>VERIFIED BOUNTY KILL PROOF • GUID MATCHED</strong>
+            <span>Vexblade (Lvl 60 Rogue) slain by Caner • Stranglethorn Vale • 25g 00s</span>
+          </div>
+        </div>
+        <img src="assets/slash_x.png" alt="Slain" style="width:94px;height:94px;margin-top:24px;opacity:0.9;" />
+        <div style="margin-top:6px;font-weight:800;color:var(--gold-bright);font-size:0.92rem;">Vexblade &lt;Corpse&gt;</div>
+        <div style="font-size:0.78rem;color:var(--muted);max-width:360px;margin-top:4px;" data-i18n="pm_desc">
+          Oyunda "VIEW KILL SCREENSHOT" tuşuna basınca bu pencere sıfır /reload ile doğrudan WoW'un üzerinde açılır.
+        </div>
+        <div class="proof-badge-bottom">✓ VERIFIED DEAD TARGET • R2 CDN CACHED</div>
+      </div>
+    </div>
+  </div>
+
   <footer>
     <div class="container">
       <div class="links">
-        <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener">GitHub Repository</a>
-        <a href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/warlordsw/BountyMaster/issues" target="_blank" rel="noopener">Report a Bug</a>
+        <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases (v1.5.7)</a>
+        <a href="https://www.virustotal.com/gui/file/854e23259d5523a535d94f531e56a7e867e329b902e62872746dae513d86274f" target="_blank" rel="noopener">VirusTotal</a>
+        <a href="https://github.com/warlordsw/BountyMaster/issues" target="_blank" rel="noopener" data-i18n="foot_bug">Hata Bildir</a>
       </div>
-      <p>Bounty Master is an independent, free, open-source community project by <a href="https://github.com/warlordsw" target="_blank" rel="noopener">@warlordsw</a>. Not affiliated with Blizzard Entertainment.</p>
+      <p data-i18n="foot_copy">Bounty Master, <a href="https://github.com/warlordsw" target="_blank" rel="noopener">@warlordsw</a> tarafından topluluk için yapılmış ücretsiz ve açık kaynak bir projedir. Blizzard Entertainment ile bağlantısı yoktur.</p>
     </div>
   </footer>
 
