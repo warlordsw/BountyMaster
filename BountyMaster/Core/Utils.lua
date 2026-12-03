@@ -343,6 +343,9 @@ function BM.PlaySFX(kind)
         kit = (SOUNDKIT and (SOUNDKIT.READY_CHECK or SOUNDKIT.RAID_WARNING)) or 8960
     elseif kind == "claim" then
         kit = (SOUNDKIT and (SOUNDKIT.UI_EPICLOOT_TOAST or SOUNDKIT.IG_QUEST_LIST_COMPLETE)) or 31578
+    elseif kind == "note" then
+        -- Soft, distinct whisper chime — clearly gentler than urgent bounty alerts
+        kit = (SOUNDKIT and (SOUNDKIT.TELL_MESSAGE or SOUNDKIT.IG_QUEST_LOG_OPEN)) or 3081
     elseif kind == "click" then
         kit = (SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) or 856
     end

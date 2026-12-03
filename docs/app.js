@@ -13,6 +13,7 @@
     killImpact: "epic_toast",
     layerHop: "epic_toast",
     daggerFly: "legendary_toast",
+    noteChime: "note_chime",
     coin: "coin",
     click: "click",
   };
@@ -72,6 +73,7 @@
     readyCheck() { playRealSfx("readyCheck", 0.88); },
     raidWarning() { playRealSfx("raidWarning", 0.90); },
     layerHop() { playRealSfx("layerHop", 0.85); },
+    noteChime() { playRealSfx("noteChime", 0.62); },
   };
 
   // =========================================================================
@@ -168,6 +170,7 @@
     sim_b_group: "⚠️ Wanted In Group",
     sim_b_wanted: "💀 Bounty On You",
     sim_b_hop: "🌀 Layer Hop (+2 Rep)",
+    sim_b_note: "📝 Noted Player",
     sim_b_revenge: "🔥 Slain in PvP",
     sim_replay: "↻ Replay",
     sim_sfx_on: "Sound On",
@@ -217,7 +220,7 @@
     feat_sub:
       "No bloat — every system was built to fix a real headache in open-world PvP.",
     f7_t: "Personal Player Notebook (Useful Even Solo!)",
-    f7_d: "Works even if you're the only one using it. Target any ally or enemy — Name, Class & Level auto-fill; write long multi-line notes up to 1,000 chars, tag them (KOS / Avoid / Ally), and see your note right in their hover tooltip.",
+    f7_d: "Useful even 100% solo. Target any player — Name, Class & Level auto-fill; write permanent multi-line notes (up to 1,000 chars), Whisper in 1 click, check Online status, and get clearly labeled 'YOUR NOTE' alerts with a softer chime whenever they're nearby, join your party, or get a bounty posted on them.",
     f1_t: "Real Player-GUID Only (No Fake Bounties)",
     f1_d: "Nobody can type random fake names. Targets come from live target, nearby sighting, or auto-captured PvP death. Max 2 active bounties per player; 24h enemy expiry and 3-day same-faction expiry.",
     f2_t: "Zero /reload Kill Proof Photos",
@@ -529,6 +532,31 @@
         ),
         "SFX: UI_EPICLOOT_TOAST (31578)"
       );
+    } else if (kind === "note") {
+      renderPortraitInto(alertAvatar, "ROGUE", false);
+      alertLvl.textContent = "60";
+      alertKicker.textContent = t("SENİN NOTUN  •  NOT ALDIĞIN OYUNCU YAKINDA!", "YOUR NOTE  •  NOTED PLAYER NEARBY!");
+      alertTitle.innerHTML = `<span style="color:#FFF569;">Vexblade</span> <span style="color:#9a92a6;font-size:0.84rem;">• Booty Bay (28, 76)</span>`;
+      alertSub.textContent = t(
+        '"Akşam 21:00 civarı hep Nesingwary kampında geziyor. Kidney\'de trinket atıp direkt Disarm bas!"',
+        '"Always camps Nesingwary around 21:00. Trinket Kidney and disarm right away!"'
+      );
+      alertGold.textContent = t("GÖRÜNCE KES", "KILL ON SIGHT");
+      alertActionBtn.textContent = t("Notu Gör", "View Note");
+      alertActionBtn.classList.add("dark");
+      alertActionBtn.style.display = "inline-flex";
+      alertActionBtn.onclick = () => {
+        SFX.click();
+        alertActionBtn.textContent = t("✓ Not Açıldı", "✓ Note Opened");
+      };
+      if (withAudio) SFX.noteChime();
+      setChat(
+        t(
+          'Bounty uyarısından net şekilde ayrılır (<strong style="color:#f2ce74;">SENİN NOTUN</strong>) ve başına bounty konulmasına göre çok daha yumuşak bir fısıltı sesiyle çalar!',
+          'Clearly labeled (<strong style="color:#f2ce74;">YOUR NOTE</strong>) so you never confuse it with a bounty, using a softer whisper chime!'
+        ),
+        "SFX: TELL_MESSAGE (3081 — Soft Chime)"
+      );
     } else if (kind === "revenge") {
       bmAlertBanner.classList.add("kind-near");
       renderPortraitInto(alertAvatar, "ROGUE", false);
@@ -708,6 +736,7 @@
                 <div class="bm-c-head">
                   <span class="bm-c-name" style="color:${cm.color};">${c.target}</span>
                   <span class="bm-c-meta">Lvl ${c.level} ${c.race} • ${c.zone}</span>
+                  ${c.key === "c3" ? `<span class="bm-mini-pill">○ OFFLINE</span>` : `<span class="bm-mini-pill emerald">● ONLINE</span>`}
                 </div>
                 <div class="bm-c-pills">
                   <span class="bm-mini-pill ${c.side}">${sideLbl}</span>
@@ -892,6 +921,14 @@
             ? `<span class="bm-mini-pill friendly">${t("UZAK DUR", "AVOID")}</span>`
             : `<span class="bm-mini-pill emerald">${t("DOST / İYİ", "ALLY / GOOD")}</span>`;
         const body = (currentLang === "tr" ? n.noteTr : n.noteEn).replace(/\n/g, "<br />");
+        const onlinePill =
+          n.key === "n3"
+            ? `<span class="bm-mini-pill">○ OFFLINE</span>`
+            : `<span class="bm-mini-pill emerald">● ONLINE</span>`;
+        const whisperBtn =
+          n.side !== "enemy"
+            ? `<button class="bm-wow-btn dark" style="padding:3px 10px;font-size:0.70rem;" type="button" onclick="this.textContent='✓ /w ${n.name}'">${t("Whisper", "Whisper")}</button>`
+            : "";
         return `
           <div class="bm-contract-card ${cardCls}">
             <div class="bm-contract-top" style="grid-template-columns:46px minmax(0,1fr);cursor:default;">
@@ -901,13 +938,18 @@
                 <span class="bm-avatar-lvl">${n.level}</span>
               </div>
               <div style="min-width:0;">
-                <div class="bm-c-head">
-                  <span class="bm-c-name" style="color:${cm.color};">${n.name}</span>
-                  <span class="bm-c-meta">Lvl ${n.level} ${n.race} • ${n.zone}</span>
+                <div class="bm-c-head" style="justify-content:space-between;">
+                  <div>
+                    <span class="bm-c-name" style="color:${cm.color};">${n.name}</span>
+                    <span class="bm-c-meta" style="margin-left:6px;">Lvl ${n.level} ${n.race} • ${n.zone}</span>
+                  </div>
+                  ${whisperBtn}
                 </div>
                 <div class="bm-c-pills">
                   ${tagPill}
-                  <span class="bm-mini-pill gold">${t("Tooltip'te Gösterilir", "Shown in Tooltip")}</span>
+                  ${onlinePill}
+                  <span class="bm-mini-pill gold">∞ ${t("Süresiz", "Permanent")}</span>
+                  <span class="bm-mini-pill">${t("Tooltip'te Gösterilir", "Shown in Tooltip")}</span>
                 </div>
                 <div style="font-size:0.80rem;color:#ede4d3;background:rgba(10,9,14,0.82);border:1px solid rgba(255,255,255,0.08);padding:8px 10px;border-radius:4px;line-height:1.45;">
                   ${body}

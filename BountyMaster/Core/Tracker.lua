@@ -16,6 +16,11 @@ local seenByGuid = {}
 local alertedAt = {}      -- [contractKey] = GetTime()
 local sharedAt = {}       -- [contractKey] = GetTime()
 local groupWarnedAt = {}  -- [contractKey] = GetTime()
+local noteAlertedAt = {}  -- [noteKey] = GetTime()
+local noteGroupWarnedAt = {} -- [noteKey] = GetTime()
+local whoCache = {}       -- [lowerPlainName] = { online = bool, zone = str, t = GetTime() }
+local pendingWho = nil    -- { key = lowerPlainName, name = plainName, at = GetTime() }
+local WHO_CACHE_TTL = 180
 local activePlates = {}   -- [unit] = true
 local plateBadges = {}    -- [plateFrame] = badgeFrame
 local lastKiller = nil    -- { name, guid, side, class, race, level, t }
@@ -265,6 +270,139 @@ local function TryDetectLayerFromUnit(unit)
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- Online / Offline Presence Engine (100% ToS-safe)
+-- Checks: Party/Raid -> Friends -> Guild -> /who cache -> Mesh Peer -> Sightings
+-- ---------------------------------------------------------------------------
+function Tracker.CheckOnlineWho(name)
+    if not (name and name ~= "") then return false end
+    local plain = BM.PlainName(name) or name
+    local key = plain:lower()
+    if C_FriendList and C_FriendList.SendWho then
+        pendingWho = { key = key, name = plain, at = GetTime() }
+        if C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, false) end
+        pcall(C_FriendList.SendWho, 'n-"' .. plain .. '"')
+        return true
+    elseif SendWho then
+        pendingWho = { key = key, name = plain, at = GetTime() }
+        if SetWhoToUI then pcall(SetWhoToUI, false) end
+        pcall(SendWho, 'n-"' .. plain .. '"')
+        return true
+    end
+    return false
+end
+
+local function HandleWhoUpdate()
+    if not pendingWho then return end
+    if (GetTime() - (pendingWho.at or 0)) > 8 then
+        pendingWho = nil
+        return
+    end
+    local targetKey = pendingWho.key
+    local foundOnline = false
+    local foundZone = nil
+    local num = (C_FriendList and C_FriendList.GetNumWhoResults and C_FriendList.GetNumWhoResults())
+        or (GetNumWhoResults and GetNumWhoResults()) or 0
+    for i = 1, num do
+        local wName, wArea
+        if C_FriendList and C_FriendList.GetWhoInfo then
+            local wi = C_FriendList.GetWhoInfo(i)
+            if wi then wName, wArea = wi.fullName, wi.area end
+        elseif GetWhoInfo then
+            local n, _, _, _, _, a = GetWhoInfo(i)
+            wName, wArea = n, a
+        end
+        if wName and (BM.PlainName(wName) or wName):lower() == targetKey then
+            foundOnline = true
+            foundZone = wArea
+            break
+        end
+    end
+    whoCache[targetKey] = { online = foundOnline, zone = foundZone, t = GetTime() }
+    pendingWho = nil
+    BM.Fire("PRESENCE_CHANGED", targetKey, foundOnline, foundZone)
+end
+
+function Tracker.GetOnlineStatus(name, guid, side, contract)
+    if not name or name == "" then return "unknown", nil end
+    if BM.demoMode then
+        local low = (BM.PlainName(name) or name):lower()
+        if low == "vexblade" or low == "lyra dawn" then return "online", nil end
+        if low == "greedfang" then return "offline", nil end
+        return "recent", 6 * 60
+    end
+
+    local plain = BM.PlainName(name) or name
+    local low = plain:lower()
+    if BM.Me and BM.IsMe(plain) then return "online", nil end
+
+    -- 1) Party / Raid live connection
+    if IsInGroup and IsInGroup() then
+        local raid = IsInRaid and IsInRaid()
+        local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+        for i = 1, raid and n or (n - 1) do
+            local u = (raid and "raid" or "party") .. i
+            local uName = BM.UnitKey and BM.UnitKey(u)
+            if uName and BM.SamePlayer(uName, plain) then
+                if UnitIsConnected and UnitIsConnected(u) then
+                    return "online", nil
+                end
+                return "offline", nil
+            end
+        end
+    end
+
+    -- 2) Friends list (same-faction exact Online/Offline)
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        local nf = C_FriendList.GetNumFriends() or 0
+        for i = 1, nf do
+            local fi = C_FriendList.GetFriendInfoByIndex(i)
+            if fi and fi.name and (BM.PlainName(fi.name) or fi.name):lower() == low then
+                return fi.connected and "online" or "offline", fi.area
+            end
+        end
+    end
+
+    -- 3) Guild roster (same-faction exact Online/Offline)
+    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        local ng = GetNumGuildMembers() or 0
+        for i = 1, ng do
+            local gName, _, _, _, _, _, _, _, gOnline = GetGuildRosterInfo(i)
+            if gName and (BM.PlainName(gName) or gName):lower() == low then
+                return gOnline and "online" or "offline", nil
+            end
+        end
+    end
+
+    -- 4) Recent on-demand /who check cache
+    local wc = whoCache[low]
+    if wc and (GetTime() - wc.t) <= WHO_CACHE_TTL then
+        return wc.online and "online" or "offline", wc.zone
+    end
+
+    -- 5) Active Bounty Master silent peer mesh
+    if BM.Sync and BM.Sync.IsPeerOnline and BM.Sync.IsPeerOnline(plain) then
+        return "online", nil
+    end
+
+    -- 6) Live local sighting (works for BOTH enemies & allies!)
+    local s = MatchSeenPlayer(plain, guid)
+    if s and s.t then
+        local age = GetTime() - s.t
+        if age <= 10 * 60 then return "online", age end
+        if age <= 45 * 60 then return "recent", age end
+    end
+
+    -- 7) Global crowd-sourced contract sighting (works for ENEMIES via R2/mesh!)
+    if contract and contract.seen and contract.seen.t and contract.seen.t > 0 then
+        local age = math.max(0, time() - contract.seen.t)
+        if age <= 10 * 60 then return "online", age end
+        if age <= 45 * 60 then return "recent", age end
+    end
+
+    return "unknown", nil
+end
+
 local function InspectUnit(unit)
     if not BM.db or not BM.InOpenWorld() then return end
 
@@ -344,11 +482,24 @@ local function InspectUnit(unit)
             alertedAt[contract.key] = now
             BM.Fire("TARGET_SPOTTED_NEAR", contract, sub, x, y)
         end
+    else
+        -- 4. Personal Player Note proximity alert (clearly distinct + softer sound than bounty alerts!)
+        local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
+        if noteRec and BM.db.alertNear then
+            -- Keep stored metadata fresh passively
+            if info.guid and not noteRec.guid then noteRec.guid = info.guid end
+            if info.level and info.level > 0 then noteRec.level = info.level end
+            if not noteAlertedAt[noteRec.key] or (now - noteAlertedAt[noteRec.key] >= ALERT_GAP) then
+                noteAlertedAt[noteRec.key] = now
+                local _, x, y = BM.PlayerCoords()
+                BM.Fire("NOTE_SPOTTED_NEAR", noteRec, sub, x, y)
+            end
+        end
     end
 end
 
 -- ---------------------------------------------------------------------------
--- Group-Join Warning: alerts if a marked same-faction player joins your party/raid!
+-- Group-Join Warning: alerts if a marked same-faction player OR a noted player joins your party/raid!
 -- ---------------------------------------------------------------------------
 local function CheckGroupForMarkedPlayers()
     if not (BM.db and BM.db.alertGroup) then return end
@@ -364,6 +515,12 @@ local function CheckGroupForMarkedPlayers()
             if c and (not groupWarnedAt[c.key] or now - groupWarnedAt[c.key] >= GROUP_WARN_GAP) then
                 groupWarnedAt[c.key] = now
                 BM.Fire("GROUP_BOUNTY_WARNING", c)
+            else
+                local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
+                if noteRec and (not noteGroupWarnedAt[noteRec.key] or now - noteGroupWarnedAt[noteRec.key] >= GROUP_WARN_GAP) then
+                    noteGroupWarnedAt[noteRec.key] = now
+                    BM.Fire("NOTE_GROUP_WARNING", noteRec)
+                end
             end
         end
     end
@@ -561,7 +718,11 @@ function Tracker.Start()
     end)
     BM.On("GROUP_ROSTER_UPDATE", function()
         BM.Debounce("group_check", 1.5, CheckGroupForMarkedPlayers)
+        BM.Fire("PRESENCE_CHANGED")
     end)
+    BM.On("WHO_LIST_UPDATE", HandleWhoUpdate)
+    BM.On("FRIENDLIST_UPDATE", function() BM.Fire("PRESENCE_CHANGED") end)
+    BM.On("GUILD_ROSTER_UPDATE", function() BM.Fire("PRESENCE_CHANGED") end)
     BM.On("CHAT_MSG_SYSTEM", function(msg)
         if type(msg) == "string" and not BM.IsSecret(msg) then
             local id = msg:match("|Hdeathrecap:(%d+)")

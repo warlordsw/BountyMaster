@@ -301,6 +301,16 @@ local LOCALES = {
         NOTE_DELETED_MSG     = "Deleted personal note for %s.",
         NOTE_MENU_BTN        = "|cFFF2CE74Add / Edit Note (Bounty Master)|r",
         NOTE_TIP_HDR         = "|cFFD4A84BBOUNTY MASTER|r  •  ",
+        NOTE_PERMANENT       = "Permanent (never expires — only you can delete)",
+        NOTE_ALERT_NEAR_K    = "YOUR NOTE  •  NOTED PLAYER NEARBY!",
+        NOTE_ALERT_GROUP_K   = "YOUR NOTE  •  NOTED PLAYER IN YOUR GROUP!",
+        NOTE_ALERT_BOUNTY_K  = "YOUR NOTE  •  BOUNTY POSTED ON NOTED PLAYER!",
+        NOTE_BTN_VIEW        = "View Note",
+        ONLINE_YES           = "ONLINE",
+        ONLINE_OFF           = "OFFLINE",
+        ONLINE_SEEN          = "SEEN %s",
+        ONLINE_CHECK         = "Online?",
+        ONLINE_UNKNOWN       = "UNSEEN",
     },
 
     tr = {
@@ -602,6 +612,16 @@ local LOCALES = {
         NOTE_DELETED_MSG     = "%s için kişisel not silindi.",
         NOTE_MENU_BTN        = "|cFFF2CE74Not Ekle / Düzenle (Bounty Master)|r",
         NOTE_TIP_HDR         = "|cFFD4A84BBOUNTY MASTER|r  •  ",
+        NOTE_PERMANENT       = "Süresiz (sen silmedikçe asla silinmez)",
+        NOTE_ALERT_NEAR_K    = "SENİN NOTUN  •  NOT ALDIĞIN OYUNCU YAKINDA!",
+        NOTE_ALERT_GROUP_K   = "SENİN NOTUN  •  NOT ALDIĞIN OYUNCU GRUBUNDA!",
+        NOTE_ALERT_BOUNTY_K  = "SENİN NOTUN  •  NOT ALDIĞIN OYUNCUYA BOUNTY KONULDU!",
+        NOTE_BTN_VIEW        = "Notu Gör",
+        ONLINE_YES           = "ONLINE",
+        ONLINE_OFF           = "OFFLINE",
+        ONLINE_SEEN          = "%s GÖRÜLDÜ",
+        ONLINE_CHECK         = "Online?",
+        ONLINE_UNKNOWN       = "BİLİNMİYOR",
     },
 }
 

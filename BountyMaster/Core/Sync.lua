@@ -235,6 +235,18 @@ local function NotePeer(name, zone, layerID, layerNum)
     if isNew then BM.Fire("PEERS_CHANGED") end
 end
 
+function Sync.IsPeerOnline(name)
+    if not name or name == "" then return false end
+    local now = GetTime()
+    local target = (BM.PlainName and BM.PlainName(name) or name):lower()
+    for k, p in pairs(peers) do
+        if now - p.t <= 900 and tostring(k):lower() == target then
+            return true
+        end
+    end
+    return false
+end
+
 function Sync.PeerCount()
     local now = GetTime()
     local n = 0

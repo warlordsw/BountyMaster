@@ -36,6 +36,63 @@ local function OpenWhisper(playerName)
     end
 end
 
+local function CreateOnlineBadgeBtn(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(18)
+    b:SetWidth(58)
+    T.Box(b, T.C.inset, T.C.border)
+    b.txt = b:CreateFontString(nil, "OVERLAY")
+    T.Font(b.txt, 9, T.C.muted)
+    b.txt:SetPoint("CENTER", 0, 0)
+    return b
+end
+
+local function ApplyOnlineBadge(btn, name, guid, side, contract)
+    if not btn then return end
+    local status, extra = "unknown", nil
+    if BM.Tracker and BM.Tracker.GetOnlineStatus then
+        status, extra = BM.Tracker.GetOnlineStatus(name, guid, side, contract)
+    end
+    local label, bg, fg, brd = BM.L("ONLINE_UNKNOWN"), T.C.inset, T.C.dim, T.C.border
+    local clickable = false
+    if status == "online" then
+        label = BM.L("ONLINE_YES")
+        bg, fg, brd = T.C.emeraldSoft, T.C.emerald, T.C.emerald
+        clickable = (side ~= "enemy")
+    elseif status == "offline" then
+        label = BM.L("ONLINE_OFF")
+        bg, fg, brd = T.C.inset, T.C.dim, T.C.border
+        clickable = (side ~= "enemy")
+    elseif status == "recent" then
+        local mins = math.max(1, math.floor((tonumber(extra) or 60) / 60))
+        label = BM.L("ONLINE_SEEN", mins .. "m")
+        bg, fg, brd = { 0.24, 0.20, 0.12, 0.92 }, T.C.goldBright, T.C.goldDim
+        clickable = (side ~= "enemy")
+    elseif side ~= "enemy" then
+        label = BM.L("ONLINE_CHECK")
+        bg, fg, brd = { 0.14, 0.13, 0.20, 0.92 }, T.C.goldBright, T.C.goldDim
+        clickable = true
+    end
+    btn.txt:SetText(label)
+    btn.txt:SetTextColor(fg[1], fg[2], fg[3], fg[4] or 1)
+    btn._bg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0.92)
+    T.SetBorderColor(btn, brd)
+    local w = math.max(52, math.ceil((btn.txt:GetStringWidth() or 40) + 14))
+    btn:SetWidth(w)
+    btn:SetScript("OnClick", function()
+        BM.PlaySFX("click")
+        if clickable and BM.Tracker and BM.Tracker.CheckOnlineWho then
+            btn.txt:SetText("...")
+            BM.Tracker.CheckOnlineWho(name)
+        else
+            BM.Print(BM.GetLang() == "tr"
+                and "Blizzard karşı faction için /who sorgusunu engeller — düşman oyuncular yakında veya global ağda görüldüğünde otomatik ONLINE olur."
+                or "Blizzard blocks /who on opposite-faction players — enemy targets turn ONLINE automatically whenever spotted nearby or via global sightings.")
+        end
+    end)
+    btn:Show()
+end
+
 -- ---------------------------------------------------------------------------
 -- Contract Card Builder (recycled pool)
 -- ---------------------------------------------------------------------------
@@ -84,6 +141,9 @@ local function AcquireCard(parent, idx)
     c.meta = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.meta, 10, T.C.muted)
     c.meta:SetPoint("LEFT", c.name, "RIGHT", 8, -1)
+
+    c.onlineBtn = CreateOnlineBadgeBtn(c)
+    c.onlineBtn:SetPoint("LEFT", c.meta, "RIGHT", 8, 0)
 
     c.expandLbl = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.expandLbl, 9, T.C.goldBright)
@@ -347,6 +407,13 @@ local function PopulateCard(card, data)
     local clsTxt = data.class and BM.CLASSES[data.class] or ""
     local raceTxt = data.race and (data.race .. " ") or ""
     card.meta:SetText(raceTxt .. clsTxt)
+    if card.onlineBtn then
+        if data.state == "o" then
+            ApplyOnlineBadge(card.onlineBtn, data.target, data.guid, data.side, data)
+        else
+            card.onlineBtn:Hide()
+        end
+    end
 
     -- Faction side pill + Hunter slots (0/10 .. FULL 10/10)
     if isFriendly then
@@ -1820,19 +1887,25 @@ local function AcquireNoteCard(parent, idx)
     c.sidePill = T.Pill(c, "", T.C.inset, T.C.muted, T.C.border)
     c.sidePill:SetPoint("LEFT", c.tagPill, "RIGHT", 6, 0)
 
+    c.onlineBtn = CreateOnlineBadgeBtn(c)
+    c.onlineBtn:SetPoint("LEFT", c.sidePill, "RIGHT", 6, 0)
+
     c.timeLbl = c:CreateFontString(nil, "OVERLAY")
     T.Font(c.timeLbl, 9, T.C.dim)
-    c.timeLbl:SetPoint("LEFT", c.sidePill, "RIGHT", 8, 0)
+    c.timeLbl:SetPoint("LEFT", c.onlineBtn, "RIGHT", 8, 0)
 
-    -- Right-side quick actions (Edit / +Bounty / Delete)
-    c.delBtn = T.Button(c, "×", 26, 26, "ghost")
+    -- Right-side quick actions (Whisper / +Bounty / Edit / Delete)
+    c.delBtn = T.Button(c, "×", 24, 26, "ghost")
     c.delBtn:SetPoint("TOPRIGHT", -12, -12)
 
-    c.editBtn = T.Button(c, "Edit", 74, 26, "gold")
-    c.editBtn:SetPoint("RIGHT", c.delBtn, "LEFT", -6, 0)
+    c.editBtn = T.Button(c, "Edit", 64, 26, "gold")
+    c.editBtn:SetPoint("RIGHT", c.delBtn, "LEFT", -5, 0)
 
-    c.bountyBtn = T.Button(c, "+ Bounty", 82, 26, "dark")
-    c.bountyBtn:SetPoint("RIGHT", c.editBtn, "LEFT", -6, 0)
+    c.whisperBtn = T.Button(c, "Whisper", 68, 26, "ghost")
+    c.whisperBtn:SetPoint("RIGHT", c.editBtn, "LEFT", -5, 0)
+
+    c.bountyBtn = T.Button(c, "+ Bounty", 76, 26, "dark")
+    c.bountyBtn:SetPoint("RIGHT", c.whisperBtn, "LEFT", -5, 0)
 
     -- Spacious multi-line note body box
     c.bodyBox = CreateFrame("Frame", nil, c)
@@ -1886,6 +1959,9 @@ local function PopulateNoteCard(card, rec, cardW)
 
     local zPart = (rec.zone and rec.zone ~= "") and (rec.zone .. " • ") or ""
     card.timeLbl:SetText(zPart .. BM.Ago(rec.updated or rec.created or time()))
+    if card.onlineBtn then
+        ApplyOnlineBadge(card.onlineBtn, rec.name, rec.guid, rec.side, BM.TopContractOn and BM.TopContractOn(rec.name, rec.guid) or nil)
+    end
 
     card.editBtn:SetLabel(BM.L("BTN_EDIT_NOTE"))
     card.editBtn:SetScript("OnClick", function()
@@ -1899,8 +1975,29 @@ local function PopulateNoteCard(card, rec, cardW)
         end
     end)
 
+    -- Whisper button (same-faction / unknown-side noted players)
+    local canWhisper = (rec.side ~= "enemy") and rec.name and rec.name ~= ""
+    if card.whisperBtn then
+        if canWhisper then
+            card.whisperBtn:SetLabel(BM.L("BTN_WHISPER"))
+            card.whisperBtn:SetScript("OnClick", function()
+                BM.PlaySFX("click")
+                OpenWhisper(rec.name)
+            end)
+            card.whisperBtn:Show()
+        else
+            card.whisperBtn:Hide()
+        end
+    end
+
     local canBounty = rec.guid and rec.guid:find("^Player%-") and (BM.ALLOW_SAME_FACTION or rec.side ~= "friendly")
     if canBounty then
+        card.bountyBtn:ClearAllPoints()
+        if canWhisper and card.whisperBtn then
+            card.bountyBtn:SetPoint("RIGHT", card.whisperBtn, "LEFT", -5, 0)
+        else
+            card.bountyBtn:SetPoint("RIGHT", card.editBtn, "LEFT", -5, 0)
+        end
         card.bountyBtn:SetLabel(BM.L("BTN_TO_BOUNTY"))
         card.bountyBtn:SetScript("OnClick", function()
             BM.PlaySFX("click")
@@ -2286,6 +2383,7 @@ end
 function BM.StartBoard()
     BM.Listen("CONTRACTS_CHANGED", BM.RefreshBoard)
     BM.Listen("NOTES_CHANGED", BM.RefreshBoard)
+    BM.Listen("PRESENCE_CHANGED", BM.RefreshBoard)
     BM.Listen("ZONE_CHANGED", BM.RefreshBoard)
     BM.Listen("PEERS_CHANGED", BM.RefreshBoard)
     BM.Listen("CHANNEL_CHANGED", BM.RefreshBoard)

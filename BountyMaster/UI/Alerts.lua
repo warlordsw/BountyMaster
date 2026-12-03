@@ -107,6 +107,9 @@ local function NextInQueue()
     elseif item.kind == "claim" then
         accentCol = T.C.emerald
         borderCol = T.C.emerald
+    elseif item.kind == "note" then
+        accentCol = T.C.goldBright
+        borderCol = T.C.goldBright
     end
 
     f.accent:SetColorTexture(accentCol[1], accentCol[2], accentCol[3], 1)
@@ -133,7 +136,7 @@ local function NextInQueue()
         f.actionBtn:Hide()
     end
 
-    BM.PlaySFX(item.kind or "new")
+    BM.PlaySFX(item.sfx or item.kind or "new")
     f:SetAlpha(0)
     f:Show()
     if UIFrameFadeIn then
@@ -166,9 +169,46 @@ function Alerts.Push(item)
 end
 
 function Alerts.Start()
+    local function FormatNoteTagPill(tag)
+        if tag == "kos" then return BM.L("NOTE_TAG_KOS"):upper()
+        elseif tag == "avoid" then return BM.L("NOTE_TAG_AVOID"):upper()
+        elseif tag == "friend" then return BM.L("NOTE_TAG_FRIEND"):upper()
+        end
+        return BM.L("NOTE_TAG_NEUTRAL"):upper()
+    end
+
+    local function NoteSnippet(text, maxLen)
+        local s = tostring(text or ""):gsub("\n+", " ")
+        if #s > (maxLen or 110) then s = s:sub(1, (maxLen or 110) - 3) .. "..." end
+        return s
+    end
+
     BM.Listen("NEW_BOUNTY", function(c)
         if not (BM.db and BM.db.alertNew) then return end
         local isF = (c.side == "friendly")
+        local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(c.target, c.guid) or nil
+        if noteRec then
+            -- Clearly distinct alert when a bounty is posted on a player YOU took a personal note on (gentler SFX than BOUNTY_ON_YOU!)
+            local snip = NoteSnippet(noteRec.note, 88)
+            Alerts.Push({
+                kind = "note",
+                sfx = "note",
+                kicker = BM.L("NOTE_ALERT_BOUNTY_K"),
+                title = BM.ColorName(c.target, c.class) .. "  |cFFF2CE74[" .. FormatNoteTagPill(noteRec.tag) .. "]|r",
+                sub = ("Bounty by %s (%s) • Your note: \"%s\""):format(
+                    BM.ShortDisplay(c.poster), BM.MoneyPlain(BM.TotalPot(c)), snip),
+                gold = BM.MoneyPlain(BM.TotalPot(c)),
+                class = c.class or noteRec.class,
+                level = c.level or noteRec.level,
+                duration = 8.5,
+                openTab = "notes",
+                actionLabel = BM.L("NOTE_BTN_VIEW"),
+                onAction = function()
+                    if BM.OpenNoteModal then BM.OpenNoteModal(noteRec) end
+                end,
+            })
+            return
+        end
         Alerts.Push({
             kind = isF and "friendly" or "new",
             kicker = (isF and "NEW SAME-FACTION MARK • " or "NEW GLOBAL BOUNTY • ") .. (c.zone or "WORLD"):upper(),
@@ -178,6 +218,50 @@ function Alerts.Start()
             class = c.class,
             level = c.level,
             duration = 6.5,
+        })
+    end)
+
+    BM.Listen("NOTE_SPOTTED_NEAR", function(noteRec, subzone, x, y)
+        if not noteRec then return end
+        local loc = (subzone and subzone ~= "") and subzone or (noteRec.zone or "Nearby")
+        if x and y then loc = ("%s (%d, %d)"):format(loc, math.floor(x / 10), math.floor(y / 10)) end
+        local snip = NoteSnippet(noteRec.note, 96)
+        Alerts.Push({
+            kind = (noteRec.tag == "avoid") and "group" or ((noteRec.tag == "friend") and "claim" or "note"),
+            sfx = "note",
+            kicker = BM.L("NOTE_ALERT_NEAR_K"),
+            title = BM.ColorName(noteRec.name, noteRec.class) .. "  |cFF9A92A6• " .. loc .. "|r",
+            sub = '"' .. snip .. '"',
+            gold = FormatNoteTagPill(noteRec.tag),
+            class = noteRec.class,
+            level = noteRec.level,
+            duration = 8.0,
+            openTab = "notes",
+            actionLabel = BM.L("NOTE_BTN_VIEW"),
+            onAction = function()
+                if BM.OpenNoteModal then BM.OpenNoteModal(noteRec) end
+            end,
+        })
+    end)
+
+    BM.Listen("NOTE_GROUP_WARNING", function(noteRec)
+        if not noteRec then return end
+        local snip = NoteSnippet(noteRec.note, 110)
+        Alerts.Push({
+            kind = (noteRec.tag == "avoid") and "group" or ((noteRec.tag == "friend") and "claim" or "note"),
+            sfx = "note",
+            kicker = BM.L("NOTE_ALERT_GROUP_K"),
+            title = BM.ColorName(noteRec.name, noteRec.class),
+            sub = '"' .. snip .. '"',
+            gold = FormatNoteTagPill(noteRec.tag),
+            class = noteRec.class,
+            level = noteRec.level,
+            duration = 9.0,
+            openTab = "notes",
+            actionLabel = BM.L("NOTE_BTN_VIEW"),
+            onAction = function()
+                if BM.OpenNoteModal then BM.OpenNoteModal(noteRec) end
+            end,
         })
     end)
 
@@ -420,4 +504,16 @@ function Alerts.TestBountyOnYou()
         class = cls,
         level = UnitLevel("player") or 60,
     })
+end
+
+function Alerts.TestNoteAlert()
+    BM.Fire("NOTE_SPOTTED_NEAR", {
+        key = "vexblade",
+        name = "Vexblade",
+        class = "ROGUE",
+        level = 60,
+        tag = "kos",
+        zone = BM.CurrentZone(),
+        note = "Always camps Nesingwary around 21:00. Opens Cheap Shot + Kidney — disarm right away!",
+    }, "Booty Bay", 280, 760)
 end
