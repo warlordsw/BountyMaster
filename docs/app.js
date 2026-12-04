@@ -317,6 +317,10 @@
     cr_4_t: "Zero-ZIP Auto-Install &amp; 1-Click Updates",
     cr_4_d: "No manual folder copying — future releases update both the Companion and WoW AddOn automatically.",
     dl_kicker: "DOWNLOADS • v1.5.11",
+    dl_stat_total: "Total Downloads",
+    dl_stat_msi: "Setup Installer (.msi)",
+    dl_stat_zip: "AddOn Only (.zip)",
+    dl_stat_live: "GitHub Releases • Live",
     dl_title: "Install in 30 Seconds, Start Hunting",
     dl_sub:
       "Every release is compiled directly from public source in GitHub Actions and auto-submitted to VirusTotal.",
@@ -1259,6 +1263,85 @@
   }
 
   // =========================================================================
+  // 5.7. Live GitHub Releases Download Counter (5-min localStorage cache)
+  // =========================================================================
+  let dlStatsCache = null;
+
+  function renderDownloadStats() {
+    if (!dlStatsCache) return;
+    const fmt = (n) => Number(n || 0).toLocaleString(currentLang === "tr" ? "tr-TR" : "en-US");
+    const elTotal = document.getElementById("dlStatTotal");
+    const elMsi = document.getElementById("dlStatMsi");
+    const elZip = document.getElementById("dlStatZip");
+    const elVer = document.getElementById("dlStatVer");
+    const heroPill = document.getElementById("heroDlPill");
+    const heroPillTxt = document.getElementById("heroDlPillText");
+
+    if (elTotal) elTotal.textContent = fmt(dlStatsCache.total);
+    if (elMsi) elMsi.textContent = fmt(dlStatsCache.msi);
+    if (elZip) elZip.textContent = fmt(dlStatsCache.zip);
+    if (elVer && dlStatsCache.latest) elVer.textContent = dlStatsCache.latest;
+    if (heroPill && heroPillTxt && dlStatsCache.total > 0) {
+      heroPillTxt.textContent =
+        currentLang === "tr"
+          ? `↓ ${fmt(dlStatsCache.total)} İndirme`
+          : `↓ ${fmt(dlStatsCache.total)} Downloads`;
+      heroPill.style.display = "inline-flex";
+    }
+  }
+
+  async function loadDownloadStats() {
+    const CACHE_KEY = "bm_gh_dl_stats_v1";
+    const CACHE_TTL = 5 * 60 * 1000;
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ts && Date.now() - parsed.ts < CACHE_TTL && parsed.data) {
+          dlStatsCache = parsed.data;
+          renderDownloadStats();
+          return;
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const res = await fetch("https://api.github.com/repos/warlordsw/BountyMaster/releases?per_page=100", {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) return;
+      const releases = await res.json();
+      if (!Array.isArray(releases)) return;
+      let total = 0;
+      let msi = 0;
+      let zip = 0;
+      let latest = "";
+      for (const rel of releases) {
+        if (!latest && rel.tag_name && !rel.draft && !rel.prerelease) {
+          latest = rel.tag_name;
+        }
+        for (const a of rel.assets || []) {
+          const name = (a.name || "").toLowerCase();
+          const cnt = Number(a.download_count || 0);
+          if (name.endsWith(".txt")) continue;
+          if (name.endsWith(".msi") || name.endsWith(".exe")) {
+            msi += cnt;
+            total += cnt;
+          } else if (name.endsWith(".zip")) {
+            zip += cnt;
+            total += cnt;
+          }
+        }
+      }
+      dlStatsCache = { total, msi, zip, latest: latest || "v1.5.11" };
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: dlStatsCache }));
+      } catch (_) {}
+      renderDownloadStats();
+    } catch (_) {}
+  }
+
+  // =========================================================================
   // 6. Language Switcher + Initial Boot
   // =========================================================================
   const trBtn = document.getElementById("langTrBtn");
@@ -1288,6 +1371,7 @@
     renderNotesTab();
     renderTooltipPreview();
     renderCompletedTab();
+    renderDownloadStats();
     runScenario(currentScenario, false);
   }
 
@@ -1295,4 +1379,5 @@
   if (enBtn) enBtn.addEventListener("click", () => { SFX.click(); applyLang("en"); });
 
   applyLang(currentLang);
+  loadDownloadStats();
 })();

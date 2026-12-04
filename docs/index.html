@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.5.11e" />
+  <link rel="stylesheet" href="style.css?v=1.5.11f" />
 </head>
 <body>
   <header class="nav">
@@ -43,8 +43,11 @@
         <div>
           <div class="hero-badges">
             <span class="pill"><span class="dot"></span> <span data-i18n="hero_pill">WoW: Forever 1.60.1 • %100 Ücretsiz &amp; Açık Kaynak</span></span>
-            <a class="pill vt-pill" href="https://www.virustotal.com/gui/file/b68436df5bee74e5010124e91fbde75c49173a5d66a3b6442833faa43e338b34" target="_blank" rel="noopener">
+            <a class="pill vt-pill" href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">
               <span data-i18n="hero_vt">✓ VirusTotal 0/68 Temiz (v1.5.11)</span>
+            </a>
+            <a class="pill dl-count-pill" href="#download" id="heroDlPill" style="display:none;">
+              <span id="heroDlPillText">↓ —</span>
             </a>
           </div>
           <h1 class="font-display">
@@ -741,6 +744,25 @@
           </p>
         </div>
 
+        <div class="dl-stats-bar" id="dlStatsBar">
+          <div class="dl-stat">
+            <strong id="dlStatTotal">—</strong>
+            <span data-i18n="dl_stat_total">Toplam İndirme</span>
+          </div>
+          <div class="dl-stat">
+            <strong id="dlStatMsi">—</strong>
+            <span data-i18n="dl_stat_msi">Setup Kurulum (.msi)</span>
+          </div>
+          <div class="dl-stat">
+            <strong id="dlStatZip">—</strong>
+            <span data-i18n="dl_stat_zip">Sadece AddOn (.zip)</span>
+          </div>
+          <div class="dl-stat">
+            <strong id="dlStatVer">v1.5.11</strong>
+            <span data-i18n="dl_stat_live">GitHub Releases • Canlı</span>
+          </div>
+        </div>
+
         <div class="dl-grid">
           <div class="dl-card featured">
             <div>
@@ -751,7 +773,7 @@
               </p>
               <div class="dl-meta">
                 <span data-i18n="dl1_meta">Windows 10/11 • Native WiX MSI •</span>
-                <a href="https://www.virustotal.com/gui/file/b68436df5bee74e5010124e91fbde75c49173a5d66a3b6442833faa43e338b34" target="_blank" rel="noopener">VirusTotal (0/68)</a> •
+                <a href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">VirusTotal (0/68)</a> •
                 <a href="https://github.com/warlordsw/BountyMaster/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
               </div>
               <div class="dl-note" data-i18n="dl1_note">
@@ -773,7 +795,7 @@
               </p>
               <div class="dl-meta">
                 Interface: <code>16001</code> • <code>_forever_\Interface\AddOns\BountyMaster</code><br />
-                <a href="https://www.virustotal.com/gui/file/9e55f4f938c5f3ac0c18bb29d429fa69e1e03260af9b58613195f61624ab0684" target="_blank" rel="noopener">VirusTotal (.zip)</a> •
+                <a href="https://www.virustotal.com/gui/file/57acbad72793f52ba5e562ad328c8a2f42cd9c08b6f7cd8ccea161cda9a505d6" target="_blank" rel="noopener">VirusTotal (.zip)</a> •
                 <a href="https://github.com/warlordsw/BountyMaster/tree/main/companion" target="_blank" rel="noopener" data-i18n="dl2_py">Python kaynak kodunu incele</a>
               </div>
             </div>
@@ -799,7 +821,7 @@
               Raider.IO ve TradeSkillMaster nasıl çalışıyorsa bu da birebir aynı: WoW belleğini ASLA okumaz, DLL enjekte etmez, oyun içi otomasyon yapmaz ve PowerShell çalıştırmaz. Sadece standart <code>SavedVariables\BountyMaster.lua</code> ve ekran görüntüsü klasörüne bakar.
             </p>
             <div class="trust-actions">
-              <a class="btn btn-emerald btn-sm" href="https://www.virustotal.com/gui/file/b68436df5bee74e5010124e91fbde75c49173a5d66a3b6442833faa43e338b34" target="_blank" rel="noopener" data-i18n="sec_vt">VirusTotal Raporunu Gör</a>
+              <a class="btn btn-emerald btn-sm" href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener" data-i18n="sec_vt">VirusTotal Raporunu Gör</a>
               <a class="btn btn-outline btn-sm" href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener" data-i18n="sec_btn">Kodları GitHub'da İncele →</a>
             </div>
           </div>
@@ -882,13 +904,13 @@
       <div class="links">
         <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases (v1.5.11)</a>
-        <a href="https://www.virustotal.com/gui/file/b68436df5bee74e5010124e91fbde75c49173a5d66a3b6442833faa43e338b34" target="_blank" rel="noopener">VirusTotal</a>
+        <a href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">VirusTotal</a>
         <a href="https://github.com/warlordsw/BountyMaster/issues" target="_blank" rel="noopener" data-i18n="foot_bug">Hata Bildir</a>
       </div>
       <p data-i18n="foot_copy">Bounty Master, <a href="https://github.com/warlordsw" target="_blank" rel="noopener">@warlordsw</a> tarafından topluluk için yapılmış ücretsiz ve açık kaynak bir projedir. Blizzard Entertainment ile bağlantısı yoktur.</p>
     </div>
   </footer>
 
-  <script src="app.js?v=1.5.11d"></script>
+  <script src="app.js?v=1.5.11f"></script>
 </body>
 </html>

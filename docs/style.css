@@ -2159,6 +2159,45 @@ section {
 .compare-list .desc { display: block; font-size: 0.84rem; color: var(--muted); margin-top: 2px; }
 
 /* Download */
+.dl-count-pill {
+  background: rgba(212, 168, 75, 0.14);
+  border-color: rgba(212, 168, 75, 0.55);
+  color: var(--gold-bright);
+  text-decoration: none;
+}
+.dl-count-pill:hover {
+  border-color: var(--gold-bright);
+  background: rgba(212, 168, 75, 0.22);
+}
+.dl-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(212, 168, 75, 0.09), rgba(16, 13, 24, 0.94));
+  border: 1px solid rgba(212, 168, 75, 0.34);
+}
+.dl-stat {
+  text-align: center;
+  padding: 4px 8px;
+}
+.dl-stat strong {
+  display: block;
+  font-family: 'Cinzel', serif;
+  font-size: 1.48rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  line-height: 1.15;
+}
+.dl-stat span {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--muted);
+}
 .dl-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2380,6 +2419,8 @@ footer .links {
 @media (max-width: 640px) {
   .container { padding: 0 16px; }
   .notes-spotlight, .proof-spotlight { padding: 20px 16px; }
+  .dl-stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; gap: 10px; }
+  .dl-stat strong { font-size: 1.24rem; }
   .proof-caption-bottom { display: none; }
   .nav-inner { height: 60px; gap: 10px; }
   .brand-title { font-size: 0.96rem; }
