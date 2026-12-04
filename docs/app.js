@@ -234,7 +234,7 @@
     mail_state: "Contract Status:",
     mail_owed: "Payout Due",
     ps_tag: "SIGNATURE FEATURE • ZERO /RELOAD",
-    ps_title: "\"Trust Me, I Killed Him\" Isn't Enough: Sealed Kill Proof Screenshots",
+    ps_title: "See Revenge With Your Own Eyes: Sealed Kill Proof Screenshots",
     ps_lead:
       "The best part of putting gold on a ganker's head is actually seeing their corpse on the ground. In Bounty Master, landing the killing blow isn't the end — the hunter has to stand over the corpse and snap a sealed proof photo.",
     ps_s1_t: "Click the Corpse &amp; Snap Proof (2-Minute Rule)",
