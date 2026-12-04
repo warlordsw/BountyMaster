@@ -144,70 +144,13 @@ jobs:
         env:
           CF_API_KEY: ${{ secrets.BOUNTY_API }}
           CF_PROJECT_ID: "1850896"
+          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          if (-not $env:CF_API_KEY) {
-            Write-Host "BOUNTY_API secret not set - skipping CurseForge upload."
-            exit 0
-          }
-          $tag = "${{ steps.ver.outputs.tag }}"
+          $tag = $env:RELEASE_TAG
           $cfZip = "dist\BountyMaster-$tag-CurseForge.zip"
           Copy-Item -Path "dist\BountyMaster-Addon.zip" -Destination $cfZip -Force
-
-          # Parse WoW Interface number from TOC (e.g. 16001 -> 1.60.1)
-          $toc = Get-Content "BountyMaster\BountyMaster.toc" -Raw
-          $iface = 16001
-          if ($toc -match '##\s*Interface:\s*(\d+)') {
-            $iface = [int]$Matches[1]
-          }
-          $major = [math]::Floor($iface / 10000)
-          $minor = [math]::Floor(($iface % 10000) / 100)
-          $patch = $iface % 100
-          $gameVerName = "$major.$minor.$patch"
-          Write-Host "Looking up CurseForge game version ID for Interface $iface ($gameVerName)..."
-
-          $versions = Invoke-RestMethod -Uri "https://wow.curseforge.com/api/game/versions" `
-            -Headers @{ "X-Api-Token" = $env:CF_API_KEY }
-          $matched = @($versions | Where-Object { $_.name -eq $gameVerName } | ForEach-Object { [int]$_.id })
-          if ($matched.Count -eq 0) {
-            Write-Error "Could not find CurseForge game version matching '$gameVerName'."
-            exit 1
-          }
-          Write-Host "Matched CurseForge gameVersions ID(s): $($matched -join ', ')"
-
-          # Build markdown changelog from git commits since previous tag
-          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
-          if ($prevTag) {
-            $logLines = @(git log "$prevTag..HEAD" --pretty=format:"- %s" --no-merges)
-          } else {
-            $logLines = @(git log -n 10 --pretty=format:"- %s" --no-merges)
-          }
-          $changelog = if ($logLines.Count -gt 0) {
-            "### Bounty Master $tag`n`n" + ($logLines -join "`n")
-          } else {
-            "Release $tag"
-          }
-
-          $metaObj = [ordered]@{
-            changelog     = $changelog
-            changelogType = "markdown"
-            displayName   = "BountyMaster-$tag-CurseForge.zip"
-            gameVersions  = $matched
-            releaseType   = "release"
-          }
-          $metaJson = $metaObj | ConvertTo-Json -Compress -Depth 4
-          $metaPath = "dist\cf_metadata.json"
-          [System.IO.File]::WriteAllText((Join-Path $PWD $metaPath), $metaJson, (New-Object System.Text.UTF8Encoding($false)))
-          Write-Host "Uploading $cfZip to CurseForge project $env:CF_PROJECT_ID..."
-          $resp = & curl.exe -sS -w "`nHTTP_STATUS:%{http_code}" `
-            -H "X-Api-Token: $env:CF_API_KEY" `
-            -F "metadata=<$metaPath" `
-            -F "file=@$cfZip" `
-            "https://wow.curseforge.com/api/projects/$env:CF_PROJECT_ID/upload-file"
-          Write-Host $resp
-          if ($resp -notmatch 'HTTP_STATUS:200') {
-            Write-Error "CurseForge upload failed!"
-            exit 1
-          }
+          $env:CF_ZIP_PATH = $cfZip
+          python scripts/upload_curseforge.py
 
       - name: Auto-Sync README.md SHA-256 & VirusTotal Links
         shell: pwsh
