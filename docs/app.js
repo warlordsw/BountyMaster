@@ -134,6 +134,7 @@
   const EN_TEXT = {
     nav_sim: "Live Demo",
     nav_notes: "Player Notes",
+    nav_proof: "Kill Proof",
     nav_ui: "In-Game UI",
     nav_feat: "Features",
     nav_dl: "Download",
@@ -232,6 +233,45 @@
     mail_gold: "Send Money:",
     mail_state: "Contract Status:",
     mail_owed: "Payout Due",
+    ps_tag: "SIGNATURE FEATURE • ZERO /RELOAD",
+    ps_title: "\"Trust Me, I Killed Him\" Isn't Enough: Sealed Kill Proof Screenshots",
+    ps_lead:
+      "The best part of putting gold on a ganker's head is actually seeing their corpse on the ground. In Bounty Master, landing the killing blow isn't the end — the hunter has to stand over the corpse and snap a sealed proof photo.",
+    ps_s1_t: "Click the Corpse &amp; Snap Proof (2-Minute Rule)",
+    ps_s1_d:
+      "The moment the target dies, a 2-minute countdown starts. The hunter MUST click the victim's <strong>dead corpse</strong> (verified by exact Player-GUID). If the 2-minute window runs out without a photo, the bounty automatically drops to <strong>50% (half) reward</strong>.",
+    ps_s2_t: "Official Seal + Smart Corpse Auto-Crop",
+    ps_s2_d:
+      "One click stamps the official <strong>Bounty Proof Seal</strong> (Hunter, Target, Zone, Gold) on top of the screen. Companion automatically detects the shot, <strong>crops &amp; zooms tight onto the corpse</strong>, and uploads it to Cloudflare R2 CDN.",
+    ps_s3_t: "Zero /reload — Pops Over WoW Instantly (~0.25s)",
+    ps_s3_d:
+      "When the poster (or any curious player) clicks <em>\"View Kill Screenshot\"</em>, there's no <code>Alt+Tab</code> and no <code>/reload</code> — the zoomed proof pops straight over WoW in an <strong>Always-On-Top</strong> Trophy Viewer. The temporary trigger shot is deleted immediately so your folder stays clean.",
+    ps_b1: "🎯 No fake kills (GUID + dead corpse check)",
+    ps_b2: "📷 Auto-Crop zooms straight onto the corpse",
+    ps_b3: "⚡ Test right now in-game: <code>/bm proof</code>",
+    ps_cta_modal: "Open Full Proof Viewer",
+    ps_cta_done: "See Completed Tab ↑",
+    ps_stage_lbl: "STEP-BY-STEP LIVE FLOW (CLICK TO TRY):",
+    ps_p1: "1. Snap",
+    ps_p2: "2. Auto-Crop",
+    ps_p3: "3. View Live",
+    ps_s1_card_h: "CORPSE PROOF REQUIRED",
+    ps_s1_card_t: "Time Left: 01:48 • Full Reward (25g)",
+    ps_s1_card_ok: "<strong>Vexblade</strong> targeted (Dead) • Player-GUID matched!",
+    ps_s1_snap: "📸 Snap Proof Photo",
+    ps_s1_hint: "If 2 min expires without a photo, contract completes at 50% (half) reward.",
+    ps_s2_crop_tag: "AUTO-CROP ZOOM • CORPSE LOCKED",
+    ps_s2_l1: "✓ 0.4s optical coordinate strip decoded",
+    ps_s2_l2: "✓ Corpse tightly framed • Uploaded to Cloudflare R2 (42 KB)",
+    ps_s2_next: "Step 3: How Does It Open In-Game? →",
+    ps_s3_bg: "WoW Stays Open Behind It (No /reload or Alt+Tab)",
+    ps_s3_meta: "Hunter: Caner • 25g 00s • Stranglethorn Vale",
+    ps_s3_m1: "⚡ ~0.25s instant pop-up",
+    ps_s3_m2: "🧹 Temp trigger auto-deleted",
+    ps_s3_m3: "🛡️ 100% ToS Safe",
+    ps_s3_open: "🔍 Open Full-Size Trophy Viewer",
+    ps_foot_l: "Try it in-game: <code>/bm proof</code> (works on any live target!)",
+    ps_foot_r: "✓ R2 CDN • Viewable 24/7",
     feat_kicker: "WHAT IT DOES",
     feat_title: "Features That Actually Matter in World PvP",
     feat_sub:
@@ -1137,6 +1177,77 @@
   if (jumpNoteSimBtn) {
     jumpNoteSimBtn.addEventListener("click", () => {
       runScenario("note", true);
+    });
+  }
+
+  // =========================================================================
+  // 5.6. Kill Proof Screenshot Spotlight Interactive 3-Step Flow
+  // =========================================================================
+  const proofStepCards = document.querySelectorAll(".proof-step-card");
+  const proofStagePills = document.querySelectorAll(".ps-pill");
+  const proofStagePanes = document.querySelectorAll(".pstage-pane");
+  const proofCamFlash = document.getElementById("proofCamFlash");
+
+  function setProofStep(stepNum) {
+    const s = String(stepNum);
+    proofStepCards.forEach((c) => c.classList.toggle("active", c.dataset.pstep === s));
+    proofStagePills.forEach((p) => p.classList.toggle("active", p.dataset.pstep === s));
+    proofStagePanes.forEach((pane) => pane.classList.toggle("active", pane.dataset.pstage === s));
+  }
+
+  proofStepCards.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      SFX.click();
+      setProofStep(btn.dataset.pstep);
+    });
+  });
+  proofStagePills.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      SFX.click();
+      setProofStep(btn.dataset.pstep);
+    });
+  });
+
+  const simSnapProofBtn = document.getElementById("simSnapProofBtn");
+  if (simSnapProofBtn) {
+    simSnapProofBtn.addEventListener("click", () => {
+      SFX.layerHop();
+      if (proofCamFlash) {
+        proofCamFlash.classList.remove("pop");
+        void proofCamFlash.offsetWidth;
+        proofCamFlash.classList.add("pop");
+      }
+      setTimeout(() => setProofStep("2"), 340);
+    });
+  }
+
+  document.querySelectorAll("[data-pstep-next]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      SFX.click();
+      setProofStep(btn.dataset.pstepNext);
+    });
+  });
+
+  const openProofFromSpotBtn = document.getElementById("openProofFromSpotBtn");
+  if (openProofFromSpotBtn) {
+    openProofFromSpotBtn.addEventListener("click", () => {
+      SFX.click();
+      proofModal.classList.add("open");
+    });
+  }
+  const simOpenProofViewerBtn = document.getElementById("simOpenProofViewerBtn");
+  if (simOpenProofViewerBtn) {
+    simOpenProofViewerBtn.addEventListener("click", () => {
+      SFX.click();
+      proofModal.classList.add("open");
+    });
+  }
+  const jumpCompletedTabBtn = document.getElementById("jumpCompletedTabBtn");
+  if (jumpCompletedTabBtn) {
+    jumpCompletedTabBtn.addEventListener("click", () => {
+      SFX.click();
+      const doneTabBtn = document.querySelector('.bm-rail-btn[data-board-tab="completed"]');
+      if (doneTabBtn) doneTabBtn.click();
     });
   }
 

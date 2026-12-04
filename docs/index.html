@@ -22,8 +22,8 @@
       <nav class="nav-links">
         <a href="#simulator" data-i18n="nav_sim">Canlı Önizleme</a>
         <a href="#notes-spotlight" data-i18n="nav_notes">Oyuncu Notları</a>
+        <a href="#proof-spotlight" data-i18n="nav_proof">Kanıt Fotoğrafı</a>
         <a href="#ingame-ui" data-i18n="nav_ui">Oyun İçi UI</a>
-        <a href="#features" data-i18n="nav_feat">Özellikler</a>
         <a href="#download" data-i18n="nav_dl">İndir</a>
       </nav>
       <div class="nav-actions">
@@ -458,6 +458,163 @@
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2.5: SIGNATURE FEATURE — SEALED KILL PROOF SCREENSHOTS -->
+    <section id="proof-spotlight">
+      <div class="container">
+        <div class="proof-spotlight">
+          <div class="proof-spot-copy">
+            <span class="dl-tag crimson" data-i18n="ps_tag">BİZİ AYIRAN İMZA ÖZELLİK • SIFIR /RELOAD</span>
+            <h3 class="font-display" data-i18n="ps_title">Sadece "Öldürdüm" Demek Yetmez: Mühürlü Ceset Kanıt Fotoğrafı</h3>
+            <p data-i18n="ps_lead">
+              Gank yiyip başına ödül koyduğun adamın gerçekten yerde yattığını görmek bu işin en keyifli tarafı. Bounty Master'da avcı hedefi kesince iş bitmiyor — gerçek bir ödül avcısı gibi cesedin başına gidip mühürlü kanıt fotoğrafını çekmesi gerekiyor.
+            </p>
+
+            <div class="proof-steps" role="tablist">
+              <button class="proof-step-card active" type="button" data-pstep="1">
+                <span class="pstep-num">1</span>
+                <div>
+                  <strong data-i18n="ps_s1_t">Cesede Tıkla &amp; Fotoğrafı Çek (2 Dakika Kuralı)</strong>
+                  <span data-i18n="ps_s1_d">Hedef ölünce 2 dakikalık sayaç başlar. Avcı kurbanın <strong>ölü cesedini</strong> tıklamak zorunda (Player-GUID doğrulaması yapılır). Süre dolana kadar fotoğraf çekilmezse ödül otomatik <strong>%50'ye düşer</strong>.</span>
+                </div>
+              </button>
+
+              <button class="proof-step-card" type="button" data-pstep="2">
+                <span class="pstep-num">2</span>
+                <div>
+                  <strong data-i18n="ps_s2_t">Resmi Mühür + Akıllı Ceset Yakınlaştırma (Auto-Crop)</strong>
+                  <span data-i18n="ps_s2_d">Tek tıkla ekranın üstüne <strong>Bounty Proof Mührü</strong> (Avcı, Hedef, Bölge, Ödül) basılır. Companion tam cesedin bulunduğu noktaya <strong>otomatik yakınlaştırıp kadrajlar</strong> ve Cloudflare R2 CDN'e yükler.</span>
+                </div>
+              </button>
+
+              <button class="proof-step-card" type="button" data-pstep="3">
+                <span class="pstep-num">3</span>
+                <div>
+                  <strong data-i18n="ps_s3_t">Sıfır /reload, WoW Üstünde Anında Açılır (~0.25 sn)</strong>
+                  <span data-i18n="ps_s3_d">İlan sahibi veya merak eden herhangi bir oyuncu <em>"View Kill Screenshot"</em> tuşuna basınca <code>Alt+Tab</code> ya da <code>/reload</code> gerekmez — fotoğraf doğrudan oyunun üzerinde <strong>Always-On-Top</strong> pencerede açılır. Geçici tetik dosyası anında silinir, klasörün kirlenmez.</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="proof-mini-badges">
+              <span data-i18n="ps_b1">🎯 Sahte kill imkansız (GUID + ölü ceset)</span>
+              <span data-i18n="ps_b2">📷 Auto-Crop ile direkt ceset kadrajı</span>
+              <span data-i18n="ps_b3">⚡ Oyunda hemen dene: <code>/bm proof</code></span>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;">
+              <button class="btn btn-gold btn-sm" type="button" id="openProofFromSpotBtn" data-i18n="ps_cta_modal">Büyük Kanıt Penceresini Aç</button>
+              <a class="btn btn-outline btn-sm" href="#ingame-ui" id="jumpCompletedTabBtn" data-i18n="ps_cta_done">Tamamlananlar Sekmesini Gör ↑</a>
+            </div>
+          </div>
+
+          <div class="proof-spot-visual">
+            <div class="proof-stage-top">
+              <span class="proof-stage-lbl" data-i18n="ps_stage_lbl">ADIM ADIM CANLI AKIŞ (TIKLAYIP DENE):</span>
+              <div class="proof-stage-pills">
+                <button class="ps-pill active" type="button" data-pstep="1" data-i18n="ps_p1">1. Çekim</button>
+                <button class="ps-pill" type="button" data-pstep="2" data-i18n="ps_p2">2. Auto-Crop</button>
+                <button class="ps-pill" type="button" data-pstep="3" data-i18n="ps_p3">3. Anında Gör</button>
+              </div>
+            </div>
+
+            <div class="proof-stage-viewport" id="proofStageViewport">
+              <div class="proof-cam-flash" id="proofCamFlash"></div>
+
+              <!-- STEP 1: IN-GAME CORPSE PROOF CAPTURE PROMPT -->
+              <div class="pstage-pane active" data-pstage="1">
+                <div class="pstage-wow-bg">
+                  <span class="pstage-zone-tag">Stranglethorn Vale • Booty Bay</span>
+                  <div class="pstage-corpse-marker">
+                    <img src="assets/slash_x.png" alt="Corpse" />
+                    <span>Vexblade &lt;Corpse&gt;</span>
+                  </div>
+                </div>
+                <div class="pstage-capture-card">
+                  <div class="pcap-head">
+                    <img src="assets/emblem.png" alt="Seal" />
+                    <div>
+                      <strong data-i18n="ps_s1_card_h">CORPSE PROOF REQUIRED</strong>
+                      <span class="pcap-timer" data-i18n="ps_s1_card_t">Kalan Süre: 01:48 • Tam Ödül (25g)</span>
+                    </div>
+                  </div>
+                  <div class="pcap-check">
+                    <span class="ok">✓</span>
+                    <span data-i18n="ps_s1_card_ok"><strong>Vexblade</strong> hedef alındı (Ölü) • Player-GUID doğrulandı!</span>
+                  </div>
+                  <button class="bm-wow-btn emerald pcap-snap-btn" type="button" id="simSnapProofBtn" data-i18n="ps_s1_snap">
+                    📸 Kanıt Fotoğrafı Çek (Snap Proof Photo)
+                  </button>
+                  <div class="pcap-hint" data-i18n="ps_s1_hint">Fotoğraf çekilmeden 2 dk dolarsa kontrat %50 (yarım) ödülle kapanır.</div>
+                </div>
+              </div>
+
+              <!-- STEP 2: AUTO-SEAL & SMART CORPSE AUTO-CROP -->
+              <div class="pstage-pane" data-pstage="2">
+                <div class="pstage-crop-frame">
+                  <div class="pstage-seal-strip">
+                    <img src="assets/emblem.png" alt="Seal" />
+                    <div>
+                      <strong>VERIFIED BOUNTY KILL PROOF • GUID MATCHED</strong>
+                      <span>Vexblade (Lvl 60 Rogue) slain by Caner • 25g 00s • STV</span>
+                    </div>
+                  </div>
+                  <div class="pstage-crop-scene">
+                    <div class="pstage-crop-reticle">
+                      <span class="crop-tag" data-i18n="ps_s2_crop_tag">AUTO-CROP ZOOM • CESET ODAKLI</span>
+                      <img src="assets/slash_x.png" alt="Slain" />
+                      <strong>Vexblade &lt;Corpse&gt;</strong>
+                    </div>
+                  </div>
+                  <div class="pstage-pipe-log">
+                    <span data-i18n="ps_s2_l1">✓ 0.4s optik koordinat şeridi çözüldü</span>
+                    <span data-i18n="ps_s2_l2">✓ Ceset kadrajlandı • Cloudflare R2'ye yüklendi (42 KB)</span>
+                  </div>
+                  <button class="bm-wow-btn pcap-snap-btn" type="button" data-pstep-next="3" data-i18n="ps_s2_next">
+                    Adım 3: Oyunda Nasıl Açılır? →
+                  </button>
+                </div>
+              </div>
+
+              <!-- STEP 3: ZERO-RELOAD ALWAYS-ON-TOP TROPHY VIEWER -->
+              <div class="pstage-pane" data-pstage="3">
+                <div class="pstage-aot-wrap">
+                  <div class="pstage-aot-back" data-i18n="ps_s3_bg">WoW Penceresi Arkada Açık Kalır (/reload veya Alt+Tab Yok)</div>
+                  <div class="pstage-aot-window">
+                    <div class="pstage-aot-bar">
+                      <span>BOUNTY MASTER • TROPHY VIEWER</span>
+                      <span class="aot-pill">ALWAYS ON TOP</span>
+                    </div>
+                    <div class="pstage-aot-body">
+                      <div class="pstage-seal-mini">
+                        <img src="assets/emblem.png" alt="Emblem" />
+                        <div>
+                          <strong>Vexblade &lt;Corpse&gt;</strong>
+                          <span data-i18n="ps_s3_meta">Avcı: Caner • 25g 00s • Stranglethorn Vale</span>
+                        </div>
+                      </div>
+                      <div class="pstage-aot-metrics">
+                        <span data-i18n="ps_s3_m1">⚡ ~0.25 sn açılış</span>
+                        <span data-i18n="ps_s3_m2">🧹 Geçici dosya oto-silinir</span>
+                        <span data-i18n="ps_s3_m3">🛡️ %100 ToS Safe</span>
+                      </div>
+                      <button class="bm-wow-btn gold pcap-snap-btn" type="button" id="simOpenProofViewerBtn" data-i18n="ps_s3_open">
+                        🔍 Tam Boyutlu Trophy Penceresini Aç
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wow-tt-foot">
+              <span data-i18n="ps_foot_l">Test komutu: <code>/bm proof</code> (canlı hedefi tıklayıp hemen dene!)</span>
+              <span style="color:#f2ce74;font-weight:700;" data-i18n="ps_foot_r">✓ R2 CDN • 7/24 Görüntülenebilir</span>
             </div>
           </div>
         </div>
