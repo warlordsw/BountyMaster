@@ -1687,39 +1687,40 @@ section {
   background: linear-gradient(135deg, rgba(212, 168, 75, 0.14), rgba(143, 20, 25, 0.22));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
 }
-.pstep-num {
+.proof-step-card > .pstep-num {
   flex-shrink: 0;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: rgba(212, 168, 75, 0.18);
   border: 1px solid var(--gold-dim);
   color: var(--gold-bright);
   font-weight: 900;
-  font-size: 0.80rem;
+  font-size: 0.82rem;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-top: 1px;
 }
-.proof-step-card.active .pstep-num {
+.proof-step-card.active > .pstep-num {
   background: var(--gold);
   color: #161006;
   border-color: var(--gold-bright);
 }
-.proof-step-card strong {
+.proof-step-card > div > strong {
   display: block;
   font-size: 0.90rem;
   color: var(--gold-bright);
   margin-bottom: 3px;
 }
-.proof-step-card span {
+.proof-step-card > div > span {
   display: block;
   font-size: 0.82rem;
   color: var(--muted);
   line-height: 1.48;
 }
-.proof-step-card span strong {
+.proof-step-card > div > span strong {
   display: inline;
   font-size: inherit;
   color: var(--ivory);
