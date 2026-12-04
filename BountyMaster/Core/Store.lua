@@ -180,7 +180,7 @@ function BM.GetPlayerNote(name, guid)
         if #demoNotes == 0 then demoNotes = BuildDemoNotes() end
         local k = NoteKeyFromName(name)
         for _, n in ipairs(demoNotes) do
-            if (guid and n.guid and n.guid == guid) or (k and n.key == k) then
+            if (guid and n.guid and n.guid == guid) or (k and n.key == k) or (name and BM.SamePlayer(n.name, name)) then
                 return n
             end
         end
@@ -193,7 +193,17 @@ function BM.GetPlayerNote(name, guid)
         end
     end
     local k = NoteKeyFromName(name)
-    return k and BM.db.playerNotes[k] or nil
+    if k and BM.db.playerNotes[k] then
+        return BM.db.playerNotes[k]
+    end
+    if type(name) == "string" and name ~= "" then
+        for _, rec in pairs(BM.db.playerNotes) do
+            if rec.name and BM.SamePlayer(rec.name, name) then
+                return rec
+            end
+        end
+    end
+    return nil
 end
 
 function BM.SavePlayerNote(targetInfo, noteText, tag)

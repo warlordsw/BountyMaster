@@ -8,16 +8,17 @@ BM.Tracker = Tracker
 local SEEN_TTL = 15 * 60
 local ALERT_GAP = 90
 local SHARE_GAP = 120
-local GROUP_WARN_GAP = 300
 local MAX_SEEN = 180
 
 local seen = {}           -- [name] = { name, guid, side, class, race, level, t, zone }
 local seenByGuid = {}
 local alertedAt = {}      -- [contractKey] = GetTime()
 local sharedAt = {}       -- [contractKey] = GetTime()
-local groupWarnedAt = {}  -- [contractKey] = GetTime()
 local noteAlertedAt = {}  -- [noteKey] = GetTime()
-local noteGroupWarnedAt = {} -- [noteKey] = GetTime()
+local currentGroupMembers = {} -- [lowerPlainName] = true
+local groupWarnedBounty = {}   -- [contractKey] = true (once per group stay)
+local groupWarnedNote = {}     -- [noteKey] = true (once per group stay)
+local groupCheckRetries = 0
 local whoCache = {}       -- [lowerPlainName] = { online = bool, zone = str, t = GetTime() }
 local pendingWho = nil    -- { key = lowerPlainName, name = plainName, at = GetTime() }
 local WHO_CACHE_TTL = 180
@@ -484,6 +485,21 @@ function Tracker.GetOnlineStatus(name, guid, side, contract)
     return "unknown", nil
 end
 
+local function IsUnitInMyGroup(unit, name)
+    if unit then
+        if UnitInParty and UnitInParty(unit) then return true end
+        if UnitInRaid and UnitInRaid(unit) then return true end
+    end
+    if type(name) == "string" and name ~= "" then
+        local low = (BM.PlainName(name) or name):lower()
+        if currentGroupMembers[low] then return true end
+        for mk in pairs(currentGroupMembers) do
+            if BM.SamePlayer(mk, name) then return true end
+        end
+    end
+    return false
+end
+
 local function InspectUnit(unit)
     if not BM.db or not BM.InOpenWorld() then return end
 
@@ -559,18 +575,21 @@ local function InspectUnit(unit)
             end
         end
 
-        if BM.db.alertNear and (not alertedAt[contract.key] or now - alertedAt[contract.key] >= ALERT_GAP) then
+        local inMyGroup = IsUnitInMyGroup(unit, info.name)
+        if BM.db.alertNear and not inMyGroup and (not alertedAt[contract.key] or now - alertedAt[contract.key] >= ALERT_GAP) then
             alertedAt[contract.key] = now
             BM.Fire("TARGET_SPOTTED_NEAR", contract, sub, x, y)
         end
     else
         -- 4. Personal Player Note proximity alert (clearly distinct + softer sound than bounty alerts!)
+        -- Skipped while this player is already in our party/raid (group-join warning handles it once on join).
         local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
-        if noteRec and BM.db.alertNear then
+        if noteRec then
             -- Keep stored metadata fresh passively
             if info.guid and not noteRec.guid then noteRec.guid = info.guid end
             if info.level and info.level > 0 then noteRec.level = info.level end
-            if not noteAlertedAt[noteRec.key] or (now - noteAlertedAt[noteRec.key] >= ALERT_GAP) then
+            local inMyGroup = IsUnitInMyGroup(unit, info.name)
+            if BM.db.alertNear and not inMyGroup and (not noteAlertedAt[noteRec.key] or (now - noteAlertedAt[noteRec.key] >= ALERT_GAP)) then
                 noteAlertedAt[noteRec.key] = now
                 local _, x, y = BM.PlayerCoords()
                 BM.Fire("NOTE_SPOTTED_NEAR", noteRec, sub, x, y)
@@ -580,31 +599,127 @@ local function InspectUnit(unit)
 end
 
 -- ---------------------------------------------------------------------------
--- Group-Join Warning: alerts if a marked same-faction player OR a noted player joins your party/raid!
+-- Group-Join Warning: fires ONCE immediately when a marked/noted player joins your party/raid,
+-- never repeats while staying in the same group, and resets if either player leaves & rejoins.
 -- ---------------------------------------------------------------------------
-local function CheckGroupForMarkedPlayers()
-    if not (BM.db and BM.db.alertGroup) then return end
-    if not (IsInGroup and IsInGroup()) then return end
-    local raid = IsInRaid and IsInRaid()
+local function ResetGroupWarnings()
+    wipe(currentGroupMembers)
+    wipe(groupWarnedBounty)
+    wipe(groupWarnedNote)
+    groupCheckRetries = 0
+end
+
+local function ReadGroupMember(unit, raidIndex, isRaid)
+    if UnitExists(unit) and UnitIsUnit(unit, "player") then
+        return nil, false
+    end
+    local info = Tracker.ReadPlayerUnit(unit)
+    if info and info.name and info.name ~= "" then
+        return info, false
+    end
+
+    -- Fallback for newly joined / cross-layer / out-of-range group members whose
+    -- UnitIsPlayer or UnitName may transiently lag behind GROUP_ROSTER_UPDATE.
+    local name = BM.UnitKey(unit)
+    if (not name or name == "" or name == UNKNOWNOBJECT or name == "Unknown") and isRaid and GetRaidRosterInfo and raidIndex then
+        local ok, rName = pcall(GetRaidRosterInfo, raidIndex)
+        if ok and not BM.IsSecret(rName) and type(rName) == "string" and rName ~= "" and rName ~= UNKNOWNOBJECT and rName ~= "Unknown" then
+            name = BM.PlainName(rName)
+        end
+    end
+    if name and name ~= "" and name ~= UNKNOWNOBJECT and name ~= "Unknown" then
+        if BM.IsMe(name) then return nil, false end
+        local guid = UnitGUID and UnitGUID(unit) or nil
+        if BM.IsSecret(guid) or type(guid) ~= "string" then guid = nil end
+        return { name = name, guid = guid }, false
+    end
+
+    -- Slot exists in the group, but client has not resolved its name yet
+    return nil, true
+end
+
+local function CheckGroupForMarkedPlayers(silent)
+    if not BM.db then return end
+    local inGroup = IsInGroup and IsInGroup()
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
-    local now = GetTime()
-    for i = 1, raid and n or (n - 1) do
+    if not inGroup or n <= 1 then
+        ResetGroupWarnings()
+        return
+    end
+
+    local raid = IsInRaid and IsInRaid() or false
+    local count = raid and n or (n - 1)
+    local seenNow = {}
+    local seenBounties = {}
+    local seenNotes = {}
+    local hasUnresolved = false
+
+    for i = 1, count do
         local unit = (raid and "raid" or "party") .. i
-        local info = Tracker.ReadPlayerUnit(unit)
-        if info then
-            local c = BM.TopContractOn(info.name, info.guid)
-            if c and (not groupWarnedAt[c.key] or now - groupWarnedAt[c.key] >= GROUP_WARN_GAP) then
-                groupWarnedAt[c.key] = now
-                BM.Fire("GROUP_BOUNTY_WARNING", c)
-            else
-                local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
-                if noteRec and (not noteGroupWarnedAt[noteRec.key] or now - noteGroupWarnedAt[noteRec.key] >= GROUP_WARN_GAP) then
-                    noteGroupWarnedAt[noteRec.key] = now
-                    BM.Fire("NOTE_GROUP_WARNING", noteRec)
+        local info, unresolved = ReadGroupMember(unit, i, raid)
+        if unresolved then
+            hasUnresolved = true
+        elseif info and info.name then
+            local mkey = (BM.PlainName(info.name) or info.name):lower()
+            if mkey ~= "" then
+                seenNow[mkey] = true
+                local c = BM.TopContractOn(info.name, info.guid)
+                if c then
+                    seenBounties[c.key] = true
+                    if not groupWarnedBounty[c.key] then
+                        groupWarnedBounty[c.key] = true
+                        if not silent and BM.db.alertGroup then
+                            BM.Fire("GROUP_BOUNTY_WARNING", c)
+                        end
+                    end
+                else
+                    local noteRec = BM.GetPlayerNote and BM.GetPlayerNote(info.name, info.guid) or nil
+                    if noteRec then
+                        if info.guid and not noteRec.guid then noteRec.guid = info.guid end
+                        if info.level and info.level > 0 then noteRec.level = info.level end
+                        seenNotes[noteRec.key] = true
+                        if not groupWarnedNote[noteRec.key] then
+                            groupWarnedNote[noteRec.key] = true
+                            if not silent and BM.db.alertGroup then
+                                BM.Fire("NOTE_GROUP_WARNING", noteRec)
+                            end
+                        end
+                    end
                 end
             end
         end
     end
+
+    -- Only prune departed members when all active slots resolved cleanly so transient
+    -- "Unknown" states during zone/layer transitions never cause duplicate warnings.
+    if not hasUnresolved then
+        groupCheckRetries = 0
+        for k in pairs(currentGroupMembers) do
+            if not seenNow[k] then currentGroupMembers[k] = nil end
+        end
+        for ck in pairs(groupWarnedBounty) do
+            if not seenBounties[ck] then groupWarnedBounty[ck] = nil end
+        end
+        for nk in pairs(groupWarnedNote) do
+            if not seenNotes[nk] then groupWarnedNote[nk] = nil end
+        end
+    elseif groupCheckRetries < 8 then
+        groupCheckRetries = groupCheckRetries + 1
+        BM.Debounce("group_check_retry", 0.8, function()
+            CheckGroupForMarkedPlayers(silent)
+        end)
+    end
+
+    for k in pairs(seenNow) do
+        currentGroupMembers[k] = true
+    end
+end
+
+local function ScheduleGroupCheck(silent)
+    groupCheckRetries = 0
+    BM.Debounce("group_check", 0.25, function()
+        CheckGroupForMarkedPlayers(silent)
+    end)
 end
 
 -- ---------------------------------------------------------------------------
@@ -773,8 +888,12 @@ function Tracker.Start()
             TryDetectLayerFromUnit(u .. "target")
         end
     end)
-    BM.On("PLAYER_ENTERING_WORLD", function()
+    BM.On("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
+        if isReloadingUi then
+            CheckGroupForMarkedPlayers(true)
+        end
         C_Timer.After(1.2, function()
+            CheckGroupForMarkedPlayers(isReloadingUi and true or false)
             TryDetectLayerFromUnit("target")
             TryDetectLayerFromUnit("mouseover")
             if C_NamePlate and C_NamePlate.GetNamePlates then
@@ -798,8 +917,21 @@ function Tracker.Start()
         end)
     end)
     BM.On("GROUP_ROSTER_UPDATE", function()
-        BM.Debounce("group_check", 1.5, CheckGroupForMarkedPlayers)
+        ScheduleGroupCheck(false)
         BM.Fire("PRESENCE_CHANGED")
+    end)
+    BM.On("GROUP_JOINED", function()
+        ScheduleGroupCheck(false)
+        BM.Fire("PRESENCE_CHANGED")
+    end)
+    BM.On("GROUP_LEFT", function()
+        ResetGroupWarnings()
+        BM.Fire("PRESENCE_CHANGED")
+    end)
+    BM.On("UNIT_NAME_UPDATE", function(unit)
+        if type(unit) == "string" and (unit:match("^party%d+$") or unit:match("^raid%d+$")) then
+            ScheduleGroupCheck(false)
+        end
     end)
     BM.On("WHO_LIST_UPDATE", HandleWhoUpdate)
     BM.On("FRIENDLIST_UPDATE", function() BM.Fire("PRESENCE_CHANGED") end)

@@ -145,13 +145,13 @@
     hero_h1_b: "Put gold on their head. Let the server handle it.",
     hero_lead:
       "An open-source World PvP bounty board and <strong>Personal Player Notebook</strong> for WoW: Forever. Super useful even if you're the only one using it: save permanent long notes on any player, see them on hover tooltips, track online status — and drop a bounty in 1 click when someone ganks you!",
-    hero_btn_dl: "Download Now (v1.5.11)",
+    hero_btn_dl: "Download Now (v1.5.12)",
     hero_btn_cf: "🔥 Install on CurseForge",
     hero_btn_sim: "Try In-Game Effects ↓",
     trust_1: "Useful even solo (Player Notes)",
     trust_2: "GUID verified &amp; 2-Strike ban",
     trust_3: "Zero memory reading (ToS safe)",
-    hs_title: "What's inside v1.5.11?",
+    hs_title: "What's inside v1.5.12?",
     hs_badge: "R2 + D1 LIVE",
     qs1_t: "Personal Player Notes",
     qs1_d: "Useful even 100% solo: target anyone, write up to 1,000-char notes, see them in tooltips.",
@@ -317,7 +317,7 @@
     cr_3_d: "Open verified kill screenshots in 1 click and let enemy hunters take out same-faction griefers.",
     cr_4_t: "Zero-ZIP Auto-Install &amp; 1-Click Updates",
     cr_4_d: "No manual folder copying — future releases update both the Companion and WoW AddOn automatically.",
-    dl_kicker: "DOWNLOADS • v1.5.11",
+    dl_kicker: "DOWNLOADS • v1.5.12",
     dl_stat_total: "Latest Release Downloads",
     dl_stat_msi: "Setup Installer (.msi)",
     dl_stat_zip: "AddOn Only (.zip)",
@@ -1330,7 +1330,7 @@
           total += cnt;
         }
       }
-      dlStatsCache = { total, msi, zip, latest: rel.tag_name || "v1.5.11" };
+      dlStatsCache = { total, msi, zip, latest: rel.tag_name || "v1.5.12" };
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: dlStatsCache }));
       } catch (_) {}
