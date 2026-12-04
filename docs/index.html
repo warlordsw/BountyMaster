@@ -529,11 +529,8 @@
               <!-- STEP 1: IN-GAME CORPSE PROOF CAPTURE PROMPT -->
               <div class="pstage-pane active" data-pstage="1">
                 <div class="pstage-wow-bg">
+                  <img class="pstage-photo-bg" src="assets/proof_sample.jpg" alt="Vexblade Corpse Screenshot" />
                   <span class="pstage-zone-tag">Stranglethorn Vale • Booty Bay</span>
-                  <div class="pstage-corpse-marker">
-                    <img src="assets/slash_x.png" alt="Corpse" />
-                    <span>Vexblade &lt;Corpse&gt;</span>
-                  </div>
                 </div>
                 <div class="pstage-capture-card">
                   <div class="pcap-head">
@@ -565,10 +562,9 @@
                     </div>
                   </div>
                   <div class="pstage-crop-scene">
+                    <img class="pstage-crop-photo" src="assets/proof_sample.jpg" alt="Auto-Cropped Kill Proof" />
                     <div class="pstage-crop-reticle">
                       <span class="crop-tag" data-i18n="ps_s2_crop_tag">AUTO-CROP ZOOM • CESET ODAKLI</span>
-                      <img src="assets/slash_x.png" alt="Slain" />
-                      <strong>Vexblade &lt;Corpse&gt;</strong>
                     </div>
                   </div>
                   <div class="pstage-pipe-log">
@@ -591,11 +587,11 @@
                       <span class="aot-pill">ALWAYS ON TOP</span>
                     </div>
                     <div class="pstage-aot-body">
-                      <div class="pstage-seal-mini">
-                        <img src="assets/emblem.png" alt="Emblem" />
-                        <div>
-                          <strong>Vexblade &lt;Corpse&gt;</strong>
-                          <span data-i18n="ps_s3_meta">Avcı: Caner • 25g 00s • Stranglethorn Vale</span>
+                      <div class="pstage-aot-thumb" id="simThumbOpenBtn" title="Click to enlarge">
+                        <img src="assets/proof_sample.jpg" alt="Kill Proof Preview" />
+                        <div class="pstage-aot-thumb-seal">
+                          <img src="assets/emblem.png" alt="Emblem" />
+                          <span>VERIFIED KILL • Vexblade slain by Caner (25g)</span>
                         </div>
                       </div>
                       <div class="pstage-aot-metrics">
@@ -865,6 +861,7 @@
         <button id="closeProofModal" class="bm-alert-close" style="position:static;font-size:1.2rem;" type="button">×</button>
       </div>
       <div class="proof-canvas">
+        <img class="proof-canvas-photo" src="assets/proof_sample.jpg" alt="Verified Bounty Kill Proof — Vexblade" />
         <div class="proof-seal-bar">
           <img src="assets/emblem.png" alt="Seal" />
           <div>
@@ -872,12 +869,10 @@
             <span>Vexblade (Lvl 60 Rogue) slain by Caner • Stranglethorn Vale • 25g 00s</span>
           </div>
         </div>
-        <img src="assets/slash_x.png" alt="Slain" style="width:94px;height:94px;margin-top:24px;opacity:0.9;" />
-        <div style="margin-top:6px;font-weight:800;color:var(--gold-bright);font-size:0.92rem;">Vexblade &lt;Corpse&gt;</div>
-        <div style="font-size:0.78rem;color:var(--muted);max-width:360px;margin-top:4px;" data-i18n="pm_desc">
+        <div class="proof-badge-bottom">✓ VERIFIED DEAD TARGET • R2 CDN CACHED</div>
+        <div class="proof-caption-bottom" data-i18n="pm_desc">
           Oyunda "VIEW KILL SCREENSHOT" tuşuna basınca bu pencere sıfır /reload ile doğrudan WoW'un üzerinde açılır.
         </div>
-        <div class="proof-badge-bottom">✓ VERIFIED DEAD TARGET • R2 CDN CACHED</div>
       </div>
     </div>
   </div>

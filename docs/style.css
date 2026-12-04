@@ -1443,12 +1443,12 @@ section {
 .proof-modal-backdrop.open { display: flex; }
 .proof-modal {
   width: 100%;
-  max-width: 600px;
+  max-width: 780px;
   background: #120e18;
   border: 2px solid var(--gold);
   border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.88);
 }
 .proof-modal-top {
   display: flex;
@@ -1464,43 +1464,64 @@ section {
 .proof-canvas {
   position: relative;
   aspect-ratio: 16 / 9;
-  background:
-    radial-gradient(circle at 52% 58%, rgba(160, 42, 46, 0.28), transparent 46%),
-    linear-gradient(180deg, #1b2a1e 0%, #161d14 55%, #111015 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  text-align: center;
+  background: #0b0910;
+  overflow: hidden;
   font-family: 'BountyFont', sans-serif;
+}
+.proof-canvas-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .proof-seal-bar {
   position: absolute;
   top: 12px;
   left: 16px;
   right: 16px;
+  z-index: 3;
   padding: 8px 12px;
-  background: rgba(14, 11, 18, 0.92);
+  background: rgba(14, 11, 18, 0.88);
   border: 1px solid var(--gold);
+  border-radius: 6px;
   display: flex;
   align-items: center;
   gap: 10px;
   text-align: left;
+  backdrop-filter: blur(4px);
 }
-.proof-seal-bar img { width: 26px; height: 26px; }
-.proof-seal-bar strong { display: block; font-size: 0.78rem; color: var(--gold-bright); }
-.proof-seal-bar span { display: block; font-size: 0.70rem; color: var(--ivory); }
+.proof-seal-bar img { width: 28px; height: 28px; }
+.proof-seal-bar strong { display: block; font-size: 0.80rem; color: var(--gold-bright); }
+.proof-seal-bar span { display: block; font-size: 0.72rem; color: var(--ivory); }
 .proof-badge-bottom {
   position: absolute;
   bottom: 12px;
   left: 16px;
+  z-index: 3;
   padding: 5px 10px;
   background: rgba(16, 48, 34, 0.94);
   border: 1px solid var(--emerald);
+  border-radius: 5px;
   color: #8bf0bf;
   font-size: 0.72rem;
   font-weight: 800;
+}
+.proof-caption-bottom {
+  position: absolute;
+  bottom: 12px;
+  right: 16px;
+  z-index: 3;
+  max-width: 340px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: rgba(10, 8, 15, 0.84);
+  border: 1px solid rgba(212, 168, 75, 0.32);
+  color: var(--ivory);
+  font-size: 0.71rem;
+  text-align: right;
+  line-height: 1.35;
 }
 
 /* ==================== PLAYER NOTES SPOTLIGHT (SOLO KILLER FEATURE) ==================== */
@@ -1814,39 +1835,31 @@ section {
 .pstage-wow-bg {
   position: relative;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  background: radial-gradient(circle at 50% 60%, rgba(74, 30, 26, 0.55), rgba(10, 9, 16, 0.92));
-  padding: 14px;
-  min-height: 112px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  border: 1px solid rgba(212, 168, 75, 0.35);
+  background: #0a0910;
+  height: 158px;
+  overflow: hidden;
+}
+.pstage-photo-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+  display: block;
 }
 .pstage-zone-tag {
   position: absolute;
   top: 8px;
   left: 10px;
+  z-index: 2;
   font-size: 0.70rem;
-  color: var(--muted);
-  background: rgba(0, 0, 0, 0.55);
+  color: var(--ivory);
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(212, 168, 75, 0.32);
   padding: 2px 8px;
   border-radius: 4px;
-}
-.pstage-corpse-marker {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin-top: 8px;
-}
-.pstage-corpse-marker img { width: 46px; height: 46px; opacity: 0.92; }
-.pstage-corpse-marker span {
-  font-size: 0.84rem;
-  font-weight: 800;
-  color: #FFF569;
-  text-shadow: 0 1px 4px #000;
 }
 
 .pstage-capture-card {
@@ -1920,31 +1933,39 @@ section {
 .pstage-seal-strip span { display: block; font-size: 0.71rem; color: var(--ivory); }
 
 .pstage-crop-scene {
+  position: relative;
+  height: 174px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.02) 0 10px, transparent 10px 20px),
-    radial-gradient(circle at 50% 50%, rgba(155, 36, 40, 0.34), rgba(8, 7, 13, 0.94));
-  padding: 18px 14px;
+  border: 1px solid rgba(212, 168, 75, 0.38);
+  background: #08070d;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.pstage-crop-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 62%;
+  filter: brightness(0.88);
+  display: block;
+}
 .pstage-crop-reticle {
   position: relative;
+  z-index: 2;
+  width: 68%;
+  height: 76%;
   border: 2px dashed var(--gold-bright);
   border-radius: 8px;
-  background: rgba(18, 12, 16, 0.84);
-  padding: 18px 26px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  box-shadow: 0 0 26px rgba(212, 168, 75, 0.22);
+  background: rgba(212, 168, 75, 0.05);
+  box-shadow: 0 0 0 999px rgba(6, 5, 10, 0.48), 0 0 24px rgba(212, 168, 75, 0.35);
 }
 .crop-tag {
   position: absolute;
-  top: -10px;
+  top: -11px;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -1956,8 +1977,6 @@ section {
   padding: 2px 8px;
   border-radius: 4px;
 }
-.pstage-crop-reticle img { width: 52px; height: 52px; }
-.pstage-crop-reticle strong { font-size: 0.85rem; color: #FFF569; }
 .pstage-pipe-log {
   display: flex;
   flex-direction: column;
@@ -2018,18 +2037,40 @@ section {
   flex-direction: column;
   gap: 12px;
 }
-.pstage-seal-mini {
+.pstage-aot-thumb {
+  position: relative;
+  height: 158px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--gold);
+  cursor: pointer;
+}
+.pstage-aot-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 58%;
+  display: block;
+  transition: transform .22s ease;
+}
+.pstage-aot-thumb:hover > img { transform: scale(1.04); }
+.pstage-aot-thumb-seal {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  right: 7px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(212, 168, 75, 0.25);
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(12, 9, 17, 0.86);
+  border: 1px solid rgba(212, 168, 75, 0.65);
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: var(--gold-bright);
 }
-.pstage-seal-mini img { width: 34px; height: 34px; }
-.pstage-seal-mini strong { display: block; font-size: 0.90rem; color: #FFF569; }
-.pstage-seal-mini span { display: block; font-size: 0.76rem; color: var(--ivory); }
+.pstage-aot-thumb-seal img { width: 18px; height: 18px; flex-shrink: 0; }
 .pstage-aot-metrics {
   display: flex;
   flex-wrap: wrap;
@@ -2338,6 +2379,7 @@ footer .links {
 @media (max-width: 640px) {
   .container { padding: 0 16px; }
   .notes-spotlight, .proof-spotlight { padding: 20px 16px; }
+  .proof-caption-bottom { display: none; }
   .nav-inner { height: 60px; gap: 10px; }
   .brand-title { font-size: 0.96rem; }
   .ver-chip, .nav-actions .btn { display: none; }

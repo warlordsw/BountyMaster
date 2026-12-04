@@ -1242,6 +1242,13 @@
       proofModal.classList.add("open");
     });
   }
+  const simThumbOpenBtn = document.getElementById("simThumbOpenBtn");
+  if (simThumbOpenBtn) {
+    simThumbOpenBtn.addEventListener("click", () => {
+      SFX.click();
+      proofModal.classList.add("open");
+    });
+  }
   const jumpCompletedTabBtn = document.getElementById("jumpCompletedTabBtn");
   if (jumpCompletedTabBtn) {
     jumpCompletedTabBtn.addEventListener("click", () => {
