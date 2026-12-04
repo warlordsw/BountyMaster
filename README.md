@@ -1,7 +1,7 @@
 # Bounty Master — Global World PvP Bounty Board for WoW: Forever
 
 [![CurseForge](https://img.shields.io/badge/CurseForge-Install%20Addon-f16436?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/bounty-master)
-[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-v1.5.12%20Auto--Scanned-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c)
+[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-v1.5.12%20Auto--Scanned-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/0a674bbb381d29d96e4bce71c052369f3822dc8bad73b5cdcf982a806cc5f7bc)
 [![Latest Release](https://img.shields.io/github/v/release/warlordsw/BountyMaster?style=for-the-badge&color=d4a84b&label=Release)](https://github.com/warlordsw/BountyMaster/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT%20Open%20Source-38b27a?style=for-the-badge)](LICENSE)
 [![Blizzard ToS Safe](https://img.shields.io/badge/Memory%20Reading-Zero%20%28ToS%20Safe%29-2ea44f?style=for-the-badge)](#security--virustotal-verification)
@@ -18,8 +18,8 @@ Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installe
 
 | Artifact (`v1.5.12`) | SHA-256 | VirusTotal Report |
 |---|---|---|
-| **`BountyMaster-Setup.msi`** | `07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c) |
-| **`BountyMaster-Addon.zip`** | `1aa28017b33b375024756176cc91bdccb0e7b89da822b783b31ac9548b10d118` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/1aa28017b33b375024756176cc91bdccb0e7b89da822b783b31ac9548b10d118) |
+| **`BountyMaster-Setup.msi`** | `0a674bbb381d29d96e4bce71c052369f3822dc8bad73b5cdcf982a806cc5f7bc` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/0a674bbb381d29d96e4bce71c052369f3822dc8bad73b5cdcf982a806cc5f7bc) |
+| **`BountyMaster-Addon.zip`** | `cbdde637a83629574535bbc0ba9e13e45f02a28c91b5eaaf8f60423de1777200` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/cbdde637a83629574535bbc0ba9e13e45f02a28c91b5eaaf8f60423de1777200) |
 
 > **Why might Windows SmartScreen warn on first run?**  
 > `BountyMaster-Setup.msi` is an unsigned, free open-source Windows Installer package. Unsigned packages commonly show a Windows SmartScreen notice ("Unknown publisher") until code-signing reputation builds.
@@ -65,7 +65,7 @@ Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installe
 ## Quick Install
 
 ### Option A — 1-Click Automatic Setup (Recommended)
-1. Download **`BountyMaster-Setup.msi`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c) & `SHA256SUMS.txt`).
+1. Download **`BountyMaster-Setup.msi`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/0a674bbb381d29d96e4bce71c052369f3822dc8bad73b5cdcf982a806cc5f7bc) & `SHA256SUMS.txt`).
 2. Run the Windows Installer — it installs cleanly into `%LocalAppData%\BountyMaster` (no admin required) and automatically installs/updates the `BountyMaster` WoW AddOn.
 3. In-game, type `/bm` to open the board or `/bm demo` to preview all features.
 
