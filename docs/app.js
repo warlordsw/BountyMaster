@@ -317,7 +317,7 @@
     cr_4_t: "Zero-ZIP Auto-Install &amp; 1-Click Updates",
     cr_4_d: "No manual folder copying — future releases update both the Companion and WoW AddOn automatically.",
     dl_kicker: "DOWNLOADS • v1.5.11",
-    dl_stat_total: "Total Downloads",
+    dl_stat_total: "Latest Release Downloads",
     dl_stat_msi: "Setup Installer (.msi)",
     dl_stat_zip: "AddOn Only (.zip)",
     dl_stat_live: "GitHub Releases • Live",
@@ -1282,16 +1282,17 @@
     if (elZip) elZip.textContent = fmt(dlStatsCache.zip);
     if (elVer && dlStatsCache.latest) elVer.textContent = dlStatsCache.latest;
     if (heroPill && heroPillTxt && dlStatsCache.total > 0) {
+      const verTag = dlStatsCache.latest ? ` (${dlStatsCache.latest})` : "";
       heroPillTxt.textContent =
         currentLang === "tr"
-          ? `↓ ${fmt(dlStatsCache.total)} İndirme`
-          : `↓ ${fmt(dlStatsCache.total)} Downloads`;
+          ? `↓ ${fmt(dlStatsCache.total)} İndirme${verTag}`
+          : `↓ ${fmt(dlStatsCache.total)} Downloads${verTag}`;
       heroPill.style.display = "inline-flex";
     }
   }
 
   async function loadDownloadStats() {
-    const CACHE_KEY = "bm_gh_dl_stats_v1";
+    const CACHE_KEY = "bm_gh_dl_latest_v2";
     const CACHE_TTL = 5 * 60 * 1000;
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -1306,34 +1307,28 @@
     } catch (_) {}
 
     try {
-      const res = await fetch("https://api.github.com/repos/warlordsw/BountyMaster/releases?per_page=100", {
+      const res = await fetch("https://api.github.com/repos/warlordsw/BountyMaster/releases/latest", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (!res.ok) return;
-      const releases = await res.json();
-      if (!Array.isArray(releases)) return;
+      const rel = await res.json();
+      if (!rel || !Array.isArray(rel.assets)) return;
       let total = 0;
       let msi = 0;
       let zip = 0;
-      let latest = "";
-      for (const rel of releases) {
-        if (!latest && rel.tag_name && !rel.draft && !rel.prerelease) {
-          latest = rel.tag_name;
-        }
-        for (const a of rel.assets || []) {
-          const name = (a.name || "").toLowerCase();
-          const cnt = Number(a.download_count || 0);
-          if (name.endsWith(".txt")) continue;
-          if (name.endsWith(".msi") || name.endsWith(".exe")) {
-            msi += cnt;
-            total += cnt;
-          } else if (name.endsWith(".zip")) {
-            zip += cnt;
-            total += cnt;
-          }
+      for (const a of rel.assets) {
+        const name = (a.name || "").toLowerCase();
+        const cnt = Number(a.download_count || 0);
+        if (name.endsWith(".txt")) continue;
+        if (name.endsWith(".msi") || name.endsWith(".exe")) {
+          msi += cnt;
+          total += cnt;
+        } else if (name.endsWith(".zip")) {
+          zip += cnt;
+          total += cnt;
         }
       }
-      dlStatsCache = { total, msi, zip, latest: latest || "v1.5.11" };
+      dlStatsCache = { total, msi, zip, latest: rel.tag_name || "v1.5.11" };
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: dlStatsCache }));
       } catch (_) {}
