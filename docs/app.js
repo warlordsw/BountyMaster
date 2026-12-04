@@ -140,7 +140,7 @@
     nav_dl: "Download",
     nav_cta: "Download Free",
     hero_pill: "WoW: Forever 1.60.1 • 100% Free &amp; Open Source",
-    hero_vt: "✓ VirusTotal 0/68 Clean (v1.5.11)",
+    hero_vt: "✓ VirusTotal Clean (v1.5.12)",
     hero_h1_a: "Got ganked?",
     hero_h1_b: "Put gold on their head. Let the server handle it.",
     hero_lead:
@@ -1265,13 +1265,14 @@
   }
 
   // =========================================================================
-  // 5.7. Live GitHub Releases Download Counter (5-min localStorage cache)
+  // 5.7. Live GitHub Releases Sync (Version, VirusTotal links & Download Stats)
   // =========================================================================
   let dlStatsCache = null;
 
   function renderDownloadStats() {
     if (!dlStatsCache) return;
     const fmt = (n) => Number(n || 0).toLocaleString(currentLang === "tr" ? "tr-TR" : "en-US");
+    const ver = dlStatsCache.latest || "v1.5.12";
     const elTotal = document.getElementById("dlStatTotal");
     const elMsi = document.getElementById("dlStatMsi");
     const elZip = document.getElementById("dlStatZip");
@@ -1282,20 +1283,60 @@
     if (elTotal) elTotal.textContent = fmt(dlStatsCache.total);
     if (elMsi) elMsi.textContent = fmt(dlStatsCache.msi);
     if (elZip) elZip.textContent = fmt(dlStatsCache.zip);
-    if (elVer && dlStatsCache.latest) elVer.textContent = dlStatsCache.latest;
+    if (elVer) elVer.textContent = ver;
+
+    // Live-sync every version badge, CTA, heading & VirusTotal link across the page
+    document.querySelectorAll(".ver-chip").forEach((el) => { el.textContent = ver; });
+    const heroVtEl = document.querySelector('[data-i18n="hero_vt"]');
+    if (heroVtEl) {
+      heroVtEl.textContent =
+        currentLang === "tr"
+          ? `✓ VirusTotal Temiz (${ver})`
+          : `✓ VirusTotal Clean (${ver})`;
+    }
+    const heroDlBtn = document.querySelector('[data-i18n="hero_btn_dl"]');
+    if (heroDlBtn) {
+      heroDlBtn.textContent =
+        currentLang === "tr" ? `Hemen İndir (${ver})` : `Download Now (${ver})`;
+    }
+    const hsTitle = document.querySelector('[data-i18n="hs_title"]');
+    if (hsTitle) {
+      hsTitle.textContent =
+        currentLang === "tr" ? `${ver} Neler Geliyor?` : `What's inside ${ver}?`;
+    }
+    const dlKicker = document.querySelector('[data-i18n="dl_kicker"]');
+    if (dlKicker) {
+      dlKicker.textContent =
+        currentLang === "tr" ? `İNDİRME MERKEZİ • ${ver}` : `DOWNLOADS • ${ver}`;
+    }
+    document.querySelectorAll("[data-ver-msi]").forEach((el) => {
+      el.textContent = `BountyMaster-Setup.msi (${ver})`;
+    });
+    document.querySelectorAll("[data-ver-zip]").forEach((el) => {
+      el.textContent = `CurseForge / AddOn ZIP (${ver})`;
+    });
+    document.querySelectorAll("[data-ver-releases]").forEach((el) => {
+      el.textContent = `Releases (${ver})`;
+    });
+    if (dlStatsCache.msiVt) {
+      document.querySelectorAll("[data-vt-msi]").forEach((a) => { a.href = dlStatsCache.msiVt; });
+    }
+    if (dlStatsCache.zipVt) {
+      document.querySelectorAll("[data-vt-zip]").forEach((a) => { a.href = dlStatsCache.zipVt; });
+    }
+
     if (heroPill && heroPillTxt && dlStatsCache.total > 0) {
-      const verTag = dlStatsCache.latest ? ` (${dlStatsCache.latest})` : "";
       heroPillTxt.textContent =
         currentLang === "tr"
-          ? `↓ ${fmt(dlStatsCache.total)} İndirme${verTag}`
-          : `↓ ${fmt(dlStatsCache.total)} Downloads${verTag}`;
+          ? `↓ ${fmt(dlStatsCache.total)} İndirme (${ver})`
+          : `↓ ${fmt(dlStatsCache.total)} Downloads (${ver})`;
       heroPill.style.display = "inline-flex";
     }
   }
 
   async function loadDownloadStats() {
-    const CACHE_KEY = "bm_gh_dl_latest_v2";
-    const CACHE_TTL = 5 * 60 * 1000;
+    const CACHE_KEY = "bm_gh_dl_latest_v3";
+    const CACHE_TTL = 60 * 1000;
     try {
       const raw = localStorage.getItem(CACHE_KEY);
       if (raw) {
@@ -1330,7 +1371,17 @@
           total += cnt;
         }
       }
-      dlStatsCache = { total, msi, zip, latest: rel.tag_name || "v1.5.12" };
+      const body = String(rel.body || "");
+      const msiMatch = body.match(/BountyMaster-Setup\.msi[\s\S]*?(https:\/\/www\.virustotal\.com\/gui\/file\/[0-9a-f]{64})/i);
+      const zipMatch = body.match(/BountyMaster-Addon\.zip[\s\S]*?(https:\/\/www\.virustotal\.com\/gui\/file\/[0-9a-f]{64})/i);
+      dlStatsCache = {
+        total,
+        msi,
+        zip,
+        latest: rel.tag_name || "v1.5.12",
+        msiVt: msiMatch ? msiMatch[1] : null,
+        zipVt: zipMatch ? zipMatch[1] : null,
+      };
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: dlStatsCache }));
       } catch (_) {}

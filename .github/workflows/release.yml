@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve release version
         id: ver
@@ -87,6 +89,8 @@ jobs:
           $msiLower = $msiHash.ToLower()
           $zipLower = $zipHash.ToLower()
           $tagName = "${{ steps.ver.outputs.tag }}"
+          "msiHash=$msiLower" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zipHash=$zipLower" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           $notes = @(
             "### Security & Verification ($tagName)"
             "| Artifact | SHA-256 | VirusTotal |"
@@ -134,3 +138,106 @@ jobs:
             dist/BountyMaster-Addon.zip
             dist/BountyMaster-Setup.msi
             dist/SHA256SUMS.txt
+
+      - name: Upload AddOn ZIP to CurseForge (Project 1850896)
+        shell: pwsh
+        env:
+          CF_API_KEY: ${{ secrets.BOUNTY_API }}
+          CF_PROJECT_ID: "1850896"
+        run: |
+          if (-not $env:CF_API_KEY) {
+            Write-Host "BOUNTY_API secret not set - skipping CurseForge upload."
+            exit 0
+          }
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $cfZip = "dist\BountyMaster-$tag-CurseForge.zip"
+          Copy-Item -Path "dist\BountyMaster-Addon.zip" -Destination $cfZip -Force
+
+          # Parse WoW Interface number from TOC (e.g. 16001 -> 1.60.1)
+          $toc = Get-Content "BountyMaster\BountyMaster.toc" -Raw
+          $iface = 16001
+          if ($toc -match '##\s*Interface:\s*(\d+)') {
+            $iface = [int]$Matches[1]
+          }
+          $major = [math]::Floor($iface / 10000)
+          $minor = [math]::Floor(($iface % 10000) / 100)
+          $patch = $iface % 100
+          $gameVerName = "$major.$minor.$patch"
+          Write-Host "Looking up CurseForge game version ID for Interface $iface ($gameVerName)..."
+
+          $versions = Invoke-RestMethod -Uri "https://wow.curseforge.com/api/game/versions" `
+            -Headers @{ "X-Api-Token" = $env:CF_API_KEY }
+          $matched = @($versions | Where-Object { $_.name -eq $gameVerName } | ForEach-Object { [int]$_.id })
+          if ($matched.Count -eq 0) {
+            Write-Error "Could not find CurseForge game version matching '$gameVerName'."
+            exit 1
+          }
+          Write-Host "Matched CurseForge gameVersions ID(s): $($matched -join ', ')"
+
+          # Build markdown changelog from git commits since previous tag
+          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          if ($prevTag) {
+            $logLines = @(git log "$prevTag..HEAD" --pretty=format:"- %s" --no-merges)
+          } else {
+            $logLines = @(git log -n 10 --pretty=format:"- %s" --no-merges)
+          }
+          $changelog = if ($logLines.Count -gt 0) {
+            "### Bounty Master $tag`n`n" + ($logLines -join "`n")
+          } else {
+            "Release $tag"
+          }
+
+          $metaObj = [ordered]@{
+            changelog     = $changelog
+            changelogType = "markdown"
+            displayName   = "BountyMaster-$tag-CurseForge.zip"
+            gameVersions  = $matched
+            releaseType   = "release"
+          }
+          $metaJson = $metaObj | ConvertTo-Json -Compress -Depth 4
+          $metaPath = "dist\cf_metadata.json"
+          [System.IO.File]::WriteAllText((Join-Path $PWD $metaPath), $metaJson, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "Uploading $cfZip to CurseForge project $env:CF_PROJECT_ID..."
+          $resp = & curl.exe -sS -w "`nHTTP_STATUS:%{http_code}" `
+            -H "X-Api-Token: $env:CF_API_KEY" `
+            -F "metadata=<$metaPath" `
+            -F "file=@$cfZip" `
+            "https://wow.curseforge.com/api/projects/$env:CF_PROJECT_ID/upload-file"
+          Write-Host $resp
+          if ($resp -notmatch 'HTTP_STATUS:200') {
+            Write-Error "CurseForge upload failed!"
+            exit 1
+          }
+
+      - name: Auto-Sync README.md SHA-256 & VirusTotal Links
+        shell: pwsh
+        run: |
+          try {
+            $tag = "${{ steps.ver.outputs.tag }}"
+            $msi = "${{ steps.sums.outputs.msiHash }}"
+            $zip = "${{ steps.sums.outputs.zipHash }}"
+            if (-not $msi -or -not $zip) { exit 0 }
+
+            git fetch origin main
+            git checkout -B main origin/main
+
+            $readme = Get-Content README.md -Raw
+            $readme = $readme -replace 'VirusTotal-v[0-9.]+%20Auto--Scanned', "VirusTotal-$tag%20Auto--Scanned"
+            $readme = $readme -replace '\| Artifact \(`v[0-9.]+`\) \|', "| Artifact (``$tag``) |"
+            $readme = [regex]::Replace($readme, '(VirusTotal Report\]\([^\)]+\)\]\(https://www\.virustotal\.com/gui/file/)[0-9a-f]{64}', "`${1}$msi")
+            $readme = [regex]::Replace($readme, '(\*\*`BountyMaster-Setup\.msi`\*\*\s*\|\s*`)[0-9a-f]{64}(`\s*\|\s*\[View Live VirusTotal Scan\]\(https://www\.virustotal\.com/gui/file/)[0-9a-f]{64}', "`${1}$msi`${2}$msi")
+            $readme = [regex]::Replace($readme, '(\*\*`BountyMaster-Addon\.zip`\*\*\s*\|\s*`)[0-9a-f]{64}(`\s*\|\s*\[View Live VirusTotal Scan\]\(https://www\.virustotal\.com/gui/file/)[0-9a-f]{64}', "`${1}$zip`${2}$zip")
+            $readme = [regex]::Replace($readme, '(verify via \[VirusTotal\]\(https://www\.virustotal\.com/gui/file/)[0-9a-f]{64}', "`${1}$msi")
+            Set-Content -Path README.md -Value $readme -NoNewline -Encoding UTF8
+
+            $status = git status --porcelain README.md
+            if ($status) {
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add README.md
+              git commit -m "chore: sync $tag VirusTotal SHA-256 hashes in README [skip ci]"
+              git push origin main
+            }
+          } catch {
+            Write-Warning "Could not auto-sync README.md: $_"
+          }

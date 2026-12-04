@@ -8,6 +8,7 @@
 ## SavedVariablesPerCharacter: BountyMasterCharDB
 ## Category: PvP
 ## X-Category: PvP
+## X-Curse-Project-ID: 1850896
 
 Core\Utils.lua
 Core\Locale.lua

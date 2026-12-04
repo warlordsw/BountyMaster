@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.5.12" />
+  <link rel="stylesheet" href="style.css?v=1.5.12b" />
 </head>
 <body>
   <header class="nav">
@@ -43,8 +43,8 @@
         <div>
           <div class="hero-badges">
             <span class="pill"><span class="dot"></span> <span data-i18n="hero_pill">WoW: Forever 1.60.1 • %100 Ücretsiz &amp; Açık Kaynak</span></span>
-            <a class="pill vt-pill" href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">
-              <span data-i18n="hero_vt">✓ VirusTotal 0/68 Temiz (v1.5.11)</span>
+            <a class="pill vt-pill" data-vt-msi href="https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c" target="_blank" rel="noopener">
+              <span data-i18n="hero_vt">✓ VirusTotal Temiz (v1.5.12)</span>
             </a>
             <a class="pill dl-count-pill" href="#download" id="heroDlPill" style="display:none;">
               <span id="heroDlPillText">↓ —</span>
@@ -768,13 +768,13 @@
           <div class="dl-card featured">
             <div>
               <span class="dl-tag emerald" data-i18n="dl1_tag">ÖNERİLEN • TEK KURULUM (ADDON + LIVE SYNC)</span>
-              <h3 class="font-display">BountyMaster-Setup.msi (v1.5.12)</h3>
+              <h3 class="font-display" data-ver-msi>BountyMaster-Setup.msi (v1.5.12)</h3>
               <p data-i18n="dl1_desc">
                 En kolay yol bu. Kurulumu çalıştırdığında WoW: Forever klasörünü otomatik bulur, BountyMaster AddOn'unu kendisi kurar ve Live Sync'i hazırlar. Admin yetkisi bile istemez.
               </p>
               <div class="dl-meta">
                 <span data-i18n="dl1_meta">Windows 10/11 • Native WiX MSI •</span>
-                <a href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">VirusTotal (0/68)</a> •
+                <a data-vt-msi href="https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c" target="_blank" rel="noopener">VirusTotal (.msi)</a> •
                 <a href="https://github.com/warlordsw/BountyMaster/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
               </div>
               <div class="dl-note" data-i18n="dl1_note">
@@ -790,14 +790,14 @@
           <div class="dl-card">
             <div>
               <span class="dl-tag cf" data-i18n="dl2_tag">CURSEFORGE • SADECE ADDON / MANUEL KURULUM</span>
-              <h3 class="font-display">CurseForge / AddOn ZIP (v1.5.12)</h3>
+              <h3 class="font-display" data-ver-zip>CurseForge / AddOn ZIP (v1.5.12)</h3>
               <p data-i18n="dl2_desc">
                 AddOn'u doğrudan CurseForge uygulamasından tek tıkla kurabilir ya da manuel ZIP indirebilirsin. Harici Companion uygulamasını istersen `.msi` kurmadan direkt `.py` kaynak kodundan da çalıştırabilirsin.
               </p>
               <div class="dl-meta">
                 Interface: <code>16001</code> • <code>_forever_\Interface\AddOns\BountyMaster</code><br />
                 <a href="https://www.curseforge.com/wow/addons/bounty-master" target="_blank" rel="noopener">CurseForge (WoW: Forever)</a> •
-                <a href="https://www.virustotal.com/gui/file/57acbad72793f52ba5e562ad328c8a2f42cd9c08b6f7cd8ccea161cda9a505d6" target="_blank" rel="noopener">VirusTotal (.zip)</a> •
+                <a data-vt-zip href="https://www.virustotal.com/gui/file/1aa28017b33b375024756176cc91bdccb0e7b89da822b783b31ac9548b10d118" target="_blank" rel="noopener">VirusTotal (.zip)</a> •
                 <a href="https://github.com/warlordsw/BountyMaster/tree/main/companion" target="_blank" rel="noopener" data-i18n="dl2_py">Python kaynak kodunu incele</a>
               </div>
             </div>
@@ -907,14 +907,14 @@
       <div class="links">
         <a href="https://www.curseforge.com/wow/addons/bounty-master" target="_blank" rel="noopener">CurseForge</a>
         <a href="https://github.com/warlordsw/BountyMaster" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases (v1.5.12)</a>
-        <a href="https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c" target="_blank" rel="noopener">VirusTotal</a>
+        <a data-ver-releases href="https://github.com/warlordsw/BountyMaster/releases" target="_blank" rel="noopener">Releases (v1.5.12)</a>
+        <a data-vt-msi href="https://www.virustotal.com/gui/file/07dcb81edc96bc75888875b418b4b25bf1b0cdc0c5ea2d1537d92782efa8457c" target="_blank" rel="noopener">VirusTotal</a>
         <a href="https://github.com/warlordsw/BountyMaster/issues" target="_blank" rel="noopener" data-i18n="foot_bug">Hata Bildir</a>
       </div>
       <p data-i18n="foot_copy">Bounty Master, <a href="https://github.com/warlordsw" target="_blank" rel="noopener">@warlordsw</a> tarafından topluluk için yapılmış ücretsiz ve açık kaynak bir projedir. Blizzard Entertainment ile bağlantısı yoktur.</p>
     </div>
   </footer>
 
-  <script src="app.js?v=1.5.12"></script>
+  <script src="app.js?v=1.5.12b"></script>
 </body>
 </html>
