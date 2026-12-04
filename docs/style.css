@@ -2198,6 +2198,22 @@ section {
   font-weight: 600;
   color: var(--muted);
 }
+.btn-cf {
+  background: linear-gradient(180deg, #f16436, #c64319);
+  color: #fff8f2;
+  border: 1px solid #ff8c66;
+  box-shadow: 0 8px 24px rgba(241, 100, 54, 0.28);
+}
+.btn-cf:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  color: #fff;
+}
+.dl-tag.cf {
+  background: rgba(241, 100, 54, 0.18);
+  border: 1px solid rgba(241, 100, 54, 0.55);
+  color: #ff9c7a;
+}
 .dl-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

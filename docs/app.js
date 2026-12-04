@@ -146,6 +146,7 @@
     hero_lead:
       "An open-source World PvP bounty board and <strong>Personal Player Notebook</strong> for WoW: Forever. Super useful even if you're the only one using it: save permanent long notes on any player, see them on hover tooltips, track online status — and drop a bounty in 1 click when someone ganks you!",
     hero_btn_dl: "Download Now (v1.5.11)",
+    hero_btn_cf: "🔥 Install on CurseForge",
     hero_btn_sim: "Try In-Game Effects ↓",
     trust_1: "Useful even solo (Player Notes)",
     trust_2: "GUID verified &amp; 2-Strike ban",
@@ -332,12 +333,13 @@
       'Note: Because this is a free, unsigned open-source app, Windows SmartScreen may show "Unknown publisher" on first install ("More info → Run anyway"). VirusTotal is 0/68 clean, or you can run the raw .py directly.',
     dl1_btn: "Download Installer (.msi)",
     dl_releases: "All Releases",
-    dl2_tag: "MANUAL • ADDON ONLY / PYTHON SOURCE",
+    dl2_tag: "CURSEFORGE • ADDON ONLY / MANUAL INSTALL",
     dl2_desc:
-      "Prefer installing the AddOn manually or running the Companion straight from Python without an installer? Grab the ZIP or inspect every line on GitHub.",
+      "Install the WoW AddOn in 1 click through the CurseForge app, or grab the plain ZIP manually. You can also run the optional Live Sync Companion straight from Python without any installer.",
     dl2_py: "Inspect Python source",
-    dl2_btn_zip: "Download AddOn Only (.zip)",
-    dl2_btn_gh: "GitHub Repo",
+    dl2_btn_cf: "Install on CurseForge",
+    dl2_btn_zip: "Manual ZIP",
+    dl2_btn_gh: "GitHub",
     sec_title: "100% Open Source &amp; Blizzard ToS Safe",
     sec_p1:
       "Downloading an external app for WoW should make you skeptical — I'd feel the exact same way. That's why every single line of the AddOn, Companion, and backend is public on GitHub under the MIT License.",

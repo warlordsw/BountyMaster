@@ -1,5 +1,6 @@
 # Bounty Master — Global World PvP Bounty Board for WoW: Forever
 
+[![CurseForge](https://img.shields.io/badge/CurseForge-Install%20Addon-f16436?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/bounty-master)
 [![VirusTotal Report](https://img.shields.io/badge/VirusTotal-v1.5.11%20Auto--Scanned-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/3bdebd4cac96288a9c3ae7360ff42f61c3788804f10cf4ed39affde394003b9c)
 [![Latest Release](https://img.shields.io/github/v/release/warlordsw/BountyMaster?style=for-the-badge&color=d4a84b&label=Release)](https://github.com/warlordsw/BountyMaster/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT%20Open%20Source-38b27a?style=for-the-badge)](LICENSE)
