@@ -878,4 +878,32 @@ export default {
       return json({ ok: false, error: "internal_error", detail: String(err?.message || err) }, 500);
     }
   },
+
+  async scheduled(event, env, ctx) {
+    const now = Math.floor(Date.now() / 1000);
+    const db = env.DB;
+    const bucket = env.PUBLIC_BUCKET || null;
+    if (!db || !bucket) return;
+
+    const work = (async () => {
+      // Mark any newly expired open contracts as 'e'
+      const expRes = await db
+        .prepare("UPDATE contracts SET state = 'e', updated = ? WHERE state = 'o' AND expires > 0 AND expires <= ?")
+        .bind(now, now)
+        .run();
+      const expiredCount = Number(expRes?.meta?.changes || 0);
+
+      // Republish board.json immediately whenever any contract expired, or once per hour to keep snapshot & scouts fresh
+      const isHourlyRefresh = new Date(now * 1000).getUTCMinutes() < 15;
+      if (expiredCount > 0 || isHourlyRefresh) {
+        await publishBoardSnapshot(db, bucket, now);
+      }
+    })();
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(work);
+    } else {
+      await work;
+    }
+  },
 };

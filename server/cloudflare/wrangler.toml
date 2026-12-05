@@ -10,3 +10,6 @@ database_id = "e869243c-bb5e-4eee-bebc-2c8f04836d0e"
 [[r2_buckets]]
 binding = "PUBLIC_BUCKET"
 bucket_name = "bountymaster-public"
+
+[triggers]
+crons = ["*/15 * * * *"]
