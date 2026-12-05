@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.5.12"
+VERSION = "1.5.13"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -332,6 +332,22 @@ def is_wow_running() -> bool:
         return False
     except Exception:
         return True
+
+
+def is_contract_active(c: dict, now_ts: int) -> bool:
+    """Return True iff contract dict is currently open ('o') and has not expired."""
+    if not isinstance(c, dict) or not c.get("key"):
+        return False
+    state = str(c.get("state") or "o").lower()
+    if state != "o":
+        return False
+    try:
+        exp = int(c.get("expires") or 0)
+    except (TypeError, ValueError):
+        exp = 0
+    if exp > 0 and exp <= now_ts:
+        return False
+    return True
 
 
 def fetch_r2_board_snapshot(cdn_url: str):
@@ -1786,6 +1802,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             print(f"[Sync] Pushed {len(events_for_api)} event(s) to global server.")
 
     # 2) Read global board from zero-Worker-cost R2 static CDN (board.json + ETag)!
+    now_ts = int(time.time())
     cdn_snap = fetch_r2_board_snapshot(DEFAULT_CDN_URL) if DEFAULT_CDN_URL else None
     if isinstance(cdn_snap, dict) and cdn_snap.get("ok"):
         info["api_ok"] = True
@@ -1805,7 +1822,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
 
         merged = {}
         for c in all_open:
-            if not isinstance(c, dict) or not c.get("key"):
+            if not is_contract_active(c, now_ts):
                 continue
             tf_low = str(c.get("targetFaction") or "Unknown").lower()
             poster_low = str(c.get("poster") or "").lower()
@@ -1826,6 +1843,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             else:
                 merged[c["key"]] = c
 
+        active_open_count = len(merged)
+
         for c in all_comp:
             if not isinstance(c, dict) or not c.get("key"):
                 continue
@@ -1838,7 +1857,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
                 merged[ckey] = c
 
         inbound_contracts = list(merged.values())
-        info["contracts_in"] = len(inbound_contracts)
+        info["contracts_in"] = active_open_count
 
         for b in bounties_on_me:
             key = str(b.get("key") or "")
@@ -1859,11 +1878,21 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
         remote = api_request(api_url, f"/api/bounties?{qs}")
         if isinstance(remote, dict) and remote.get("ok"):
             info["api_ok"] = True
-            inbound_contracts = remote.get("contracts") or []
-            bounties_on_me = remote.get("bountiesOnMe") or []
+            raw_contracts = remote.get("contracts") or []
+            inbound_contracts = [
+                c for c in raw_contracts
+                if isinstance(c, dict) and (
+                    str(c.get("state") or "o").lower() in ("d", "p")
+                    or is_contract_active(c, now_ts)
+                )
+            ]
+            bounties_on_me = [
+                b for b in (remote.get("bountiesOnMe") or [])
+                if is_contract_active(b, now_ts)
+            ]
             inbound_lb = remote.get("leaderboard") or []
             fulfilled_proofs = remote.get("fulfilledProofs") or []
-            info["contracts_in"] = len(inbound_contracts)
+            info["contracts_in"] = sum(1 for c in inbound_contracts if is_contract_active(c, now_ts))
 
             for b in bounties_on_me:
                 key = str(b.get("key") or "")
@@ -2747,13 +2776,13 @@ class CompanionApp:
                 snap = fetch_r2_board_snapshot(DEFAULT_CDN_URL) if DEFAULT_CDN_URL else None
                 if isinstance(snap, dict) and snap.get("ok"):
                     init_api_ok = True
-                    init_contracts = snap.get("contracts") or []
+                    init_contracts = [c for c in (snap.get("contracts") or []) if is_contract_active(c, now)]
                     init_lb = snap.get("leaderboard") or []
                 elif self.api_url:
                     remote = api_request(self.api_url, "/api/bounties")
                     if isinstance(remote, dict) and remote.get("ok"):
                         init_api_ok = True
-                        init_contracts = remote.get("contracts") or []
+                        init_contracts = [c for c in (remote.get("contracts") or []) if is_contract_active(c, now)]
                         init_lb = remote.get("leaderboard") or []
                 wrote = write_companion_data_lua(bridge_paths, {
                     "connected": True,
