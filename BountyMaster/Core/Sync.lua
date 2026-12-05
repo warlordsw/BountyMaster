@@ -235,16 +235,20 @@ local function NotePeer(name, zone, layerID, layerNum)
     if isNew then BM.Fire("PEERS_CHANGED") end
 end
 
-function Sync.IsPeerOnline(name)
-    if not name or name == "" then return false end
+function Sync.GetPeerInfo(name)
+    if not name or name == "" then return nil end
     local now = GetTime()
     local target = (BM.PlainName and BM.PlainName(name) or name):lower()
     for k, p in pairs(peers) do
         if now - p.t <= 900 and tostring(k):lower() == target then
-            return true
+            return p
         end
     end
-    return false
+    return nil
+end
+
+function Sync.IsPeerOnline(name)
+    return Sync.GetPeerInfo(name) ~= nil
 end
 
 function Sync.PeerCount()
@@ -587,6 +591,21 @@ function Sync.RequestGlobalSync(manual)
     return true
 end
 
+-- Silent parallel presence probe for same-faction Player Notes:
+--   - Offline target -> WoW server emits ERR_CHAT_PLAYER_NOT_FOUND_S (silently filtered -> instant OFFLINE!)
+--   - Online BountyMaster peer -> replies "A;<zone>;<lid>;<lnum>;<lvl>" (instant ONLINE + live zone & level!)
+--   - Online non-addon player -> no error within 1.6s (instant ONLINE!)
+function Sync.SendPresenceProbe(targetName)
+    if BM.demoMode or not targetName or targetName == "" then return false end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+        return false
+    end
+    local zone = BM.CurrentZone()
+    local lid, lnum = BM.GetMyLayer()
+    local payload = table.concat({ "P", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum) }, ";")
+    return SendAddon(payload, "WHISPER", targetName)
+end
+
 -- No-op kept for compatibility: we no longer whisper random passersby to guarantee zero "No player named..." chat spam
 function Sync.PingFriendlyUnit()
 end
@@ -615,7 +634,8 @@ local function SendGlobalBundleTo(requester)
 
     local zone = BM.CurrentZone()
     local lid, lnum = BM.GetMyLayer()
-    SendAddon(table.concat({ "A", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum) }, ";"), "WHISPER", requester)
+    local myLvl = (UnitLevel and UnitLevel("player")) or 0
+    SendAddon(table.concat({ "A", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum), tostring(myLvl) }, ";"), "WHISPER", requester)
 
     local list = {}
     local tsNow = time()
@@ -899,7 +919,9 @@ local function OnAddonMessage(prefix, text, dist, rawSender)
         local pZone = BM.Sanitize(f[3] or "", 48)
         local pLid = tonumber(f[4]) or 0
         local pLnum = tonumber(f[5]) or 0
+        local pLvl = tonumber(f[6]) or 0
         NotePeer(sender, pZone, pLid, pLnum)
+        BM.Fire("PEER_PRESENCE_REPLY", sender, pZone, pLvl)
     end
 end
 

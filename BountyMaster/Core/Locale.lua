@@ -311,6 +311,8 @@ local LOCALES = {
         ONLINE_SEEN          = "SEEN %s",
         ONLINE_CHECK         = "Online?",
         ONLINE_UNKNOWN       = "UNSEEN",
+        ONLINE_NOW           = "Just now",
+        ONLINE_QUEUED        = "Next",
     },
 
     tr = {
@@ -622,6 +624,8 @@ local LOCALES = {
         ONLINE_SEEN          = "%s GÖRÜLDÜ",
         ONLINE_CHECK         = "Online?",
         ONLINE_UNKNOWN       = "BİLİNMİYOR",
+        ONLINE_NOW           = "Şimdi",
+        ONLINE_QUEUED        = "Sırada",
     },
 }
 

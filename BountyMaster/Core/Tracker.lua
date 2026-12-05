@@ -19,9 +19,17 @@ local currentGroupMembers = {} -- [lowerPlainName] = true
 local groupWarnedBounty = {}   -- [contractKey] = true (once per group stay)
 local groupWarnedNote = {}     -- [noteKey] = true (once per group stay)
 local groupCheckRetries = 0
-local whoCache = {}       -- [lowerPlainName] = { online = bool, zone = str, t = GetTime() }
+local whoCache = {}       -- [lowerPlainName] = { online = bool, zone = str, level = num, t = GetTime() }
 local pendingWho = nil    -- { key = lowerPlainName, name = plainName, at = GetTime() }
+local whoQueue = {}       -- ordered list of { key = lowerPlainName, name = plainName } awaiting HW-event /who
+local whoQueueSet = {}    -- [lowerPlainName] = true
+local probePending = {}       -- [lowerPlainName] = { name = plainName, at = GetTime(), seq = num }
+local probeSuppressUntil = {} -- [lowerPlainName] = GetTime() + 4.5 (hides ERR_CHAT_PLAYER_NOT_FOUND_S)
+local probeSeq = 0
+local probeFilterHooked = false
 local WHO_CACHE_TTL = 180
+local lastPassiveRefreshAt = 0
+local worldMouseHooked = false
 local activePlates = {}   -- [unit] = true
 local plateBadges = {}    -- [plateFrame] = badgeFrame
 local lastKiller = nil    -- { name, guid, side, class, race, level, t }
@@ -306,12 +314,277 @@ local function SuppressBlizzardWhoFrames()
     end
 end
 
+-- Update persisted Player Note zone/level/lastOnlineAt from ANY live presence source
+local function SyncNotePresenceRecord(targetKey, isOnline, foundZone, foundLevel)
+    if not (targetKey and BM.db and BM.db.playerNotes) then return false end
+    local rec = BM.db.playerNotes[targetKey]
+    if not rec then return false end
+    local changed = false
+    local nowEpoch = time()
+    if isOnline then
+        if type(foundZone) == "string" and foundZone ~= "" and rec.zone ~= foundZone then
+            rec.zone = foundZone
+            changed = true
+        end
+        if type(foundLevel) == "number" and foundLevel > 0 and rec.level ~= foundLevel then
+            rec.level = foundLevel
+            changed = true
+        end
+        if (rec.lastOnlineAt or 0) < nowEpoch - 5 then
+            rec.lastOnlineAt = nowEpoch
+            changed = true
+        end
+    end
+    rec.lastCheckedAt = nowEpoch
+    return changed
+end
+
+local function RemoveFromWhoQueue(key)
+    if not key or not whoQueueSet[key] then return end
+    whoQueueSet[key] = nil
+    for i = #whoQueue, 1, -1 do
+        if whoQueue[i] and whoQueue[i].key == key then
+            table.remove(whoQueue, i)
+        end
+    end
+end
+
+local notFoundPat = nil
+local function ExtractOfflineProbeName(msg)
+    if type(msg) ~= "string" or (BM.IsSecret and BM.IsSecret(msg)) then return nil, nil end
+    if not notFoundPat then
+        local fmt = _G.ERR_CHAT_PLAYER_NOT_FOUND_S
+        if type(fmt) == "string" and fmt ~= "" then
+            local esc = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+            notFoundPat = "^" .. esc:gsub("%%%%s", "(.+)") .. "$"
+        else
+            notFoundPat = false
+        end
+    end
+    local raw = (notFoundPat and msg:match(notFoundPat))
+        or msg:match("[Nn]o player named ['\"]([^'\"]+)['\"]")
+    if not raw or raw == "" then return nil, nil end
+    local plain = BM.PlainName(raw) or strtrim(raw)
+    if not plain or plain == "" then return nil, nil end
+    return plain:lower(), plain
+end
+
+local function MatchProbeKey(tbl, low, plain)
+    if not low then return nil end
+    if tbl[low] then return low end
+    for k, v in pairs(tbl) do
+        local candName = (type(v) == "table" and v.name) or k
+        if BM.SamePlayer and BM.SamePlayer(candName, plain) then
+            return k
+        end
+    end
+    return nil
+end
+
+local function EnsureProbeChatFilter()
+    if probeFilterHooked then return end
+    if not ChatFrame_AddMessageEventFilter then return end
+    probeFilterHooked = true
+    ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, msg)
+        local low, plain = ExtractOfflineProbeName(msg)
+        if not low then return false end
+        local matchedKey = MatchProbeKey(probeSuppressUntil, low, plain)
+        if matchedKey then
+            local exp = probeSuppressUntil[matchedKey]
+            if exp and GetTime() <= exp then
+                return true
+            end
+            probeSuppressUntil[matchedKey] = nil
+        end
+        return false
+    end)
+end
+
+local function HandleSystemProbeOffline(msg)
+    local low, plain = ExtractOfflineProbeName(msg)
+    if not low then return end
+    local matchedKey = MatchProbeKey(probePending, low, plain)
+    if not matchedKey then return end
+    probePending[matchedKey] = nil
+    whoCache[matchedKey] = { online = false, zone = nil, level = nil, t = GetTime() }
+    RemoveFromWhoQueue(matchedKey)
+    SyncNotePresenceRecord(matchedKey, false, nil, nil)
+    BM.Fire("PRESENCE_CHANGED", matchedKey, false, nil)
+end
+
+local function StartParallelPresenceProbes(candidates)
+    if not (BM.Sync and BM.Sync.SendPresenceProbe) then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    EnsureProbeChatFilter()
+    local maxCount = math.min(15, #candidates)
+    for i = 1, maxCount do
+        local c = candidates[i]
+        if c and c.key and c.name then
+            local key = c.key
+            local name = c.name
+            local delay = (i - 1) * 0.08
+            local function fireProbe()
+                if BM.demoMode then return end
+                local now = GetTime()
+                probeSuppressUntil[key] = now + 4.5
+                local sent = BM.Sync.SendPresenceProbe(name)
+                if sent then
+                    probeSeq = probeSeq + 1
+                    local mySeq = probeSeq
+                    probePending[key] = { name = name, at = now, seq = mySeq }
+                    BM.Fire("PRESENCE_CHANGED")
+                    if C_Timer and C_Timer.After then
+                        C_Timer.After(1.65, function()
+                            local p = probePending[key]
+                            if not p or p.seq ~= mySeq then return end
+                            probePending[key] = nil
+                            -- No ERR_CHAT_PLAYER_NOT_FOUND_S returned -> player IS online!
+                            local existing = whoCache[key]
+                            local prevZone = (existing and existing.online and existing.zone) or nil
+                            local prevLvl = (existing and existing.online and existing.level) or nil
+                            whoCache[key] = { online = true, zone = prevZone, level = prevLvl, t = GetTime() }
+                            SyncNotePresenceRecord(key, true, prevZone, prevLvl)
+                            BM.Fire("PRESENCE_CHANGED", key, true, prevZone)
+                        end)
+                    end
+                end
+            end
+            if delay <= 0 or not (C_Timer and C_Timer.After) then
+                fireProbe()
+            else
+                C_Timer.After(delay, fireProbe)
+            end
+        end
+    end
+end
+
+-- Check if player is ALREADY resolved by zero-cost passive sources (Party/Raid, Friends, Guild, Peer Mesh)
+local function ResolvePassivePresence(plain, low)
+    if BM.Me and BM.IsMe(plain) then
+        return "online", BM.CurrentZone and BM.CurrentZone() or nil, UnitLevel and UnitLevel("player") or nil
+    end
+
+    -- 1) Party / Raid live connection + live zone
+    if IsInGroup and IsInGroup() then
+        local raid = IsInRaid and IsInRaid()
+        local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+        if GetRaidRosterInfo then
+            for i = 1, n do
+                local rName, _, _, rLvl, _, _, rZone, rOnline = GetRaidRosterInfo(i)
+                if rName and (BM.PlainName(rName) or rName):lower() == low then
+                    local z = (type(rZone) == "string" and rZone ~= "" and rZone ~= "Offline") and rZone or nil
+                    local l = (type(rLvl) == "number" and rLvl > 0) and rLvl or nil
+                    return rOnline and "online" or "offline", z, l
+                end
+            end
+        end
+        for i = 1, raid and n or (n - 1) do
+            local u = (raid and "raid" or "party") .. i
+            local uName = BM.UnitKey and BM.UnitKey(u)
+            if uName and BM.SamePlayer(uName, plain) then
+                local lvl = UnitLevel and UnitLevel(u) or nil
+                if UnitIsConnected and UnitIsConnected(u) then
+                    return "online", nil, (type(lvl) == "number" and lvl > 0) and lvl or nil
+                end
+                return "offline", nil, (type(lvl) == "number" and lvl > 0) and lvl or nil
+            end
+        end
+    end
+
+    -- 2) Friends list (same-faction exact Online/Offline + live zone + level)
+    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+        local nf = C_FriendList.GetNumFriends() or 0
+        for i = 1, nf do
+            local fi = C_FriendList.GetFriendInfoByIndex(i)
+            if fi and fi.name and (BM.PlainName(fi.name) or fi.name):lower() == low then
+                local z = (fi.connected and type(fi.area) == "string" and fi.area ~= "") and fi.area or nil
+                local l = (type(fi.level) == "number" and fi.level > 0) and fi.level or nil
+                return fi.connected and "online" or "offline", z, l
+            end
+        end
+    end
+
+    -- 3) Guild roster (same-faction exact Online/Offline + live zone + level)
+    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        local ng = GetNumGuildMembers() or 0
+        for i = 1, ng do
+            local gName, _, _, gLvl, _, gZone, _, _, gOnline = GetGuildRosterInfo(i)
+            if gName and (BM.PlainName(gName) or gName):lower() == low then
+                local z = (gOnline and type(gZone) == "string" and gZone ~= "") and gZone or nil
+                local l = (type(gLvl) == "number" and gLvl > 0) and gLvl or nil
+                return gOnline and "online" or "offline", z, l
+            end
+        end
+    end
+
+    -- 4) Active Bounty Master silent peer mesh (with live zone)
+    if BM.Sync and BM.Sync.GetPeerInfo then
+        local peer = BM.Sync.GetPeerInfo(plain)
+        if peer then
+            local z = (type(peer.zone) == "string" and peer.zone ~= "") and peer.zone or nil
+            return "online", z, nil
+        end
+    end
+
+    return nil, nil, nil
+end
+
+-- Sync all noted players against Party/Raid, Friends, Guild & Peer Mesh (zero HW-event requirement!)
+function Tracker.SyncAllPassivePresence(requestServerRefresh)
+    if requestServerRefresh then
+        local now = GetTime()
+        if (now - lastPassiveRefreshAt) >= 10.0 then
+            lastPassiveRefreshAt = now
+            if C_FriendList and C_FriendList.ShowFriends then
+                pcall(C_FriendList.ShowFriends)
+            end
+            if IsInGuild and IsInGuild() then
+                if C_GuildInfo and C_GuildInfo.GuildRoster then
+                    pcall(C_GuildInfo.GuildRoster)
+                elseif GuildRoster then
+                    pcall(GuildRoster)
+                end
+            end
+        end
+    end
+
+    if not (BM.db and BM.db.playerNotes) then return false end
+    local anyChanged = false
+    for k, rec in pairs(BM.db.playerNotes) do
+        if rec and rec.name then
+            local plain = BM.PlainName(rec.name) or rec.name
+            local low = plain:lower()
+            local st, z, lvl = ResolvePassivePresence(plain, low)
+            if st == "online" or st == "offline" then
+                RemoveFromWhoQueue(low)
+                if SyncNotePresenceRecord(k, st == "online", z, lvl) then
+                    anyChanged = true
+                end
+            end
+        end
+    end
+    if anyChanged then
+        BM.Fire("PRESENCE_CHANGED")
+    end
+    return anyChanged
+end
+
 function Tracker.CheckOnlineWho(name)
     if not (name and name ~= "") then return false end
+    if InCombatLockdown and InCombatLockdown() then return false end
     local now = GetTime()
-    if (now - lastWhoSentAt) < WHO_COOLDOWN then return false end
     local plain = BM.PlainName(name) or name
     local key = plain:lower()
+    if (now - lastWhoSentAt) < WHO_COOLDOWN then
+        -- Put at front of queue so the next click after cooldown checks this exact player first!
+        if not whoQueueSet[key] then
+            whoQueueSet[key] = true
+            table.insert(whoQueue, 1, { key = key, name = plain })
+            BM.Fire("PRESENCE_CHANGED")
+        end
+        return false
+    end
+    RemoveFromWhoQueue(key)
 
     -- Suppress ALL Blizzard frames listening to WHO_LIST_UPDATE (including WoW: Forever Looking for Group / WhoFrame!)
     SuppressBlizzardWhoFrames()
@@ -322,54 +595,131 @@ function Tracker.CheckOnlineWho(name)
         lastWhoSentAt = now
         if C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, true) end
         pcall(C_FriendList.SendWho, 'n-"' .. plain .. '"')
+        BM.Fire("PRESENCE_CHANGED")
         return true
     elseif SendWho then
         pendingWho = { key = key, name = plain, at = now }
         lastWhoSentAt = now
         if SetWhoToUI then pcall(SetWhoToUI, 1) end
         pcall(SendWho, 'n-"' .. plain .. '"')
+        BM.Fire("PRESENCE_CHANGED")
         return true
     end
     RestoreWhoFrames()
     return false
 end
 
--- Silently check the oldest unchecked same-faction noted player (must be called from a hardware click!)
-function Tracker.RefreshNextNotedPlayerWho()
-    if not (BM.db and BM.db.playerNotes) then return false end
+-- Pop and query the next queued noted player (MUST only be called from a real hardware event!)
+function Tracker.DrainWhoQueue()
+    if #whoQueue == 0 then return false end
+    if InCombatLockdown and InCombatLockdown() then return false end
     local now = GetTime()
+    if pendingWho and (now - (pendingWho.at or 0)) < 6.0 then return false end
     if (now - lastWhoSentAt) < WHO_COOLDOWN then return false end
-    local oldestRec, oldestAge = nil, -1
-    for _, rec in pairs(BM.db.playerNotes) do
-        if rec and rec.name and rec.side ~= "enemy" then
-            local k = (BM.PlainName(rec.name) or rec.name):lower()
-            local wc = whoCache[k]
-            local age = wc and (now - wc.t) or math.huge
-            if age > WHO_CACHE_TTL and age > oldestAge then
-                oldestRec = rec
-                oldestAge = age
+
+    while #whoQueue > 0 do
+        local item = table.remove(whoQueue, 1)
+        if item and item.key then
+            whoQueueSet[item.key] = nil
+            -- Skip if passive sources or parallel probe already resolved them (offline OR online with known zone)
+            local st, pz = ResolvePassivePresence(item.name, item.key)
+            local wc = whoCache[item.key]
+            local wcFresh = wc and (now - wc.t) <= WHO_CACHE_TTL
+            local alreadyDone = (st == "offline")
+                or (st == "online" and pz and pz ~= "")
+                or (wcFresh and wc.online == false)
+                or (wcFresh and wc.online == true and wc.zone and wc.zone ~= "")
+            if not alreadyDone then
+                return Tracker.CheckOnlineWho(item.name)
             end
         end
-    end
-    if oldestRec then
-        return Tracker.CheckOnlineWho(oldestRec.name)
     end
     return false
 end
 
-local function HandleWhoUpdate()
-    if not pendingWho then return end
-    if (GetTime() - (pendingWho.at or 0)) > 8 then
-        pendingWho = nil
-        RestoreWhoFrames()
-        return
+-- Queue all unchecked/stale same-faction noted players, fire parallel presence probes for ALL of them at once,
+-- and immediately run #1 /who inside the calling click for instant live zone!
+function Tracker.QueueNotesOnlineRefresh(force)
+    Tracker.SyncAllPassivePresence(true)
+    if not (BM.db and BM.db.playerNotes) then return 0 end
+
+    local now = GetTime()
+    local candidates = {}
+    for _, rec in pairs(BM.db.playerNotes) do
+        if rec and rec.name and rec.side ~= "enemy" then
+            local plain = BM.PlainName(rec.name) or rec.name
+            local low = plain:lower()
+            local passiveSt, passiveZone = ResolvePassivePresence(plain, low)
+            local resolvedPassive = (passiveSt == "offline") or (passiveSt == "online" and passiveZone and passiveZone ~= "")
+            if not resolvedPassive then
+                local wc = whoCache[low]
+                local age = wc and (now - wc.t) or math.huge
+                local missingZone = wc and wc.online and (not wc.zone or wc.zone == "")
+                if force or age > WHO_CACHE_TTL or missingZone then
+                    candidates[#candidates + 1] = { key = low, name = plain, age = age }
+                end
+            end
+        end
     end
-    local targetKey = pendingWho.key
+    table.sort(candidates, function(a, b)
+        if a.age ~= b.age then return a.age > b.age end
+        return a.name < b.name
+    end)
+
+    for i = 1, #candidates do
+        local c = candidates[i]
+        if not whoQueueSet[c.key] and not (pendingWho and pendingWho.key == c.key) then
+            whoQueueSet[c.key] = true
+            whoQueue[#whoQueue + 1] = { key = c.key, name = c.name }
+        end
+    end
+
+    if #candidates > 0 then
+        -- 1) Fire simultaneous invisible addon whisper probes for ALL candidates (0s cooldown, resolves offline & BM peers in ~0.15s, online non-BM in 1.65s!)
+        StartParallelPresenceProbes(candidates)
+        -- 2) Also fire /who for candidate #1 right inside this hardware click to fetch live zone for non-BM players
+        Tracker.DrainWhoQueue()
+        BM.Fire("PRESENCE_CHANGED")
+    end
+    return #candidates
+end
+
+function Tracker.GetWhoQueueStatus(name)
+    local now = GetTime()
+    local cdLeft = math.max(0, math.ceil(WHO_COOLDOWN - (now - lastWhoSentAt)))
+    local totalLeft = #whoQueue + ((pendingWho and (now - (pendingWho.at or 0)) <= 6.0) and 1 or 0)
+    if not name or name == "" then
+        return nil, cdLeft, totalLeft
+    end
+    local key = (BM.PlainName(name) or name):lower()
+    if (pendingWho and pendingWho.key == key and (now - (pendingWho.at or 0)) <= 6.0)
+        or (probePending[key] and (now - (probePending[key].at or 0)) <= 3.0)
+    then
+        return "checking", cdLeft, totalLeft
+    end
+    if whoQueueSet[key] then
+        return "queued", cdLeft, totalLeft
+    end
+    return nil, cdLeft, totalLeft
+end
+
+-- Silently check the oldest unchecked same-faction noted player (must be called from a hardware click!)
+function Tracker.RefreshNextNotedPlayerWho()
+    return Tracker.QueueNotesOnlineRefresh(false) > 0
+end
+
+local function HandleWhoUpdate()
+    local now = GetTime()
+    local num = (C_FriendList and C_FriendList.GetNumWhoResults and C_FriendList.GetNumWhoResults())
+        or (GetNumWhoResults and GetNumWhoResults()) or 0
+
+    -- Passively update EVERY noted player present in ANY /who result (even manual /who!)
+    local anyPassiveHit = false
+    local targetKey = pendingWho and pendingWho.key or nil
     local foundOnline = false
     local foundZone = nil
     local foundLevel = nil
-    local num = (C_FriendList and C_FriendList.GetNumWhoResults and C_FriendList.GetNumWhoResults())
-        or (GetNumWhoResults and GetNumWhoResults()) or 0
+
     for i = 1, num do
         local wName, wArea, wLvl
         if C_FriendList and C_FriendList.GetWhoInfo then
@@ -379,14 +729,41 @@ local function HandleWhoUpdate()
             local n, _, l, _, _, a = GetWhoInfo(i)
             wName, wArea, wLvl = n, a, l
         end
-        if wName and (BM.PlainName(wName) or wName):lower() == targetKey then
-            foundOnline = true
-            foundZone = (type(wArea) == "string" and wArea ~= "") and wArea or nil
-            foundLevel = (type(wLvl) == "number" and wLvl > 0) and wLvl or nil
-            break
+        if wName and wName ~= "" then
+            local lk = (BM.PlainName(wName) or wName):lower()
+            local z = (type(wArea) == "string" and wArea ~= "") and wArea or nil
+            local l = (type(wLvl) == "number" and wLvl > 0) and wLvl or nil
+            if targetKey and lk == targetKey then
+                foundOnline = true
+                foundZone = z
+                foundLevel = l
+            end
+            if BM.db and BM.db.playerNotes and BM.db.playerNotes[lk] then
+                probePending[lk] = nil
+                whoCache[lk] = { online = true, zone = z, level = l, t = now }
+                RemoveFromWhoQueue(lk)
+                SyncNotePresenceRecord(lk, true, z, l)
+                anyPassiveHit = true
+            end
         end
     end
-    whoCache[targetKey] = { online = foundOnline, zone = foundZone, t = GetTime() }
+
+    if not pendingWho then
+        if anyPassiveHit then
+            BM.Fire("PRESENCE_CHANGED")
+        end
+        return
+    end
+
+    if (now - (pendingWho.at or 0)) > 8 then
+        pendingWho = nil
+        RestoreWhoFrames()
+        if anyPassiveHit then BM.Fire("PRESENCE_CHANGED") end
+        return
+    end
+
+    probePending[targetKey] = nil
+    whoCache[targetKey] = { online = foundOnline, zone = foundZone, level = foundLevel, t = now }
     pendingWho = nil
     if C_Timer and C_Timer.After then
         C_Timer.After(0.15, RestoreWhoFrames)
@@ -395,14 +772,16 @@ local function HandleWhoUpdate()
     end
 
     -- Persist fresh live zone & level directly into the user's personal Player Note!
-    if foundOnline and BM.db and BM.db.playerNotes and BM.db.playerNotes[targetKey] then
-        local rec = BM.db.playerNotes[targetKey]
-        if foundZone then rec.zone = foundZone end
-        if foundLevel then rec.level = foundLevel end
-        rec.lastOnlineAt = time()
-    end
-
+    SyncNotePresenceRecord(targetKey, foundOnline, foundZone, foundLevel)
     BM.Fire("PRESENCE_CHANGED", targetKey, foundOnline, foundZone)
+
+    -- UI-only refresh after WHO_COOLDOWN so any queued badge/button countdown updates cleanly (never calls SendWho!)
+    if #whoQueue > 0 and C_Timer and C_Timer.After then
+        local waitSec = math.max(0.2, WHO_COOLDOWN - (GetTime() - lastWhoSentAt) + 0.15)
+        C_Timer.After(waitSec, function()
+            BM.Fire("PRESENCE_CHANGED")
+        end)
+    end
 end
 
 function Tracker.GetOnlineStatus(name, guid, side, contract)
@@ -416,55 +795,17 @@ function Tracker.GetOnlineStatus(name, guid, side, contract)
 
     local plain = BM.PlainName(name) or name
     local low = plain:lower()
-    if BM.Me and BM.IsMe(plain) then return "online", nil end
 
-    -- 1) Party / Raid live connection
-    if IsInGroup and IsInGroup() then
-        local raid = IsInRaid and IsInRaid()
-        local n = GetNumGroupMembers and GetNumGroupMembers() or 0
-        for i = 1, raid and n or (n - 1) do
-            local u = (raid and "raid" or "party") .. i
-            local uName = BM.UnitKey and BM.UnitKey(u)
-            if uName and BM.SamePlayer(uName, plain) then
-                if UnitIsConnected and UnitIsConnected(u) then
-                    return "online", nil
-                end
-                return "offline", nil
-            end
-        end
-    end
-
-    -- 2) Friends list (same-faction exact Online/Offline)
-    if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
-        local nf = C_FriendList.GetNumFriends() or 0
-        for i = 1, nf do
-            local fi = C_FriendList.GetFriendInfoByIndex(i)
-            if fi and fi.name and (BM.PlainName(fi.name) or fi.name):lower() == low then
-                return fi.connected and "online" or "offline", fi.area
-            end
-        end
-    end
-
-    -- 3) Guild roster (same-faction exact Online/Offline)
-    if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
-        local ng = GetNumGuildMembers() or 0
-        for i = 1, ng do
-            local gName, _, _, _, _, _, _, _, gOnline = GetGuildRosterInfo(i)
-            if gName and (BM.PlainName(gName) or gName):lower() == low then
-                return gOnline and "online" or "offline", nil
-            end
-        end
+    -- 1-3 + 5) Instant zero-cooldown sources: Self, Party/Raid, Friends, Guild, BountyMaster Peer Mesh
+    local passiveSt, passiveZone = ResolvePassivePresence(plain, low)
+    if passiveSt == "online" or passiveSt == "offline" then
+        return passiveSt, passiveZone
     end
 
     -- 4) Recent on-demand /who check cache
     local wc = whoCache[low]
     if wc and (GetTime() - wc.t) <= WHO_CACHE_TTL then
         return wc.online and "online" or "offline", wc.zone
-    end
-
-    -- 5) Active Bounty Master silent peer mesh
-    if BM.Sync and BM.Sync.IsPeerOnline and BM.Sync.IsPeerOnline(plain) then
-        return "online", nil
     end
 
     -- 6) Live local sighting (works for BOTH enemies & allies!)
@@ -918,10 +1259,12 @@ function Tracker.Start()
     end)
     BM.On("GROUP_ROSTER_UPDATE", function()
         ScheduleGroupCheck(false)
+        Tracker.SyncAllPassivePresence(false)
         BM.Fire("PRESENCE_CHANGED")
     end)
     BM.On("GROUP_JOINED", function()
         ScheduleGroupCheck(false)
+        Tracker.SyncAllPassivePresence(false)
         BM.Fire("PRESENCE_CHANGED")
     end)
     BM.On("GROUP_LEFT", function()
@@ -934,13 +1277,43 @@ function Tracker.Start()
         end
     end)
     BM.On("WHO_LIST_UPDATE", HandleWhoUpdate)
-    BM.On("FRIENDLIST_UPDATE", function() BM.Fire("PRESENCE_CHANGED") end)
-    BM.On("GUILD_ROSTER_UPDATE", function() BM.Fire("PRESENCE_CHANGED") end)
+    BM.On("FRIENDLIST_UPDATE", function()
+        Tracker.SyncAllPassivePresence(false)
+        BM.Fire("PRESENCE_CHANGED")
+    end)
+    BM.On("GUILD_ROSTER_UPDATE", function()
+        Tracker.SyncAllPassivePresence(false)
+        BM.Fire("PRESENCE_CHANGED")
+    end)
+
+    -- Taint-free hardware-event piggyback: whenever Player Notes queued multiple non-friend /who checks,
+    -- any natural mouse click in the world after the 5s server cooldown silently checks the next queued player!
+    if not worldMouseHooked and WorldFrame and WorldFrame.HookScript then
+        worldMouseHooked = true
+        WorldFrame:HookScript("OnMouseDown", function()
+            if #whoQueue > 0 then
+                Tracker.DrainWhoQueue()
+            end
+        end)
+    end
     BM.On("CHAT_MSG_SYSTEM", function(msg)
         if type(msg) == "string" and not BM.IsSecret(msg) then
             local id = msg:match("|Hdeathrecap:(%d+)")
             if id then lastRecapId = tonumber(id) end
+            HandleSystemProbeOffline(msg)
         end
+    end)
+    BM.Listen("PEER_PRESENCE_REPLY", function(sender, pZone, pLvl)
+        if not sender or sender == "" then return end
+        local plain = BM.PlainName(sender) or sender
+        local key = plain:lower()
+        local z = (type(pZone) == "string" and pZone ~= "") and pZone or nil
+        local l = (type(pLvl) == "number" and pLvl > 0) and pLvl or nil
+        probePending[key] = nil
+        whoCache[key] = { online = true, zone = z, level = l, t = GetTime() }
+        RemoveFromWhoQueue(key)
+        SyncNotePresenceRecord(key, true, z, l)
+        BM.Fire("PRESENCE_CHANGED", key, true, z)
     end)
     BM.On("PLAYER_DEAD", function()
         C_Timer.After(0.45, ResolveKillerFromDeath)

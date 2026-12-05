@@ -53,9 +53,17 @@ local function ApplyOnlineBadge(btn, name, guid, side, contract)
     if BM.Tracker and BM.Tracker.GetOnlineStatus then
         status, extra = BM.Tracker.GetOnlineStatus(name, guid, side, contract)
     end
+    local qState, cdLeft = nil, 0
+    if side ~= "enemy" and BM.Tracker and BM.Tracker.GetWhoQueueStatus then
+        qState, cdLeft = BM.Tracker.GetWhoQueueStatus(name)
+    end
     local label, bg, fg, brd = BM.L("ONLINE_UNKNOWN"), T.C.inset, T.C.dim, T.C.border
     local clickable = false
-    if status == "online" then
+    if qState == "checking" then
+        label = "..."
+        bg, fg, brd = { 0.24, 0.20, 0.12, 0.95 }, T.C.goldBright, T.C.gold
+        clickable = true
+    elseif status == "online" then
         if type(extra) == "string" and extra ~= "" then
             local zShort = (#extra > 18) and (extra:sub(1, 16) .. "..") or extra
             label = BM.L("ONLINE_YES") .. " • " .. zShort
@@ -73,6 +81,10 @@ local function ApplyOnlineBadge(btn, name, guid, side, contract)
         label = BM.L("ONLINE_SEEN", mins .. "m")
         bg, fg, brd = { 0.24, 0.20, 0.12, 0.92 }, T.C.goldBright, T.C.goldDim
         clickable = (side ~= "enemy")
+    elseif qState == "queued" then
+        label = (cdLeft and cdLeft > 0) and ("... " .. cdLeft .. "s") or BM.L("ONLINE_QUEUED")
+        bg, fg, brd = { 0.16, 0.14, 0.22, 0.92 }, T.C.goldBright, T.C.goldDim
+        clickable = true
     elseif side ~= "enemy" then
         label = BM.L("ONLINE_CHECK")
         bg, fg, brd = { 0.14, 0.13, 0.20, 0.92 }, T.C.goldBright, T.C.goldDim
@@ -1534,6 +1546,13 @@ local function BuildBoard()
             f.peerPill:SetPill(BM.L("BTN_SYNCING"), T.C.inset, T.C.goldBright, T.C.gold)
             C_Timer.After(1.4, function() if win and win:IsShown() then BM.RefreshBoard() end end)
         end
+        if BM.Tracker then
+            if activeTab == "notes" and BM.Tracker.QueueNotesOnlineRefresh then
+                BM.Tracker.QueueNotesOnlineRefresh(true)
+            elseif BM.Tracker.DrainWhoQueue then
+                BM.Tracker.DrainWhoQueue()
+            end
+        end
     end)
     f.syncBtn:SetPoint("RIGHT", f.postBtn, "LEFT", -6, 0)
 
@@ -1656,6 +1675,11 @@ local function BuildBoard()
         nb:SetScript("OnClick", function()
             BM.PlaySFX("click")
             activeTab = item.id
+            if item.id == "notes" and BM.Tracker and BM.Tracker.QueueNotesOnlineRefresh then
+                BM.Tracker.QueueNotesOnlineRefresh(false)
+            elseif BM.Tracker and BM.Tracker.DrainWhoQueue then
+                BM.Tracker.DrainWhoQueue()
+            end
             BM.RefreshBoard()
         end)
         nb:SetScript("OnEnter", function(self)
@@ -1789,6 +1813,7 @@ local function BuildBoard()
     for _, nd in ipairs(noteTagDefs) do
         local nb = T.Button(f.toolbar, BM.L(nd.lk), nd.w, 28, "ghost", function()
             noteTagFilter = nd.id
+            if BM.Tracker and BM.Tracker.DrainWhoQueue then BM.Tracker.DrainWhoQueue() end
             BM.RefreshBoard()
         end)
         nb:SetPoint("LEFT", nfx, 0)
@@ -1808,6 +1833,12 @@ local function BuildBoard()
     f.scroll = CreateFrame("ScrollFrame", "BountyMasterBoardScroll", f.main, "UIPanelScrollFrameTemplate")
     f.scroll:SetPoint("TOPLEFT", 12, -56)
     f.scroll:SetPoint("BOTTOMRIGHT", -28, 12)
+    f.scroll:HookScript("OnMouseWheel", function()
+        if BM.Tracker and BM.Tracker.DrainWhoQueue then BM.Tracker.DrainWhoQueue() end
+    end)
+    f:HookScript("OnMouseDown", function()
+        if BM.Tracker and BM.Tracker.DrainWhoQueue then BM.Tracker.DrainWhoQueue() end
+    end)
 
     f.content = CreateFrame("Frame", nil, f.scroll)
     f.content:SetSize(W - RAIL_W - 44, 400)
@@ -1962,10 +1993,21 @@ local function PopulateNoteCard(card, rec, cardW)
         card.sidePill:SetPill("PLAYER", T.C.inset, T.C.muted, T.C.border)
     end
 
-    local zPart = (rec.zone and rec.zone ~= "") and (rec.zone .. " • ") or ""
-    card.timeLbl:SetText(zPart .. BM.TimeAgo(rec.updated or rec.created or time()))
+    local noteContract = BM.TopContractOn and BM.TopContractOn(rec.name, rec.guid) or nil
+    local liveSt, liveExtra = "unknown", nil
+    if BM.Tracker and BM.Tracker.GetOnlineStatus then
+        liveSt, liveExtra = BM.Tracker.GetOnlineStatus(rec.name, rec.guid, rec.side, noteContract)
+    end
+    local displayZone = (liveSt == "online" and type(liveExtra) == "string" and liveExtra ~= "") and liveExtra or rec.zone
+    local zPart = (displayZone and displayZone ~= "") and (displayZone .. " • ") or ""
+    if liveSt == "online" then
+        card.timeLbl:SetText(zPart .. BM.L("ONLINE_NOW"))
+    else
+        local freshTs = math.max(tonumber(rec.lastOnlineAt) or 0, tonumber(rec.updated) or 0, tonumber(rec.created) or 0)
+        card.timeLbl:SetText(zPart .. BM.TimeAgo(freshTs > 0 and freshTs or time()))
+    end
     if card.onlineBtn then
-        ApplyOnlineBadge(card.onlineBtn, rec.name, rec.guid, rec.side, BM.TopContractOn and BM.TopContractOn(rec.name, rec.guid) or nil)
+        ApplyOnlineBadge(card.onlineBtn, rec.name, rec.guid, rec.side, noteContract)
     end
 
     card.editBtn:SetLabel(BM.L("BTN_EDIT_NOTE"))
@@ -2377,6 +2419,9 @@ function BM.OpenBoard(tab, focusKey)
     end
     f:Show()
     f:Raise()
+    if activeTab == "notes" and BM.Tracker and BM.Tracker.QueueNotesOnlineRefresh then
+        BM.Tracker.QueueNotesOnlineRefresh(false)
+    end
     BM.RefreshBoard()
 end
 
