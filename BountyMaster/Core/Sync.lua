@@ -703,6 +703,13 @@ function Sync.BroadcastTakeJob(c, entry)
         tostring(entry.takenAt or time()),
     }, ";")
     BroadcastMesh(msg, true)
+    -- Also whisper the poster directly so they ALWAYS get an instant acceptance notification even outside party/guild!
+    if c.poster and c.poster ~= "" and not BM.IsMe(c.poster) then
+        if BM.Tracker and BM.Tracker.SuppressOfflineSystemMsg then
+            BM.Tracker.SuppressOfflineSystemMsg(c.poster, 4.5)
+        end
+        SendAddon(msg, "WHISPER", c.poster)
+    end
 end
 
 -- ---------------------------------------------------------------------------

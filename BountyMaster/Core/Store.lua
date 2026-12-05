@@ -512,6 +512,26 @@ function BM.TakeJob(c)
     return true
 end
 
+local function NotifyMyBountyAccepted(c, hunterEntry, delaySec)
+    if BM.demoMode or not (BM.db and c and hunterEntry and c.state == "o") then return end
+    if not (c.poster and BM.IsMe and BM.IsMe(c.poster)) then return end
+    if not hunterEntry.name or BM.IsMe(hunterEntry.name) then return end
+    if hunterEntry.state ~= "active" or (hunterEntry.expiresAt or 0) <= time() then return end
+    BM.db.seenJobTakenKeys = BM.db.seenJobTakenKeys or {}
+    local hk = HunterKey(hunterEntry.name) or tostring(hunterEntry.name):lower()
+    local dKey = tostring(c.key or "") .. ":" .. hk .. ":" .. tostring(hunterEntry.takenAt or 0)
+    if BM.db.seenJobTakenKeys[dKey] then return end
+    BM.db.seenJobTakenKeys[dKey] = time()
+    local function fireNow()
+        BM.Fire("JOB_TAKEN_ON_MY_BOUNTY", c, hunterEntry)
+    end
+    if delaySec and delaySec > 0 and C_Timer and C_Timer.After then
+        C_Timer.After(delaySec, fireNow)
+    else
+        fireNow()
+    end
+end
+
 function BM.ApplyRemoteTakeJob(key, hunter, cls, lvl, takenAt)
     if BM.demoMode or not (BM.db and key and hunter) then return false end
     local c = BM.db.contracts[key]
@@ -529,7 +549,7 @@ function BM.ApplyRemoteTakeJob(key, hunter, cls, lvl, takenAt)
     if ex and ex.state == "active" and (ex.takenAt or 0) >= takenAt then return false end
     local _, activeCount = BM.ActiveHunters(c, now)
     if not (ex and ex.state == "active") and activeCount >= BM.MAX_HUNTERS then return false end
-    c.hunters[hk] = {
+    local newEntry = {
         name = BM.Sanitize(plain, 40),
         class = BM.ValidClass(cls),
         level = BM.ValidLevel(lvl),
@@ -537,8 +557,10 @@ function BM.ApplyRemoteTakeJob(key, hunter, cls, lvl, takenAt)
         expiresAt = expiresAt,
         state = "active",
     }
+    c.hunters[hk] = newEntry
     c.updated = now
     Touch()
+    NotifyMyBountyAccepted(c, newEntry, 0)
     return true
 end
 
@@ -1012,6 +1034,9 @@ function BM.UpsertRemote(data, fromSync)
                     local curH = existing.hunters[hk]
                     if not curH or (tonumber(h.takenAt) or 0) > (tonumber(curH.takenAt) or 0) then
                         existing.hunters[hk] = h
+                        if existing.state == "o" and h.state == "active" then
+                            NotifyMyBountyAccepted(existing, h, 2.5)
+                        end
                     end
                 end
             end

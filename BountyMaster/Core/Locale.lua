@@ -172,6 +172,9 @@ local LOCALES = {
         ALERT_CLAIM_MINE_K   = "YOUR BOUNTY WAS FULFILLED — PAY AT MAILBOX!",
         ALERT_CLAIM_YOU_K    = "CONTRACT FULFILLED BY YOU!",
         ALERT_CLAIM_GLOB_K   = "GLOBAL BOUNTY CLAIMED",
+        ALERT_JOB_TAKEN_K    = "YOUR BOUNTY WAS ACCEPTED!",
+        ALERT_JOB_TAKEN_S    = "Bounty Hunter %s accepted your contract on %s! (Hunt started • 1h)",
+        ALERT_JOB_TAKEN_BTN  = "My Contracts",
 
         -- Minimap Tooltip
         TIP_ACTIVE           = "Global Active Bounties:",
@@ -489,6 +492,9 @@ local LOCALES = {
         ALERT_CLAIM_MINE_K   = "BOUNTYN TAMAMLANDI — MAILBOX'TAN ÖDE!",
         ALERT_CLAIM_YOU_K    = "KONTRATI SEN TAMAMLADIN!",
         ALERT_CLAIM_GLOB_K   = "GLOBAL BOUNTY TAMAMLANDI",
+        ALERT_JOB_TAKEN_K    = "BOUNTY İLANIN KABUL EDİLDİ!",
+        ALERT_JOB_TAKEN_S    = "Bounty Hunter %s, %s üzerindeki ilanını kabul etti! (Av başladı • 1 sa)",
+        ALERT_JOB_TAKEN_BTN  = "İlanlarım",
 
         -- Minimap Tooltip
         TIP_ACTIVE           = "Global Aktif Bountyler:",

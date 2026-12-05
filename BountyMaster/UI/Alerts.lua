@@ -706,6 +706,38 @@ function Alerts.Start()
         ShowWantedDrama(b)
     end)
 
+    BM.Listen("JOB_TAKEN_ON_MY_BOUNTY", function(c, h)
+        if not (c and h and h.name) then return end
+        local hunterDisp = BM.ColorName(h.name, h.class)
+        local targetDisp = BM.ColorName(c.target, c.class)
+        local hunterPlain = BM.ShortDisplay(h.name)
+        local activeCount = 1
+        if BM.ActiveHunters then
+            local _, cnt = BM.ActiveHunters(c)
+            activeCount = cnt or 1
+        end
+        local pillTxt = ("%d/%d HUNTERS"):format(tonumber(activeCount) or 1, BM.MAX_HUNTERS or 10)
+        local clsTxt = (h.class and BM.CLASSES[h.class]) and (" " .. BM.CLASSES[h.class]) or ""
+        local lvlTxt = (h.level and h.level > 0) and ("  |cFF9A92A6Lvl " .. h.level .. clsTxt .. "|r") or ""
+        Alerts.Push({
+            kind = "claim",
+            sfx = "job_taken",
+            kicker = BM.L("ALERT_JOB_TAKEN_K"),
+            title = hunterDisp .. lvlTxt,
+            sub = BM.L("ALERT_JOB_TAKEN_S", hunterPlain, targetDisp),
+            gold = pillTxt,
+            class = h.class,
+            level = h.level,
+            duration = 9.5,
+            openTab = "mine",
+            actionLabel = BM.L("ALERT_JOB_TAKEN_BTN"),
+            onAction = function()
+                if BM.OpenBoard then BM.OpenBoard("mine", c.key) end
+            end,
+        })
+        BM.Print(("|cFF38B27A%s|r %s"):format(BM.L("ALERT_JOB_TAKEN_K"), BM.L("ALERT_JOB_TAKEN_S", hunterDisp, targetDisp)))
+    end)
+
     BM.Listen("JOB_FAILED", function(c, reason, winnerName)
         if not c then return end
         local isClaimed = (reason == "claimed")

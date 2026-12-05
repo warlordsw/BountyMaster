@@ -349,6 +349,15 @@ function BM.PlaySFX(kind)
             C_Timer.After(0.72, function() pcall(PlaySound, k3, "Master") end)
         end
         return
+    elseif kind == "job_taken" then
+        -- Crisp war-drum + gold coin clink when a Bounty Hunter accepts YOUR contract!
+        local k1 = (SOUNDKIT and (SOUNDKIT.PVP_ENTER_QUEUE or SOUNDKIT.IG_QUEST_LIST_COMPLETE)) or 8458
+        local k2 = (SOUNDKIT and (SOUNDKIT.LOOT_WINDOW_COIN_SOUND or SOUNDKIT.MONEY_FRAME_OPEN)) or 120
+        pcall(PlaySound, k1, "Master")
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.22, function() pcall(PlaySound, k2, "Master") end)
+        end
+        return
     end
     local kit
     if kind == "new" or kind == "friendly" then
