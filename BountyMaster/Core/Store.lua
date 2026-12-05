@@ -442,6 +442,18 @@ function BM.AuditHunterJobs(now)
                     h.failedAt = h.expiresAt or now
                     changed = true
                     if me and BM.SamePlayer(h.name, me) then
+                        -- Drop any un-flushed TAKE_JOB for this expired hunt so logout never uploads a stale job
+                        if BM.db and type(BM.db.companionOut) == "table" then
+                            for idx = #BM.db.companionOut, 1, -1 do
+                                local ev = BM.db.companionOut[idx]
+                                if type(ev) == "table" and ev.type == "TAKE_JOB" and type(ev.data) == "table"
+                                    and ev.data.key == c.key
+                                    and (tonumber(ev.data.takenAt) or 0) <= (h.takenAt or now)
+                                then
+                                    table.remove(BM.db.companionOut, idx)
+                                end
+                            end
+                        end
                         BM.Fire("JOB_FAILED", c, "timeout", nil)
                     end
                 end

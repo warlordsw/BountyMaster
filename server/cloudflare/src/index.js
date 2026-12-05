@@ -503,10 +503,41 @@ async function handleTakeJobEvent(db, ev, now) {
 
   const hunters = parseHunters(c.hunters_json, now);
   const ex = hunters[hk];
+
+  // Respect the real client takenAt timestamp (clamped to [contract.created-60, now]) so a TAKE_JOB flushed
+  // hours later on logout NEVER resurrects an already-timed-out hunt with a fresh 1-hour timer!
+  const rawTakenAt = Math.floor(Number(d.takenAt) || 0);
+  const minAllowedTaken = Math.max(0, (Number(c.created) || now) - 60);
+  const takenAt = rawTakenAt > 0
+    ? Math.min(now, Math.max(minAllowedTaken, rawTakenAt))
+    : now;
+  const expiresAt = takenAt + JOB_DURATION_SEC;
+
+  if (ex && (Number(ex.takenAt) || 0) >= takenAt) {
+    return { ok: true, skippedStale: true };
+  }
+  if (expiresAt <= now) {
+    hunters[hk] = {
+      name: hunter,
+      class: cleanStr(d.class || "", 20) || undefined,
+      level: Math.max(0, Math.min(80, Number(d.level) || 0)),
+      takenAt,
+      expiresAt,
+      state: "failed_timeout",
+      failReason: "timeout",
+      failedAt: expiresAt,
+    };
+    await db
+      .prepare("UPDATE contracts SET hunters_json = ?, updated = ? WHERE key = ?")
+      .bind(JSON.stringify(hunters), now, key)
+      .run();
+    return { ok: true, key, alreadyTimedOut: true };
+  }
+
   if (ex && ex.state === "active" && (ex.expiresAt || 0) > now) {
     return { ok: true, alreadyActive: true };
   }
-  if (ex && ex.state === "failed_timeout" && ex.failedAt && now - ex.failedAt < JOB_RETRY_CD_SEC) {
+  if (ex && ex.state === "failed_timeout" && ex.failedAt && takenAt - ex.failedAt < JOB_RETRY_CD_SEC) {
     return { ok: false, error: "retry_cooldown_15m" };
   }
   const activeCount = Object.values(hunters).filter((h) => h && h.state === "active" && (h.expiresAt || 0) > now).length;
@@ -518,8 +549,8 @@ async function handleTakeJobEvent(db, ev, now) {
     name: hunter,
     class: cleanStr(d.class || "", 20) || undefined,
     level: Math.max(0, Math.min(80, Number(d.level) || 0)),
-    takenAt: now,
-    expiresAt: now + JOB_DURATION_SEC,
+    takenAt,
+    expiresAt,
     state: "active",
   };
   await db
