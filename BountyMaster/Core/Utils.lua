@@ -338,8 +338,20 @@ end
 function BM.PlaySFX(kind)
     if not (BM.db and BM.db.sound) then return end
     if not PlaySound then return end
+    if kind == "wanted" then
+        -- Unmistakable multi-hit danger alarm when a bounty is placed on YOUR head!
+        local k1 = (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959
+        local k2 = (SOUNDKIT and (SOUNDKIT.PVP_THROUGH_QUEUE or SOUNDKIT.READY_CHECK)) or 8459
+        local k3 = (SOUNDKIT and (SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.READY_CHECK)) or 8960
+        pcall(PlaySound, k1, "Master")
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.32, function() pcall(PlaySound, k2, "Master") end)
+            C_Timer.After(0.72, function() pcall(PlaySound, k3, "Master") end)
+        end
+        return
+    end
     local kit
-    if kind == "new" then
+    if kind == "new" or kind == "friendly" then
         kit = (SOUNDKIT and (SOUNDKIT.IG_QUEST_LOG_OPEN or SOUNDKIT.MONEY_FRAME_OPEN)) or 844
     elseif kind == "near" or kind == "group" then
         kit = (SOUNDKIT and (SOUNDKIT.READY_CHECK or SOUNDKIT.RAID_WARNING)) or 8960

@@ -22,6 +22,8 @@ local function RefreshCompanionTexts(f)
     end
     f.dlTitle:SetText(L("COMP_DL_TITLE"))
     f.dlHint:SetText(L("COMP_DL_HINT"))
+    if f.trustHdr then f.trustHdr:SetText(L("COMP_TRUST_HDR")) end
+    if f.trustBody then f.trustBody:SetText(L("COMP_TRUST_BODY")) end
     f.copyBtn:SetLabel(L("COMP_BTN_COPY"))
     f.copyFeedback:SetText(L("COMP_SRC_LINE"))
     if f.dontShow and f.dontShow.title then
@@ -51,7 +53,7 @@ local function BuildCompanionModal()
     if modal then return modal end
 
     local f = CreateFrame("Frame", "BountyMasterCompanionModal", UIParent)
-    f:SetSize(768, 636)
+    f:SetSize(768, 706)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -169,7 +171,7 @@ local function BuildCompanionModal()
 
     -- Download & Trust Box
     local dlBox = CreateFrame("Frame", nil, f)
-    dlBox:SetHeight(118)
+    dlBox:SetHeight(188)
     dlBox:SetPoint("TOPLEFT", 18, -434)
     dlBox:SetPoint("TOPRIGHT", -18, -434)
     T.Box(dlBox, T.C.rail, T.C.goldDim, T.C.gold)
@@ -183,6 +185,27 @@ local function BuildCompanionModal()
     f.dlHint:SetPoint("TOPLEFT", f.dlTitle, "BOTTOMLEFT", 0, -4)
     f.dlHint:SetWidth(708)
     f.dlHint:SetJustifyH("LEFT")
+
+    -- Prominent VirusTotal & Open-Source Security Verification Strip
+    f.trustBox = CreateFrame("Frame", nil, dlBox)
+    f.trustBox:SetHeight(64)
+    f.trustBox:SetPoint("TOPLEFT", 12, -62)
+    f.trustBox:SetPoint("TOPRIGHT", -12, -62)
+    T.Box(f.trustBox, T.C.emeraldSoft, T.C.emerald)
+
+    f.trustHdr = f.trustBox:CreateFontString(nil, "OVERLAY")
+    T.Font(f.trustHdr, 10, T.C.emerald)
+    f.trustHdr:SetPoint("TOPLEFT", 10, -7)
+    f.trustHdr:SetWidth(688)
+    f.trustHdr:SetJustifyH("LEFT")
+    f.trustHdr:SetWordWrap(false)
+
+    f.trustBody = f.trustBox:CreateFontString(nil, "OVERLAY")
+    T.Font(f.trustBody, 9, T.C.ivory)
+    f.trustBody:SetPoint("TOPLEFT", f.trustHdr, "BOTTOMLEFT", 0, -4)
+    f.trustBody:SetWidth(688)
+    f.trustBody:SetJustifyH("LEFT")
+    f.trustBody:SetSpacing(2)
 
     -- Note: T.Input returns the EditBox frame directly!
     f.urlBox = T.Input(dlBox, 518, 30, 120, nil)
