@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 import zipfile
 
-VERSION = "1.5.15"
+VERSION = "1.5.16"
 GITHUB_REPO = "warlordsw/BountyMaster"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_LATEST_WEB = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -2845,7 +2845,10 @@ class CompanionApp:
         prev_wow = is_wow_running()
         last_mtimes = self._snapshot_sv_mtimes()
         while not self.stop_event.is_set():
-            self.run_one_sync()
+            try:
+                self.run_one_sync()
+            except Exception as exc:
+                print(f"[SyncLoop] Recoverable error: {exc}")
             last_mtimes = self._snapshot_sv_mtimes()
             prev_wow = is_wow_running()
             target_wait = self.interval if prev_wow else max(self.interval, IDLE_POLL_INTERVAL_SEC)

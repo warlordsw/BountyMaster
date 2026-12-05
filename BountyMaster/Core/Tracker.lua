@@ -400,6 +400,15 @@ local function EnsureProbeChatFilter()
     end)
 end
 
+-- Public helper so Sync.lua can silently whisper online peers without ever printing "No player named..." if one logged off
+function Tracker.SuppressOfflineSystemMsg(name, durationSec)
+    if not name or name == "" then return end
+    EnsureProbeChatFilter()
+    local plain = BM.PlainName(name) or name
+    local key = plain:lower()
+    probeSuppressUntil[key] = GetTime() + (tonumber(durationSec) or 4.5)
+end
+
 local function HandleSystemProbeOffline(msg)
     local low, plain = ExtractOfflineProbeName(msg)
     if not low then return end

@@ -610,7 +610,30 @@ function BM.IngestCompanionData()
         end
         BM.db.companionOut = remaining
     end
-    local incoming = (ext and type(ext.contracts) == "table" and #ext.contracts > 0) and ext.contracts or BM.db.companionIn
+    local incoming = (ext and type(ext.contracts) == "table") and ext.contracts or BM.db.companionIn
+    -- If ext is a fresh server snapshot (<= 300s old), prune remote open contracts that were withdrawn/closed on the server!
+    if ext and ext.connected and type(ext.contracts) == "table" and (time() - (tonumber(ext.lastSync) or 0)) <= 300 then
+        local remoteOpenKeys = {}
+        for i = 1, #ext.contracts do
+            local item = ext.contracts[i]
+            if type(item) == "table" and item.poster and item.id and (item.state or "o") == "o" then
+                remoteOpenKeys[item.poster .. "#" .. tostring(item.id)] = true
+                if type(item.key) == "string" then remoteOpenKeys[item.key] = true end
+            end
+        end
+        local syncTs = tonumber(ext.lastSync) or time()
+        for k, c in pairs(BM.db.contracts) do
+            if type(c) == "table" and c.state == "o" and not remoteOpenKeys[k] then
+                -- Keep brand-new local posts made AFTER the snapshot, or unacked own posts still waiting in companionOut
+                local isOwn = BM.Me and BM.IsMe(c.poster)
+                local createdTs = tonumber(c.created) or 0
+                if (not isOwn) and createdTs > 0 and createdTs < (syncTs - 30) then
+                    c.state = "x"
+                    c.closedAt = syncTs
+                end
+            end
+        end
+    end
     if type(incoming) == "table" and #incoming > 0 then
         for i = 1, #incoming do
             local item = incoming[i]
@@ -918,6 +941,31 @@ function BM.UpsertRemote(data, fromSync)
     local key = data.poster .. "#" .. tostring(data.id)
     local existing = map[key]
     local now = time()
+
+    -- Reconcile chat-channel placeholder (no GUID, slightly different timestamp id) with authoritative addon/server contract
+    if not existing and (data.state or "o") == "o" then
+        local inCreated = tonumber(data.created) or now
+        for oldK, oldC in pairs(map) do
+            if type(oldC) == "table" and oldC.state == "o"
+                and BM.SamePlayer(oldC.poster, data.poster)
+                and BM.SamePlayer(oldC.target, data.target)
+                and math.abs((tonumber(oldC.created) or now) - inCreated) <= 180
+            then
+                if (not oldC.guid or oldC.guid == "") and type(data.guid) == "string" and data.guid ~= "" then
+                    -- Upgrade placeholder key -> authoritative key from whisper/server
+                    map[oldK] = nil
+                    oldC.key = key
+                    oldC.id = tonumber(data.id) or oldC.id
+                    oldC.guid = data.guid
+                    map[key] = oldC
+                    existing = oldC
+                else
+                    existing = oldC
+                end
+                break
+            end
+        end
+    end
 
     if existing then
         local curRank = STATE_RANK[existing.state] or 0

@@ -26,7 +26,7 @@ local lastGlobalSync = 0
 local PEER_TTL = 30 * 60
 local PING_COOLDOWN = 12 * 60
 local GLOBAL_PING_GAP = 2.5
-local CHAT_GAP = 8
+local CHAT_GAP = 1.2
 local BUDGET_MAX, BUDGET_WIN = 30, 10
 local MAX_BUNDLE_SEND = 20
 
@@ -264,11 +264,89 @@ function Sync.PeerCount()
     return n
 end
 
-local function BroadcastMesh(payload)
+-- Collect recently active same-faction BountyMaster peers for instant zero-/reload addon whisper relay
+local function CollectActivePeerTargets(maxTargets)
+    local out = {}
+    local seen = {}
+    local nowGt = GetTime()
+    local nowEp = time()
+    local myFac = (UnitFactionGroup and UnitFactionGroup("player")) or "Unknown"
+    local cap = maxTargets or 18
+
+    local function add(name)
+        if #out >= cap or not name or name == "" or BM.IsMe(name) then return end
+        local plain = BM.PlainName(name)
+        if not plain or plain == "" then return end
+        local low = plain:lower()
+        if seen[low] then return end
+        seen[low] = true
+        out[#out + 1] = plain
+    end
+
+    -- 1) Live peers heard in this session
+    for pName, info in pairs(peers) do
+        if info and (nowGt - (info.t or 0)) <= PEER_TTL then
+            add(pName)
+        end
+    end
+    -- 2) Fresh global same-faction scouts from Companion R2 snapshot
+    if type(BM.globalLayerScouts) == "table" then
+        for _, sc in ipairs(BM.globalLayerScouts) do
+            if type(sc) == "table" and sc.name and (nowEp - (tonumber(sc.updated) or 0)) <= 1800 then
+                local sf = sc.faction
+                if not sf or sf == "Unknown" or sf == myFac then
+                    add(sc.name)
+                end
+            end
+        end
+    end
+    -- 3) Same-faction players in Player Notes & recent contract posters (for friends outside party/guild!)
+    if BM.db and type(BM.db.playerNotes) == "table" then
+        for _, rec in pairs(BM.db.playerNotes) do
+            if rec and rec.name and rec.side ~= "enemy" then
+                add(rec.name)
+            end
+        end
+    end
+    if BM.db and type(BM.db.contracts) == "table" then
+        for _, c in pairs(BM.db.contracts) do
+            if c and c.poster and (nowEp - (tonumber(c.updated or c.created) or 0)) <= 7200 then
+                local pf = c.posterFaction
+                if not pf or pf == "Unknown" or pf == myFac then
+                    add(c.poster)
+                end
+            end
+        end
+    end
+    return out
+end
+
+local function BroadcastToKnownPeers(payload, maxTargets)
+    if BM.demoMode or type(payload) ~= "string" or #payload == 0 then return end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+    local targets = CollectActivePeerTargets(maxTargets or 18)
+    for i = 1, #targets do
+        local target = targets[i]
+        local delay = (i - 1) * 0.05
+        local function sendOne()
+            if BM.Tracker and BM.Tracker.SuppressOfflineSystemMsg then
+                BM.Tracker.SuppressOfflineSystemMsg(target, 4.5)
+            end
+            SendAddon(payload, "WHISPER", target)
+        end
+        if delay <= 0 or not (C_Timer and C_Timer.After) then
+            sendOne()
+        else
+            C_Timer.After(delay, sendOne)
+        end
+    end
+end
+
+local function BroadcastMesh(payload, includePeers)
     -- Note: Both "YELL" and "CHANNEL" are unsupported by C_ChatInfo.SendAddonMessage in WoW: Forever 16001
     -- (the client falls back to enum 0 = PARTY and prints "You aren't in a party." in system chat!).
-    -- Global sync uses Live Sync Companion + #BountyMaster chat announcements + whisper peer discovery,
-    -- while silent addon broadcasts use strictly-guarded group/guild distributions only.
+    -- Global sync uses Live Sync Companion + #BountyMaster chat announcements + silent whisper peer relay,
+    -- while silent addon broadcasts use strictly-guarded group/guild distributions + active peers.
     if IsInGroup and IsInGroup() then
         if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
             SendAddon(payload, "INSTANCE_CHAT")
@@ -280,6 +358,9 @@ local function BroadcastMesh(payload)
     end
     if IsInGuild and IsInGuild() then
         SendAddon(payload, "GUILD")
+    end
+    if includePeers then
+        BroadcastToKnownPeers(payload)
     end
 end
 
@@ -361,7 +442,7 @@ function Sync.FormatChannelWithdraw(c)
 end
 
 function Sync.BroadcastContract(c, channelAnnounce)
-    BroadcastMesh(EncodeContract(c))
+    BroadcastMesh(EncodeContract(c), true)
     if channelAnnounce then
         local ok, info = Sync.SendToBountyChannel(Sync.FormatChannelPost(c))
         if not ok and info then BM.Print(info) end
@@ -370,7 +451,7 @@ end
 
 function Sync.BroadcastPot(c, backer, copper, channelAnnounce)
     local msg = table.concat({ "T", PROTO, BM.Sanitize(c.poster, 26), tostring(c.id), tostring(copper) }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
     if channelAnnounce and copper > 0 then
         Sync.SendToBountyChannel(Sync.FormatChannelPot(c, copper))
     end
@@ -378,7 +459,7 @@ end
 
 function Sync.BroadcastWithdraw(c)
     local msg = table.concat({ "W", PROTO, BM.Sanitize(c.poster, 26), tostring(c.id) }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
     if BM.db and BM.db.channelAnnounce then
         Sync.SendToBountyChannel(Sync.FormatChannelWithdraw(c))
     end
@@ -391,12 +472,12 @@ function Sync.BroadcastFulfil(c, victimGUID)
         "F", PROTO, BM.Sanitize(c.poster, 24), tostring(c.id),
         BM.Sanitize(c.doneZone or c.zone or "", 24), g, tostring(myLvl),
     }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
 end
 
 function Sync.BroadcastPaid(c)
     local msg = table.concat({ "D", PROTO, BM.Sanitize(c.poster, 26), tostring(c.id) }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
 end
 
 -- Hunter broadcasts verified receipt ("r") or missing payment dispute ("n")
@@ -586,7 +667,7 @@ function Sync.RequestGlobalSync(manual)
     local zone = BM.CurrentZone()
     local lid, lnum = BM.GetMyLayer()
     local msg = table.concat({ "Q", PROTO, BM.Sanitize(zone, 30), tostring(lid), tostring(lnum) }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
     BM.Fire("SYNC_PULSE")
     return true
 end
@@ -621,7 +702,7 @@ function Sync.BroadcastTakeJob(c, entry)
         tostring(entry.level or 0),
         tostring(entry.takenAt or time()),
     }, ";")
-    BroadcastMesh(msg)
+    BroadcastMesh(msg, true)
 end
 
 -- ---------------------------------------------------------------------------
