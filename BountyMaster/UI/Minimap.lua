@@ -198,9 +198,11 @@ BM.On("PLAYER_LOGIN", function()
 
     BM.Print(("v%s loaded (Silent Global Network). Type |cFFF2CE74/bm|r or |cFFF2CE74/bm companion|r for Live Sync info."):format(BM.VERSION))
 
-    -- On login/reload: show Companion onboarding if needed (opens Board after), otherwise open main Board directly
+    -- Only auto-open the UI ONCE on brand-new first install (never again on subsequent logins/reloads)
     C_Timer.After(0.6, function()
-        if BM.db and not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
+        if not (BM.db and not BM.db.firstInstallWelcomeDone) then return end
+        BM.db.firstInstallWelcomeDone = true
+        if not BM.db.hideCompanionPrompt and not (BM.IsCompanionConnected and BM.IsCompanionConnected()) then
             if BM.OpenCompanionModal then
                 BM.OpenCompanionModal({ openBoardAfter = true })
             end

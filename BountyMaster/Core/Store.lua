@@ -46,6 +46,7 @@ local DB_DEFAULTS = {
     flagged = {},                 -- [lowerPlainName] = { at = ts, count = n, reason = str } (detected spoofers)
     leaderboard = {},             -- [plainName] = { name, class, level, rep, kills, doubleKills, paid, strikes, updated }
     hideCompanionPrompt = false,  -- Hide auto Live Sync welcome popup on login
+    firstInstallWelcomeDone = false, -- Only auto-open Bounty Master UI once on brand-new first install
     companion = {                 -- Written by external open-source Bounty Master Live Sync Companion
         connected = false,
         lastSync = 0,
@@ -329,11 +330,17 @@ function BM.GetAllPlayerNotes(filterTag, search)
 end
 
 function BM.InitStore()
+    local hadPriorDB = (type(BountyMasterDB) == "table" and next(BountyMasterDB) ~= nil)
+    local hadWelcomeFlag = hadPriorDB and (BountyMasterDB.firstInstallWelcomeDone ~= nil)
     BountyMasterDB = BountyMasterDB or {}
     for k, v in pairs(DB_DEFAULTS) do
         if BountyMasterDB[k] == nil then
             BountyMasterDB[k] = (type(v) == "table") and CopyTable(v) or v
         end
+    end
+    -- Existing installs upgrading to this version already saw the UI before — don't pop it up again on login
+    if hadPriorDB and not hadWelcomeFlag then
+        BountyMasterDB.firstInstallWelcomeDone = true
     end
     BountyMasterCharDB = BountyMasterCharDB or {}
     for k, v in pairs(CHAR_DEFAULTS) do
@@ -1104,17 +1111,22 @@ function BM.UpsertRemote(data, fromSync)
     return c, true
 end
 
-function BM.CountMyOpenBounties()
+function BM.GetMyOpenBounties()
     local me = BM.Me()
-    if not me then return 0 end
+    local list = {}
+    if not me then return list end
     local now = time()
-    local n = 0
     for _, c in pairs(BM.ActiveMap()) do
         if c.state == "o" and (not c.expires or c.expires == 0 or c.expires > now) and BM.SamePlayer(c.poster, me) then
-            n = n + 1
+            list[#list + 1] = c
         end
     end
-    return n
+    table.sort(list, function(a, b) return (a.created or 0) > (b.created or 0) end)
+    return list
+end
+
+function BM.CountMyOpenBounties()
+    return #BM.GetMyOpenBounties()
 end
 
 -- Post a bounty on ANY verified player (enemy OR same faction — target or recent killer, requires real GUID!)

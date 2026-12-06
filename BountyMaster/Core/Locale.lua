@@ -150,6 +150,13 @@ local LOCALES = {
         POST_NOTE_HDR        = "REASON / INTEL NOTE",
         POST_SUBMIT          = "POST BOUNTY",
         POST_SUBMIT_MARK     = "POST MARK (2x REP)",
+        SLOTCAP_TITLE        = "BOUNTY SLOTS FULL (%d/%d)",
+        SLOTCAP_SUB_TARGET   = "You already have %d active bounties. Delete one below to post a bounty on %s without losing your target!",
+        SLOTCAP_SUB_GENERIC  = "You already have %d active bounties. Delete one below to free a slot immediately:",
+        SLOTCAP_BTN_DELETE   = "Delete",
+        SLOTCAP_BTN_MANAGE   = "Manage (%d/%d)",
+        SLOTCAP_FREED        = "Removed bounty on %s! Slot freed (%d/%d) — click POST BOUNTY now.",
+        SLOTCAP_BTN_CLOSE    = "Close",
 
         -- Payout Panel
         PAY_TITLE            = "BOUNTY FULFILLED — PAYOUT DUE!",
@@ -470,6 +477,13 @@ local LOCALES = {
         POST_NOTE_HDR        = "SEBEP / İSTİHBARAT NOTU",
         POST_SUBMIT          = "BOUNTY KOY",
         POST_SUBMIT_MARK     = "İŞARET KOY (2x REP)",
+        SLOTCAP_TITLE        = "BOUNTY HAKKIN DOLU (%d/%d)",
+        SLOTCAP_SUB_TARGET   = "Zaten %d aktif bountyn var. Hedefi kaybetmeden %s için bounty koymak için aşağıdan birini sil!",
+        SLOTCAP_SUB_GENERIC  = "Zaten %d aktif bountyn var. Hemen yer açmak için aşağıdan birini sil:",
+        SLOTCAP_BTN_DELETE   = "Sil",
+        SLOTCAP_BTN_MANAGE   = "Aktifler (%d/%d)",
+        SLOTCAP_FREED        = "%s üzerindeki bounty silindi! Yer açıldı (%d/%d) — şimdi BOUNTY KOY'a basabilirsin.",
+        SLOTCAP_BTN_CLOSE    = "Kapat",
 
         -- Payout Panel
         PAY_TITLE            = "BOUNTY TAMAMLANDI — ÖDEME BEKLİYOR!",

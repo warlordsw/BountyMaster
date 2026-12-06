@@ -8,8 +8,30 @@ local T = BM.Theme
 
 local modal
 local potModal
+local slotCapModal
 local selectedTarget = nil -- { name, guid, side, class, race, level }
 local selectedDays = 5
+
+local function IsTargetAlreadyMyOpenBounty(targetInfo)
+    if not (targetInfo and (targetInfo.name or targetInfo.guid)) then return false end
+    local myList = BM.GetMyOpenBounties and BM.GetMyOpenBounties() or {}
+    for _, c in ipairs(myList) do
+        if (targetInfo.name and BM.SamePlayer(c.target, targetInfo.name))
+            or (targetInfo.guid and c.guid and c.guid == targetInfo.guid)
+        then
+            return true
+        end
+    end
+    return false
+end
+
+local function IsPostCapReached(targetInfo)
+    local maxCap = BM.MAX_OPEN_PER_POSTER or 2
+    local myOpen = BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0
+    if myOpen < maxCap then return false end
+    if IsTargetAlreadyMyOpenBounty(targetInfo) then return false end
+    return true
+end
 
 local function BuildPostModal()
     if modal then return modal end
@@ -313,6 +335,12 @@ local function BuildPostModal()
             f.status:SetText("|cFFE5484DSelect a real player first (target them in-game, pick Last Killer, or click a nearby player).|r")
             return
         end
+        if IsPostCapReached(selectedTarget) then
+            BM.PlaySFX("click")
+            f:RefreshCapState()
+            if BM.OpenSlotCapModal then BM.OpenSlotCapModal(selectedTarget) end
+            return
+        end
         local copper = 0
         if selectedTarget.side ~= "friendly" then
             local g = tonumber(f.goldBox:GetText()) or 0
@@ -349,6 +377,36 @@ local function BuildPostModal()
         f:Hide()
     end)
     f.submitBtn:SetPoint("BOTTOMRIGHT", -pad, 14)
+
+    f.manageCapBtn = T.Button(f, "", 142, 32, "crimson", function()
+        BM.PlaySFX("click")
+        if BM.OpenSlotCapModal then BM.OpenSlotCapModal(selectedTarget) end
+    end)
+    f.manageCapBtn:SetPoint("RIGHT", f.submitBtn, "LEFT", -10, 0)
+    f.manageCapBtn:Hide()
+
+    function f:RefreshCapState(keepStatus)
+        local maxCap = BM.MAX_OPEN_PER_POSTER or 2
+        local myOpen = BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0
+        if IsPostCapReached(selectedTarget) then
+            self.manageCapBtn:SetLabel(BM.L("SLOTCAP_BTN_MANAGE", myOpen, maxCap))
+            self.manageCapBtn:Show()
+            if not keepStatus then
+                self.status:SetText("|cFFE5484D" .. BM.L("ERR_POST_CAP", maxCap) .. "|r")
+            end
+        else
+            self.manageCapBtn:Hide()
+            if not keepStatus then
+                self.status:SetText("")
+            end
+        end
+    end
+
+    f:SetScript("OnHide", function()
+        if slotCapModal and slotCapModal:IsShown() then
+            slotCapModal:Hide()
+        end
+    end)
 
     function f:RefreshWarnBanner()
         local me = BM.Me()
@@ -393,6 +451,15 @@ local function BuildPostModal()
         local info = BM.Tracker and BM.Tracker.ReadPlayerUnit("target")
         if info and info.guid and (BM.ALLOW_SAME_FACTION or info.side ~= "friendly") then
             BM.FillPostTarget(info)
+        end
+    end)
+
+    BM.Listen("CONTRACTS_CHANGED", function()
+        if modal and modal:IsShown() then
+            modal:RefreshCapState(true)
+        end
+        if slotCapModal and slotCapModal:IsShown() and slotCapModal.RefreshRows then
+            slotCapModal:RefreshRows()
         end
     end)
 
@@ -464,7 +531,187 @@ function BM.FillPostTarget(info)
     local f = BuildPostModal()
     selectedTarget = info
     f:RefreshPreview()
-    f.status:SetText("")
+    f:RefreshCapState()
+end
+
+-- ---------------------------------------------------------------------------
+-- Compact "2/2 Bounty Slots Full" quick-delete modal (preserves locked target/killer!)
+-- ---------------------------------------------------------------------------
+local function BuildSlotCapModal()
+    if slotCapModal then return slotCapModal end
+
+    local W = 488
+    local pad = 16
+    local f = CreateFrame("Frame", "BountyMasterSlotCapModal", UIParent)
+    f:SetSize(W, 306)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 28)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetFrameLevel(200)
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    tinsert(UISpecialFrames, "BountyMasterSlotCapModal")
+
+    T.SkinTexture(f, "board_bg", T.C.crimson, T.C.goldBright)
+    T.AddCornerFiligree(f, 14, T.C.goldBright)
+
+    local hdr = CreateFrame("Frame", nil, f)
+    hdr:SetHeight(48)
+    hdr:SetPoint("TOPLEFT", 1, -1)
+    hdr:SetPoint("TOPRIGHT", -1, -1)
+    T.SkinTexture(hdr, "header_plate", T.C.crimson, T.C.goldBright)
+
+    local emb = hdr:CreateTexture(nil, "ARTWORK")
+    emb:SetSize(24, 24)
+    emb:SetPoint("LEFT", 12, 0)
+    emb:SetTexture(BM.MEDIA .. "emblem")
+
+    f.title = hdr:CreateFontString(nil, "OVERLAY")
+    T.Font(f.title, 13, T.C.goldBright)
+    f.title:SetPoint("LEFT", emb, "RIGHT", 9, 0)
+    f.title:SetWidth(W - 86)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+
+    local closeX = T.Button(hdr, "×", 26, 26, "ghost", function() f:Hide() end)
+    closeX:SetPoint("RIGHT", -10, 0)
+
+    f.sub = f:CreateFontString(nil, "OVERLAY")
+    T.Font(f.sub, 10, T.C.ivory)
+    f.sub:SetPoint("TOPLEFT", pad, -58)
+    f.sub:SetWidth(W - pad * 2)
+    f.sub:SetJustifyH("LEFT")
+    f.sub:SetWordWrap(true)
+    f.sub:SetSpacing(3)
+
+    f.rows = {}
+    local rowW = W - pad * 2
+    local rowH = 66
+    local rowGap = 8
+    local listTopY = -104
+
+    local function EnsureRow(idx)
+        if f.rows[idx] then return f.rows[idx] end
+        local r = CreateFrame("Frame", nil, f)
+        r:SetSize(rowW, rowH)
+        r:SetPoint("TOPLEFT", pad, listTopY - (idx - 1) * (rowH + rowGap))
+        T.SkinTexture(r, "card_parchment", T.C.goldDim, T.C.gold)
+
+        r.avatar = T.ClassAvatar(r, 40)
+        r.avatar:SetPoint("LEFT", 12, 0)
+
+        r.nameTxt = r:CreateFontString(nil, "OVERLAY")
+        T.Font(r.nameTxt, 13, T.C.ivory, "OUTLINE")
+        r.nameTxt:SetPoint("TOPLEFT", r.avatar, "TOPRIGHT", 10, -2)
+        r.nameTxt:SetWidth(rowW - 166)
+        r.nameTxt:SetJustifyH("LEFT")
+        r.nameTxt:SetWordWrap(false)
+
+        r.metaTxt = r:CreateFontString(nil, "OVERLAY")
+        T.Font(r.metaTxt, 10, T.C.muted)
+        r.metaTxt:SetPoint("TOPLEFT", r.nameTxt, "BOTTOMLEFT", 0, -5)
+        r.metaTxt:SetWidth(rowW - 166)
+        r.metaTxt:SetJustifyH("LEFT")
+        r.metaTxt:SetWordWrap(false)
+
+        r.delBtn = T.Button(r, BM.L("SLOTCAP_BTN_DELETE"), 88, 28, "crimson", function()
+            local contract = r._contract
+            if not contract then return end
+            local removedName = BM.ColorName(contract.target, contract.class)
+            if BM.WithdrawContract(contract) then
+                BM.PlaySFX("click")
+                BM.Print(("Withdrew your bounty on %s."):format(removedName))
+                local maxCap = BM.MAX_OPEN_PER_POSTER or 2
+                local remain = BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0
+                if modal then
+                    modal:RefreshCapState(true)
+                    if remain < maxCap then
+                        modal.status:SetText("|cFF38B27A" .. BM.L("SLOTCAP_FREED", removedName, remain, maxCap) .. "|r")
+                    end
+                end
+                if remain < maxCap then
+                    f:Hide()
+                    if modal and modal:IsShown() then modal:Raise() end
+                else
+                    f:RefreshRows()
+                end
+            end
+        end)
+        r.delBtn:SetPoint("RIGHT", -12, 0)
+
+        f.rows[idx] = r
+        return r
+    end
+
+    f.closeBtn = T.Button(f, BM.L("SLOTCAP_BTN_CLOSE"), 108, 30, "ghost", function() f:Hide() end)
+    f.closeBtn:SetPoint("BOTTOMRIGHT", -pad, 14)
+
+    function f:RefreshRows()
+        local maxCap = BM.MAX_OPEN_PER_POSTER or 2
+        local list = BM.GetMyOpenBounties and BM.GetMyOpenBounties() or {}
+        local count = #list
+        if count < maxCap then
+            self:Hide()
+            return
+        end
+
+        self.title:SetText(BM.L("SLOTCAP_TITLE", count, maxCap))
+        self.closeBtn:SetLabel(BM.L("SLOTCAP_BTN_CLOSE"))
+        local pt = self._pendingTarget
+        if pt and pt.name and pt.name ~= "" then
+            self.sub:SetText(BM.L("SLOTCAP_SUB_TARGET", count, BM.ColorName(pt.name, pt.class)))
+        else
+            self.sub:SetText(BM.L("SLOTCAP_SUB_GENERIC", count))
+        end
+
+        local shown = math.min(count, 4)
+        for i = 1, shown do
+            local c = list[i]
+            local r = EnsureRow(i)
+            r._contract = c
+            r.avatar:SetClass(c.class, c.level)
+            local sideBadge = (c.side == "friendly") and " |cFFD088FF[Same-Faction]|r" or ""
+            local lvlTxt = (c.level and c.level > 0) and (" |cFF9A92A6Lv." .. c.level .. "|r") or ""
+            r.nameTxt:SetText(BM.ColorName(c.target, c.class) .. lvlTxt .. sideBadge)
+
+            local rewardTxt
+            if c.side == "friendly" then
+                rewardTxt = "|cFFD088FF2x Rep Mark|r"
+            else
+                local pot = BM.TotalPot(c)
+                rewardTxt = (pot > 0) and ("|cFFF2CE74" .. BM.MoneyPlain(pot) .. "|r") or "|cFF38B27AHonor (2x Rep)|r"
+            end
+            local zTxt = (c.zone and c.zone ~= "") and c.zone or "World"
+            local tLeft = (c.expires and c.expires > 0 and BM.TimeLeft) and BM.TimeLeft(c.expires) or ""
+            local sep = (tLeft ~= "") and ("  •  " .. tLeft) or ""
+            r.metaTxt:SetText(zTxt .. "  •  " .. rewardTxt .. sep)
+            r.delBtn:SetLabel(BM.L("SLOTCAP_BTN_DELETE"))
+            r:Show()
+        end
+        for i = shown + 1, #self.rows do
+            self.rows[i]:Hide()
+        end
+
+        local totalH = 104 + shown * rowH + math.max(0, shown - 1) * rowGap + 56
+        self:SetHeight(math.max(246, totalH))
+    end
+
+    f:Hide()
+    slotCapModal = f
+    return f
+end
+
+function BM.OpenSlotCapModal(pendingTarget)
+    local f = BuildSlotCapModal()
+    f._pendingTarget = pendingTarget or selectedTarget
+    f:RefreshRows()
+    if (BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0) >= (BM.MAX_OPEN_PER_POSTER or 2) then
+        f:Show()
+        f:Raise()
+    end
 end
 
 function BM.OpenPostModal(prefill)
@@ -505,14 +752,20 @@ function BM.OpenPostModal(prefill)
         f.noteBox:SetText("")
     end
 
-    local myOpenNow = BM.CountMyOpenBounties and BM.CountMyOpenBounties() or 0
-    if (not prefill or prefill.reward == nil) and myOpenNow >= (BM.MAX_OPEN_PER_POSTER or 2) then
-        f.status:SetText("|cFFE5484D" .. BM.L("ERR_POST_CAP", BM.MAX_OPEN_PER_POSTER or 2) .. "|r")
-    end
-
+    f:RefreshCapState()
     RefreshQuickPicks(f)
     f:Show()
     f:Raise()
+
+    -- If 2/2 active bounty limit is full for this new target (e.g. auto-opened right after PvP death),
+    -- immediately show the compact slot-manager popup on top so user can delete 1 without closing PostModal!
+    if (not prefill or prefill.reward == nil) and IsPostCapReached(selectedTarget) then
+        C_Timer.After(0.05, function()
+            if modal and modal:IsShown() and IsPostCapReached(selectedTarget) then
+                BM.OpenSlotCapModal(selectedTarget)
+            end
+        end)
+    end
 end
 
 -- ---------------------------------------------------------------------------
