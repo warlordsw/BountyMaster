@@ -384,9 +384,14 @@ async function handlePostEvent(db, ev, now) {
   // Same-faction betrayal bounties ALWAYS carry 0 gold (cross-faction mail impossible -> 2x Reputation!)
   const reward = side === "friendly" ? 0 : Math.max(0, Math.min(Math.floor(Number(d.reward) || 0), MAX_REWARD_COPPER));
   const created = Math.min(now + 60, Math.max(now - 30 * DAY_SEC, Number(d.created) || now));
-  // Fixed durations: 24h for Enemy World PvP bounties, 3 days (72h) for Same-Faction Marks
+  // Fixed durations anchored strictly to original `created` timestamp (never extended on POST replays!):
+  // 24h for Enemy World PvP bounties, 3 days (72h) for Same-Faction Marks
   const ttlSec = side === "friendly" ? 3 * DAY_SEC : DAY_SEC;
-  const expires = now + ttlSec;
+  const expires = created + ttlSec;
+  if (expires <= now) {
+    // Already-expired replay from an older Companion — ack cleanly without reviving/extending the contract
+    return { ok: true, skipped: "expired" };
+  }
 
   const layerId = Math.max(0, Math.floor(Number(d.layerId || d.layerID) || 0));
   const layerNum = Math.max(0, Math.min(500, Math.floor(Number(d.layerNum) || 0)));
@@ -413,7 +418,7 @@ async function handlePostEvent(db, ev, now) {
          seen_y = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_y ELSE contracts.seen_y END,
          seen_by = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_by ELSE contracts.seen_by END,
          seen_at = CASE WHEN excluded.seen_at > contracts.seen_at THEN excluded.seen_at ELSE contracts.seen_at END,
-         expires = excluded.expires,
+         expires = CASE WHEN contracts.expires > 0 THEN MIN(contracts.expires, excluded.expires) ELSE excluded.expires END,
          updated = excluded.updated
        WHERE contracts.state = 'o'`
     )
@@ -932,7 +937,7 @@ export default {
           else if (ev?.type === "PAID") res = await handlePaidEvent(db, ev, now);
           else if (ev?.type === "WITHDRAW") res = await handleWithdrawEvent(db, ev, now);
           else res = { ok: false, error: "unknown_event_type" };
-          if (res?.ok) mutated = true;
+          if (res?.ok && !res?.skipped) mutated = true;
           if (eid) ackIds.push(eid);
           results.push({ eventId: eid, ...res });
         }

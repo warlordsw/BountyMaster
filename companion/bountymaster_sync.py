@@ -1013,6 +1013,32 @@ def save_seen_state(seen: set):
         pass
 
 
+def load_acked_events() -> set:
+    """Persist already-pushed eventIds on disk so Companion NEVER replays the same POST/TAKE_JOB every 25s while WoW is open without /reload."""
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        p = os.path.join(local_app, "BountyMaster", "acked_events.json")
+        if os.path.isfile(p):
+            data = json.load(open(p, "r", encoding="utf-8"))
+            if isinstance(data, list):
+                return set(str(x) for x in data if x)
+    except Exception:
+        pass
+    return set()
+
+
+def save_acked_events(acked: set):
+    try:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        d = os.path.join(local_app, "BountyMaster")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "acked_events.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(list(acked)[-600:], f)
+    except Exception:
+        pass
+
+
 def key_hash16(s: str) -> int:
     """Deterministic 16-bit DJB2 hash matching ProofViewer.lua KeyHash16()."""
     h = 5381
@@ -1713,7 +1739,8 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     except OSError:
         info["mtime"] = 0.0
 
-    existing_acks = set(str(x) for x in (db.get("companionAck") or []) if isinstance(x, (str, int)))
+    local_acks = load_acked_events()
+    existing_acks = set(str(x) for x in (db.get("companionAck") or []) if isinstance(x, (str, int))) | local_acks
     outbound = db.get("companionOut") if isinstance(db.get("companionOut"), list) else []
     pending_events = [
         ev for ev in outbound
@@ -1721,6 +1748,7 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
     ]
 
     new_acks = list(existing_acks)
+    acks_dirty = False
     inbound_contracts = []
     bounties_on_me = []
     inbound_lb = []
@@ -1738,7 +1766,9 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             seen_key = "demo_proof:" + aid
             if aid and aid not in existing_acks:
                 existing_acks.add(aid)
+                local_acks.add(aid)
                 new_acks.append(aid)
+                acks_dirty = True
             if aid and seen_key not in seen_alerts:
                 seen_alerts.add(seen_key)
                 seen_dirty = True
@@ -1796,10 +1826,16 @@ def sync_saved_vars_file(sv_path: str, api_url: str, seen_alerts: set, show_over
             info["pushed"] = len(events_for_api)
             for aid in push_res.get("ackIds") or []:
                 s_aid = str(aid)
-                if s_aid and s_aid not in existing_acks:
-                    existing_acks.add(s_aid)
-                    new_acks.append(s_aid)
+                if s_aid:
+                    if s_aid not in local_acks:
+                        local_acks.add(s_aid)
+                        acks_dirty = True
+                    if s_aid not in existing_acks:
+                        existing_acks.add(s_aid)
+                        new_acks.append(s_aid)
             print(f"[Sync] Pushed {len(events_for_api)} event(s) to global server.")
+    if acks_dirty:
+        save_acked_events(local_acks)
 
     # 2) Read global board from zero-Worker-cost R2 static CDN (board.json + ETag)!
     now_ts = int(time.time())
