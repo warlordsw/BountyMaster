@@ -318,7 +318,7 @@
     cr_4_t: "Zero-ZIP Auto-Install &amp; 1-Click Updates",
     cr_4_d: "No manual folder copying — future releases update both the Companion and WoW AddOn automatically.",
     dl_kicker: "DOWNLOADS • v1.5.19",
-    dl_stat_total: "Latest Release Downloads",
+    dl_stat_total: "Total Downloads (All Versions)",
     dl_stat_msi: "Setup Installer (.msi)",
     dl_stat_zip: "AddOn Only (.zip)",
     dl_stat_live: "GitHub Releases • Live",
@@ -1328,14 +1328,14 @@
     if (heroPill && heroPillTxt && dlStatsCache.total > 0) {
       heroPillTxt.textContent =
         currentLang === "tr"
-          ? `↓ ${fmt(dlStatsCache.total)} İndirme (${ver})`
-          : `↓ ${fmt(dlStatsCache.total)} Downloads (${ver})`;
+          ? `↓ ${fmt(dlStatsCache.total)} Toplam İndirme`
+          : `↓ ${fmt(dlStatsCache.total)} Total Downloads`;
       heroPill.style.display = "inline-flex";
     }
   }
 
   async function loadDownloadStats() {
-    const CACHE_KEY = "bm_gh_dl_latest_v3";
+    const CACHE_KEY = "bm_gh_dl_all_v4";
     const CACHE_TTL = 60 * 1000;
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -1350,35 +1350,48 @@
     } catch (_) {}
 
     try {
-      const res = await fetch("https://api.github.com/repos/warlordsw/BountyMaster/releases/latest", {
-        headers: { Accept: "application/vnd.github+json" },
-      });
-      if (!res.ok) return;
-      const rel = await res.json();
-      if (!rel || !Array.isArray(rel.assets)) return;
+      const allReleases = [];
+      for (let page = 1; page <= 5; page++) {
+        const res = await fetch(
+          `https://api.github.com/repos/warlordsw/BountyMaster/releases?per_page=100&page=${page}`,
+          { headers: { Accept: "application/vnd.github+json" } }
+        );
+        if (!res.ok) break;
+        const batch = await res.json();
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        allReleases.push(...batch);
+        if (batch.length < 100) break;
+      }
+      if (allReleases.length === 0) return;
+
       let total = 0;
       let msi = 0;
       let zip = 0;
-      for (const a of rel.assets) {
-        const name = (a.name || "").toLowerCase();
-        const cnt = Number(a.download_count || 0);
-        if (name.endsWith(".txt")) continue;
-        if (name.endsWith(".msi") || name.endsWith(".exe")) {
-          msi += cnt;
-          total += cnt;
-        } else if (name.endsWith(".zip")) {
-          zip += cnt;
-          total += cnt;
+      for (const rel of allReleases) {
+        if (!rel || rel.draft || !Array.isArray(rel.assets)) continue;
+        for (const a of rel.assets) {
+          const name = (a.name || "").toLowerCase();
+          const cnt = Number(a.download_count || 0);
+          if (name.endsWith(".txt")) continue;
+          if (name.endsWith(".msi") || name.endsWith(".exe")) {
+            msi += cnt;
+            total += cnt;
+          } else if (name.endsWith(".zip")) {
+            zip += cnt;
+            total += cnt;
+          }
         }
       }
-      const body = String(rel.body || "");
+
+      const latestRel = allReleases.find((r) => r && !r.draft && !r.prerelease) || allReleases[0];
+      const body = String((latestRel && latestRel.body) || "");
       const msiMatch = body.match(/BountyMaster-Setup\.msi[\s\S]*?(https:\/\/www\.virustotal\.com\/gui\/file\/[0-9a-f]{64})/i);
       const zipMatch = body.match(/BountyMaster-Addon\.zip[\s\S]*?(https:\/\/www\.virustotal\.com\/gui\/file\/[0-9a-f]{64})/i);
       dlStatsCache = {
         total,
         msi,
         zip,
-        latest: rel.tag_name || "v1.5.19",
+        latest: (latestRel && latestRel.tag_name) || "v1.5.19",
         msiVt: msiMatch ? msiMatch[1] : null,
         zipVt: zipMatch ? zipMatch[1] : null,
       };
