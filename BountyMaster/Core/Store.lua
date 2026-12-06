@@ -1168,8 +1168,11 @@ function BM.PostContract(targetInfo, copper, note, opts)
                 c.updated = now
                 Touch()
                 if not BM.demoMode then
+                    local _, myCls = UnitClass and UnitClass("player")
+                    local myLvl = (UnitLevel and UnitLevel("player")) or 0
                     BM.QueueCompanionOut("POST", {
                         key = c.key, id = c.id, poster = c.poster, target = c.target,
+                        posterClass = myCls or "", posterLevel = myLvl,
                         side = c.side, guid = c.guid, class = c.class, race = c.race,
                         level = c.level, reward = c.reward, note = c.note,
                         zone = c.zone, mapID = c.mapID,
@@ -1251,9 +1254,12 @@ function BM.PostContract(targetInfo, copper, note, opts)
     }
     map[key] = c
     if not BM.demoMode then
+        local _, myCls = UnitClass and UnitClass("player")
+        local myLvl = (UnitLevel and UnitLevel("player")) or 0
         BM.char.postedCount = (BM.char.postedCount or 0) + 1
         BM.QueueCompanionOut("POST", {
             key = c.key, id = c.id, poster = c.poster, target = c.target,
+            posterClass = myCls or "", posterLevel = myLvl,
             side = c.side, guid = c.guid, class = c.class, race = c.race,
             level = c.level, reward = c.reward, note = c.note,
             zone = c.zone, mapID = c.mapID,
