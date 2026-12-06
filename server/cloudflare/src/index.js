@@ -185,6 +185,18 @@ async function publishBoardSnapshot(db, bucket, now) {
     .bind(now, now)
     .run();
 
+  // Ensure every active/recent poster has at least an Initiate (0 Rep) row in the global leaderboard
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO leaderboard (player_lower, name, faction, class, level, rep, kills, double_kills, paid, strikes, banned, updated)
+       SELECT poster_lower, MAX(poster), MAX(poster_faction), NULL, 0, 0, 0, 0, 0, 0, 0, MAX(updated)
+       FROM contracts
+       WHERE poster_lower != '' AND state IN ('o', 'd', 'p')
+       GROUP BY poster_lower`
+    )
+    .run()
+    .catch(() => {});
+
   const [openRows, compRows, lbRows, scoutRows] = await Promise.all([
     db
       .prepare(
@@ -442,6 +454,19 @@ async function handlePostEvent(db, ev, now) {
     await upsertLayerScout(db, poster, posterFaction, layerId, layerNum, now);
   }
 
+  // Register active poster in the global leaderboard (0 Rep Initiate if new, preserves existing Rep/stats)
+  await awardRep(db, {
+    name: poster,
+    faction: posterFaction,
+    cls: d.posterClass || "",
+    level: Number(d.posterLevel) || 0,
+    deltaRep: 0,
+    incKill: false,
+    incDouble: false,
+    incPaid: false,
+    now,
+  });
+
   return { ok: true, key, targetFaction, routedToHuntersOf: oppositeFaction(targetFaction) };
 }
 
@@ -557,6 +582,20 @@ async function handleTakeJobEvent(db, ev, now) {
     .prepare("UPDATE contracts SET hunters_json = ?, updated = ? WHERE key = ?")
     .bind(JSON.stringify(hunters), now, key)
     .run();
+
+  // Register active bounty hunter in the global leaderboard (0 Rep Initiate if new, preserves existing Rep/stats)
+  await awardRep(db, {
+    name: hunter,
+    faction: ev.faction || oppositeFaction(c.target_faction),
+    cls: d.class || "",
+    level: Number(d.level) || 0,
+    deltaRep: 0,
+    incKill: false,
+    incDouble: false,
+    incPaid: false,
+    now,
+  });
+
   return { ok: true, key, activeHunters: activeCount + 1 };
 }
 
