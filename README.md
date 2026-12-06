@@ -1,7 +1,7 @@
 # Bounty Master — Global World PvP Bounty Board for WoW: Forever
 
 [![CurseForge](https://img.shields.io/badge/CurseForge-Install%20Addon-f16436?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/bounty-master)
-[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-v1.5.18%20Auto--Scanned-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/cb99f4e32c9392ec649bbccd82286070fc6b8d7aa10c90132ddcae77cab46109)
+[![VirusTotal Report](https://img.shields.io/badge/VirusTotal-v1.5.19%20Auto--Scanned-2ea44f?style=for-the-badge&logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/b8c1d70ab7e9fa65877e7f62ceda862987ae96d3417f3aed724ae4f8cf231c4f)
 [![Latest Release](https://img.shields.io/github/v/release/warlordsw/BountyMaster?style=for-the-badge&color=d4a84b&label=Release)](https://github.com/warlordsw/BountyMaster/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT%20Open%20Source-38b27a?style=for-the-badge)](LICENSE)
 [![Blizzard ToS Safe](https://img.shields.io/badge/Memory%20Reading-Zero%20%28ToS%20Safe%29-2ea44f?style=for-the-badge)](#security--virustotal-verification)
@@ -16,10 +16,10 @@
 
 Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installer built with WiX v5, packaging a clean `--onedir` build with PE version metadata and zero PowerShell calls) is compiled transparently from public source ([`companion/bountymaster_sync.py`](companion/bountymaster_sync.py) + [`companion/installer.wxs`](companion/installer.wxs)) inside **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never on a private machine — with public `SHA256SUMS.txt` checksums.
 
-| Artifact (`v1.5.18`) | SHA-256 | VirusTotal Report |
+| Artifact (`v1.5.19`) | SHA-256 | VirusTotal Report |
 |---|---|---|
-| **`BountyMaster-Setup.msi`** | `cb99f4e32c9392ec649bbccd82286070fc6b8d7aa10c90132ddcae77cab46109` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/cb99f4e32c9392ec649bbccd82286070fc6b8d7aa10c90132ddcae77cab46109) |
-| **`BountyMaster-Addon.zip`** | `da32503a94e793f0c8559fb975986b4edc167a418cd1b690004aba208a217c2f` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/da32503a94e793f0c8559fb975986b4edc167a418cd1b690004aba208a217c2f) |
+| **`BountyMaster-Setup.msi`** | `b8c1d70ab7e9fa65877e7f62ceda862987ae96d3417f3aed724ae4f8cf231c4f` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/b8c1d70ab7e9fa65877e7f62ceda862987ae96d3417f3aed724ae4f8cf231c4f) |
+| **`BountyMaster-Addon.zip`** | `9cacc403bdecab22ce9a0aea2a2c8e3bf8d38f6e7ce9c91d8ed8f8190260269c` | [View Live VirusTotal Scan](https://www.virustotal.com/gui/file/9cacc403bdecab22ce9a0aea2a2c8e3bf8d38f6e7ce9c91d8ed8f8190260269c) |
 
 > **Why might Windows SmartScreen warn on first run?**  
 > `BountyMaster-Setup.msi` is an unsigned, free open-source Windows Installer package. Unsigned packages commonly show a Windows SmartScreen notice ("Unknown publisher") until code-signing reputation builds.
@@ -65,7 +65,7 @@ Every release of **`BountyMaster-Setup.msi`** (native Microsoft Windows Installe
 ## Quick Install
 
 ### Option A — 1-Click Automatic Setup (Recommended)
-1. Download **`BountyMaster-Setup.msi`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/cb99f4e32c9392ec649bbccd82286070fc6b8d7aa10c90132ddcae77cab46109) & `SHA256SUMS.txt`).
+1. Download **`BountyMaster-Setup.msi`** from [Latest Release](https://github.com/warlordsw/BountyMaster/releases/latest) (verify via [VirusTotal](https://www.virustotal.com/gui/file/b8c1d70ab7e9fa65877e7f62ceda862987ae96d3417f3aed724ae4f8cf231c4f) & `SHA256SUMS.txt`).
 2. Run the Windows Installer — it installs cleanly into `%LocalAppData%\BountyMaster` (no admin required) and automatically installs/updates the `BountyMaster` WoW AddOn.
 3. In-game, type `/bm` to open the board or `/bm demo` to preview all features.
 
