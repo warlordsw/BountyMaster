@@ -454,7 +454,9 @@ local function PopulateCard(card, data)
     end
 
     -- Re-anchor zonePill & seenPill dynamically so Row 2 NEVER collides with goldPlate!
-    local isSpecialStatus = (myJob and (myJob.state == "failed_claimed" or myJob.state == "failed_timeout")) or (data.state ~= "o")
+    -- For OPEN bounties (even when the player previously failed/timed out), ALWAYS keep the target's zone visible!
+    local isClosedSpecial = (data.state ~= "o")
+    local isOpenFailed = (data.state == "o") and (myJob and myJob.state == "failed_timeout")
     card.zonePill:ClearAllPoints()
     if card.hunterPill:IsShown() then
         card.zonePill:SetPoint("LEFT", card.hunterPill, "RIGHT", 6, 0)
@@ -464,8 +466,8 @@ local function PopulateCard(card, data)
 
     local zLabel = (data.seen and data.seen.zone and data.seen.zone ~= "") and data.seen.zone
         or ((data.zone and data.zone ~= "") and data.zone or "Global")
-    if isSpecialStatus then
-        -- Give full Row-2 space to important Failure / Payout / Mail Transit pill (zone is shown in expanded drawer)
+    if isClosedSpecial then
+        -- Give full Row-2 space to Payout / Claimed / Mail Transit pill on closed bounties (zone is in expanded drawer)
         card.zonePill:Hide()
         card.seenPill:ClearAllPoints()
         card.seenPill:SetPoint("LEFT", card.hunterPill:IsShown() and card.hunterPill or card.sidePill, "RIGHT", 6, 0)
@@ -476,16 +478,27 @@ local function PopulateCard(card, data)
             card.zonePill:SetPill(zLabel, T.C.inset, T.C.muted, T.C.border)
         end
         card.zonePill:Show()
-        -- Sighting coordinates move cleanly into Accordion Details drawer so Row 2 NEVER overlaps goldPlate!
+        card.seenPill:ClearAllPoints()
+        card.seenPill:SetPoint("LEFT", card.zonePill, "RIGHT", 6, 0)
         card.seenPill:Hide()
     end
 
-    -- State, Failure Reason, or Payout pill (only shown when isSpecialStatus)
+    -- State, Failure Reason, or Payout pill
     if myJob and myJob.state == "failed_claimed" then
         card.seenPill:SetPill(BM.L("PILL_FAILED_CLAIMED", BM.ShortDisplay(myJob.failBy or data.doneBy or "?")), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
         card.seenPill:Show()
-    elseif myJob and myJob.state == "failed_timeout" and data.state == "o" then
+    elseif isOpenFailed then
         card.seenPill:SetPill(BM.L("PILL_FAILED_TIMEOUT"), T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        -- If full failure text + zone would collide with goldPlate on the right, use compact tag so BOTH fit cleanly!
+        local availW = (card:GetWidth() or 680) - 256
+        local usedW = (card.sidePill:GetWidth() or 52)
+            + (card.hunterPill:IsShown() and ((card.hunterPill:GetWidth() or 120) + 6) or 0)
+            + (card.zonePill:GetWidth() or 90) + 6
+            + (card.seenPill:GetWidth() or 140) + 6
+        if usedW > availW then
+            local compactFail = (BM.GetLang and BM.GetLang() == "tr") and "BAŞARISIZ (1s)" or "FAILED (1h)"
+            card.seenPill:SetPill(compactFail, T.C.crimsonSoft, T.C.crimson, T.C.crimson)
+        end
         card.seenPill:Show()
     elseif data.state == "d" then
         if isHunter and pot > 0 then
@@ -579,8 +592,7 @@ local function PopulateCard(card, data)
     card.btnPrimary:Show()
     card.btnPrimary:Enable()
     card.btnPrimary:SetAlpha(1)
-    card.btnPrimary._bg:SetColorTexture(card.btnPrimary._bgIdle[1], card.btnPrimary._bgIdle[2], card.btnPrimary._bgIdle[3], card.btnPrimary._bgIdle[4])
-    T.SetBorderColor(card.btnPrimary, card.btnPrimary._border)
+    card.btnPrimary:SetStyle("dark")
     card.btnSecondary:Show()
 
     if data.state == "o" then
@@ -627,8 +639,7 @@ local function PopulateCard(card, data)
             if iHaveJob then
                 if BM.demoMode then
                     card.btnPrimary:SetLabel(BM.L("BTN_SIM_KILL"))
-                    card.btnPrimary._bg:SetColorTexture(0.62, 0.46, 0.16, 1)
-                    T.SetBorderColor(card.btnPrimary, T.C.goldBright)
+                    card.btnPrimary:SetStyle("gold")
                     card.btnPrimary:SetScript("OnClick", function()
                         BM.PlaySFX("click")
                         local zone = data.zone or BM.CurrentZone()
@@ -642,8 +653,12 @@ local function PopulateCard(card, data)
                 else
                     local remM = math.max(1, math.ceil(((myJob.expiresAt or now) - now) / 60))
                     card.btnPrimary:SetLabel(BM.L("BTN_ACTIVE_TIME", remM))
-                    card.btnPrimary._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
-                    T.SetBorderColor(card.btnPrimary, T.C.emerald)
+                    card.btnPrimary:SetColors(
+                        { T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95 },
+                        { T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95 },
+                        T.C.emerald,
+                        T.C.ivory
+                    )
                     card.btnPrimary:Disable()
                     card.btnPrimary:SetScript("OnClick", nil)
                 end
@@ -655,15 +670,18 @@ local function PopulateCard(card, data)
                 card.btnPrimary:SetScript("OnClick", nil)
             elseif hunterCount >= BM.MAX_HUNTERS then
                 card.btnPrimary:SetLabel(BM.L("BTN_FULL_10"))
-                card.btnPrimary._bg:SetColorTexture(T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], 0.85)
-                T.SetBorderColor(card.btnPrimary, T.C.crimson)
+                card.btnPrimary:SetColors(
+                    { T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], 0.85 },
+                    { T.C.crimsonSoft[1], T.C.crimsonSoft[2], T.C.crimsonSoft[3], 0.85 },
+                    T.C.crimson,
+                    T.C.ivory
+                )
                 card.btnPrimary:Disable()
                 card.btnPrimary:SetAlpha(0.75)
                 card.btnPrimary:SetScript("OnClick", nil)
             else
                 card.btnPrimary:SetLabel(BM.L("BTN_TAKE_JOB"))
-                card.btnPrimary._bg:SetColorTexture(0.58, 0.43, 0.15, 1)
-                T.SetBorderColor(card.btnPrimary, T.C.goldBright)
+                card.btnPrimary:SetStyle("gold")
                 card.btnPrimary:SetScript("OnClick", function()
                     BM.PlaySFX("click")
                     local ok, err = BM.TakeJob(data)
@@ -694,8 +712,7 @@ local function PopulateCard(card, data)
         if isMine then
             -- No manual Mark Paid bypass! Payments are verified automatically via Mailbox or Trade.
             card.btnPrimary:SetLabel(BM.L("BTN_PAY_NOW"))
-            card.btnPrimary._bg:SetColorTexture(0.58, 0.43, 0.15, 1)
-            T.SetBorderColor(card.btnPrimary, T.C.goldBright)
+            card.btnPrimary:SetStyle("gold")
             card.btnPrimary:SetScript("OnClick", function()
                 BM.PlaySFX("click")
                 if BM.Payout and BM.Payout.TogglePreview then
@@ -711,8 +728,7 @@ local function PopulateCard(card, data)
         elseif isHunter then
             if BM.demoMode and pot > 0 then
                 card.btnPrimary:SetLabel(BM.L("BTN_SIM_PAY"))
-                card.btnPrimary._bg:SetColorTexture(0.11, 0.39, 0.26, 1)
-                T.SetBorderColor(card.btnPrimary, T.C.emerald)
+                card.btnPrimary:SetStyle("emerald")
                 card.btnPrimary:SetScript("OnClick", function()
                     BM.PlaySFX("claim")
                     data.state = "p"
@@ -764,14 +780,20 @@ local function PopulateCard(card, data)
                 and BM.L("BTN_HOP_HOST")
                 or BM.L("BTN_HOP_LAYER", tLayerLabel or "Layer")
             card.hopBtn:SetLabel(btnLbl)
-            card.hopBtn._bg:SetColorTexture(0.11, 0.17, 0.28, 0.95)
-            T.SetBorderColor(card.hopBtn, { 0.35, 0.68, 0.96, 1 })
-            card.hopBtn.label:SetTextColor(0.68, 0.88, 1.0, 1)
+            card.hopBtn:SetColors(
+                { 0.11, 0.17, 0.28, 0.95 },
+                { 0.16, 0.25, 0.40, 1.00 },
+                { 0.35, 0.68, 0.96, 1 },
+                { 0.68, 0.88, 1.0, 1 }
+            )
         else
             card.hopBtn:SetLabel(BM.L("BTN_HOP_GO_ZONE"))
-            card.hopBtn._bg:SetColorTexture(0.22, 0.16, 0.08, 0.92)
-            T.SetBorderColor(card.hopBtn, T.C.goldDim)
-            card.hopBtn.label:SetTextColor(T.C.goldBright[1], T.C.goldBright[2], T.C.goldBright[3], 1)
+            card.hopBtn:SetColors(
+                { 0.22, 0.16, 0.08, 0.92 },
+                { 0.30, 0.22, 0.11, 1.00 },
+                T.C.goldDim,
+                T.C.goldBright
+            )
         end
         card.hopBtn:SetScript("OnClick", function()
             BM.PlaySFX("click")
@@ -782,9 +804,12 @@ local function PopulateCard(card, data)
         card.hopBtn:Show()
     elseif data.state == "o" and onSameLayer and tLayerLabel then
         card.hopBtn:SetLabel(BM.L("PILL_SAME_LAYER"))
-        card.hopBtn._bg:SetColorTexture(T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95)
-        T.SetBorderColor(card.hopBtn, T.C.emerald)
-        card.hopBtn.label:SetTextColor(T.C.emerald[1], T.C.emerald[2], T.C.emerald[3], 1)
+        card.hopBtn:SetColors(
+            { T.C.emeraldSoft[1], T.C.emeraldSoft[2], T.C.emeraldSoft[3], 0.95 },
+            { 0.14, 0.42, 0.29, 1.00 },
+            T.C.emerald,
+            T.C.emerald
+        )
         card.hopBtn:SetScript("OnClick", function()
             BM.PlaySFX("click")
             BM.Print("|cFF38B27ATarget is on your current layer!|r")

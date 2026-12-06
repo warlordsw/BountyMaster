@@ -122,43 +122,28 @@ function Theme.AddCornerFiligree(frame, len, col)
     end
 end
 
+local function ResolveButtonPalette(style)
+    if style == "gold" then
+        return { 0.620, 0.465, 0.165, 1.00 }, { 0.780, 0.600, 0.230, 1.00 }, Theme.C.goldBright, { 0.07, 0.05, 0.03, 1 }
+    elseif style == "crimson" then
+        return { 0.480, 0.125, 0.145, 1.00 }, { 0.660, 0.175, 0.200, 1.00 }, Theme.C.crimson, Theme.C.ivory
+    elseif style == "violet" then
+        return { 0.340, 0.165, 0.480, 1.00 }, { 0.460, 0.235, 0.640, 1.00 }, Theme.C.violet, Theme.C.ivory
+    elseif style == "emerald" then
+        return { 0.110, 0.390, 0.265, 1.00 }, { 0.160, 0.520, 0.355, 1.00 }, Theme.C.emerald, Theme.C.ivory
+    elseif style == "ghost" then
+        return { 0.110, 0.102, 0.140, 0.45 }, { 0.180, 0.165, 0.230, 0.90 }, Theme.C.border, Theme.C.ivory
+    else
+        return { 0.135, 0.125, 0.170, 1.00 }, { 0.200, 0.185, 0.255, 1.00 }, Theme.C.goldDim, Theme.C.ivory
+    end
+end
+
 function Theme.Button(parent, label, w, h, style, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w or 100, h or 28)
     style = style or "dark"
 
-    local bg, bgHover, border, textCol
-    if style == "gold" then
-        bg      = { 0.620, 0.465, 0.165, 1.00 }
-        bgHover = { 0.780, 0.600, 0.230, 1.00 }
-        border  = Theme.C.goldBright
-        textCol = { 0.07, 0.05, 0.03, 1 }
-    elseif style == "crimson" then
-        bg      = { 0.480, 0.125, 0.145, 1.00 }
-        bgHover = { 0.660, 0.175, 0.200, 1.00 }
-        border  = Theme.C.crimson
-        textCol = Theme.C.ivory
-    elseif style == "violet" then
-        bg      = { 0.340, 0.165, 0.480, 1.00 }
-        bgHover = { 0.460, 0.235, 0.640, 1.00 }
-        border  = Theme.C.violet
-        textCol = Theme.C.ivory
-    elseif style == "emerald" then
-        bg      = { 0.110, 0.390, 0.265, 1.00 }
-        bgHover = { 0.160, 0.520, 0.355, 1.00 }
-        border  = Theme.C.emerald
-        textCol = Theme.C.ivory
-    elseif style == "ghost" then
-        bg      = { 0.110, 0.102, 0.140, 0.45 }
-        bgHover = { 0.180, 0.165, 0.230, 0.90 }
-        border  = Theme.C.border
-        textCol = Theme.C.ivory
-    else
-        bg      = { 0.135, 0.125, 0.170, 1.00 }
-        bgHover = { 0.200, 0.185, 0.255, 1.00 }
-        border  = Theme.C.goldDim
-        textCol = Theme.C.ivory
-    end
+    local bg, bgHover, border, textCol = ResolveButtonPalette(style)
 
     Theme.Box(b, bg, border)
     b.label = b:CreateFontString(nil, "OVERLAY")
@@ -169,6 +154,7 @@ function Theme.Button(parent, label, w, h, style, onClick)
     b.label:SetPoint("CENTER", 0, 0)
     b.label:SetText(label or "")
 
+    b._style = style
     b._bgIdle, b._bgHover, b._border = bg, bgHover, border
     b:SetScript("OnEnter", function(self)
         if not self:IsEnabled() then return end
@@ -192,6 +178,25 @@ function Theme.Button(parent, label, w, h, style, onClick)
         end)
     end
     function b:SetLabel(t) self.label:SetText(t or "") end
+    function b:SetColors(idleCol, hoverCol, borderCol, labelCol)
+        if idleCol then self._bgIdle = idleCol end
+        if hoverCol then self._bgHover = hoverCol elseif idleCol then self._bgHover = idleCol end
+        if borderCol then self._border = borderCol end
+        if self._bgIdle then self._bg:SetColorTexture(Unpack(self._bgIdle)) end
+        if self._border then Theme.SetBorderColor(self, self._border) end
+        if labelCol then self.label:SetTextColor(Unpack(labelCol)) end
+    end
+    function b:SetStyle(newStyle)
+        local s = newStyle or "dark"
+        local nBg, nHover, nBorder, nText = ResolveButtonPalette(s)
+        self._style = s
+        self:SetColors(nBg, nHover, nBorder, nText)
+        if s == "gold" then
+            self.label:SetShadowColor(0, 0, 0, 0)
+        else
+            self.label:SetShadowColor(0, 0, 0, 0.9)
+        end
+    end
     return b
 end
 
